@@ -116,12 +116,8 @@ export function getInvalidAttributes(element: xmldoc.XmlElement, allowed: (strin
     if (!f) {
       result.push({ name: attrib, wrongType: false });
     }
-    else if (f as { name: string, patchTypes: string[] }) {
-      // if patchTypes are defined, then type must match it
-      const ff = f as { name: string, patchTypes: string[] };
-      if (ff.patchTypes?.indexOf(type) ?? 0 < 0) {
-        result.push({ name: attrib, wrongType: true });
-      }
+    else if (typeof f === 'object' && f.patchTypes && !f.patchTypes.includes(type)) {
+      result.push({ name: attrib, wrongType: true });
     }
   }
 
