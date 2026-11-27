@@ -28,10 +28,11 @@ export function getPatchType(filePath?: string): PatchType {
   if (!filePath) {
     return 'generic';
   }
-  if (path.basename(filePath) === 'assets.xml' || path.basename(filePath) === 'assets_.xml' || filePath.endsWith('.include.xml')) {
+  const filename = path.basename(filePath);
+  if (/^assets(?:_.*)?\.xml$/.test(filename) || filename.endsWith('.include.xml')) {
     return 'assets';
   }
-  else if (path.basename(filePath) === 'templates.xml') {
+  else if (filename === 'templates.xml') {
     return 'templates';
   }
 
