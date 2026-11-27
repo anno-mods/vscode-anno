@@ -1,0 +1,314 @@
+import * as path from 'path';
+import * as sax from 'sax';
+import * as glob from 'glob';
+import * as vscode from 'vscode';
+
+import * as logger from '../utils/logger';
+
+export interface AutoIncludeBlock {
+  start: number;
+  end: number;
+  pattern: string;
+  indent: string;
+}
+
+export interface AutoIncludeEdit {
+  start: number;
+  end: number;
+  text: string;
+}
+
+// Match entire comments, skipping CDATA so examples inside it are never active.
+function comments(text: string) {
+  return [...text.matchAll(/<!\[CDATA\[[\s\S]*?\]\]>|<!--[\s\S]*?-->/g)]
+    .filter(match => match[0].startsWith('<!--'));
+}
+
+export function hasAutoInclude(text: string): boolean {
+  return comments(text).some(match => /^<!--\s*auto include\s*:/i.test(match[0]));
+}
+
+export function canOfferAutoInclude(file: string, text: string): boolean {
+  return ['assets.xml', 'assets_.xml'].includes(path.basename(file)) && !hasAutoInclude(text);
+}
+
+export function getAutoIncludeBlocks(text: string): AutoIncludeBlock[] {
+  const blocks: AutoIncludeBlock[] = [];
+  let pending: AutoIncludeBlock | undefined;
+  for (const match of comments(text)) {
+    const start = /^<!--\s*auto include\s*:\s*(.*?)\s*-->$/i.exec(match[0]);
+    if (start) {
+      // Incomplete or nested blocks are left untouched, including while typing.
+      if (pending || !start[1]) {
+        return [];
+      }
+      const lineStart = text.lastIndexOf('\n', match.index! - 1) + 1;
+      const indent = /^[ \t]*/.exec(text.slice(lineStart))![0];
+      pending = { start: match.index! + match[0].length, end: 0, pattern: start[1], indent };
+    }
+    else if (/^<!--\s*\/auto include\s*-->$/i.test(match[0])) {
+      if (!pending) {
+        return [];
+      }
+      pending.end = match.index!;
+      blocks.push(pending);
+      pending = undefined;
+    }
+  }
+  return pending ? [] : blocks;
+}
+
+function key(file: string) {
+  const normalized = path.posix.normalize(file.replace(/\\/g, '/'));
+  return process.platform === 'win32' ? normalized.toLowerCase() : normalized;
+}
+
+function escapeAttribute(file: string) {
+  return file.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;').replace(/\r/g, '&#13;').replace(/\n/g, '&#10;').replace(/\t/g, '&#9;');
+}
+
+/** Only replace managed interiors. All markers and manually maintained XML stay byte-for-byte intact. */
+export function getAutoIncludeEdits(text: string, ownFile: string, blocks: AutoIncludeBlock[], matches: string[][]): AutoIncludeEdit[] {
+  if (!blocks.length) {
+    return [];
+  }
+  let manual = text;
+  for (const block of [...blocks].reverse()) {
+    manual = manual.slice(0, block.start) + manual.slice(block.end);
+  }
+
+  const included = new Set<string>([key(ownFile)]);
+  const parser = sax.parser(true);
+  const ancestors: string[] = [];
+  let validLocation = true;
+  parser.onopentag = node => {
+    ancestors.push(node.name);
+    if (node.name === 'Include' && typeof node.attributes.File === 'string') {
+      included.add(key(node.attributes.File));
+    }
+  };
+  parser.onclosetag = () => { ancestors.pop(); };
+  parser.oncomment = comment => {
+    if (/^\s*(?:auto include\s*:|\/auto include\s*$)/i.test(comment)) {
+      const parent = ancestors[ancestors.length - 1];
+      validLocation = validLocation && ancestors[0] === 'ModOps' && (parent === 'ModOps' || parent === 'Group');
+    }
+  };
+  // Do not rewrite a document while its surrounding XML is incomplete or invalid.
+  try {
+    parser.write(manual).close();
+  }
+  catch {
+    return [];
+  }
+  if (!validLocation) {
+    return [];
+  }
+
+  const eol = text.includes('\r\n') ? '\r\n' : '\n';
+  const edits: AutoIncludeEdit[] = [];
+  blocks.forEach((block, index) => {
+    const files = matches[index].map(file => file.replace(/\\/g, '/'))
+      .sort((a, b) => a.localeCompare(b, 'en') || (a < b ? -1 : a > b ? 1 : 0))
+      .filter(file => {
+        const normalized = key(file);
+        if (included.has(normalized)) {
+          return false;
+        }
+        included.add(normalized);
+        return true;
+      });
+    const replacement = eol + files.map(file => `${block.indent}<Include File="${escapeAttribute(file)}" />${eol}`).join('') + block.indent;
+    if (text.slice(block.start, block.end) !== replacement) {
+      edits.push({ start: block.start, end: block.end, text: replacement });
+    }
+  });
+  return edits;
+}
+
+function findMatches(pattern: string, cwd: string): Promise<string[]> {
+  return new Promise((resolve, reject) => {
+    if (path.isAbsolute(pattern)) {
+      reject(new Error('Auto include patterns must be relative to the XML file.'));
+      return;
+    }
+    glob(pattern, { cwd, nodir: true }, (error, files) => error ? reject(error) : resolve(files));
+  });
+}
+
+export function activate(context: vscode.ExtensionContext) {
+  const indexes = new Map<string, vscode.Uri>();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let pending = Promise.resolve();
+  let disposed = false;
+
+  const remember = (uri: vscode.Uri, text: string) => {
+    if (uri.scheme !== 'file') {
+      return;
+    }
+    if (hasAutoInclude(text)) {
+      indexes.set(uri.toString(), uri);
+    }
+    else {
+      indexes.delete(uri.toString());
+    }
+  };
+
+  const inspect = async (uri: vscode.Uri) => {
+    const open = vscode.workspace.textDocuments.find(document => document.uri.toString() === uri.toString());
+    if (open) {
+      remember(uri, open.getText());
+      return;
+    }
+    try {
+      remember(uri, Buffer.from(await vscode.workspace.fs.readFile(uri)).toString('utf8'));
+    }
+    catch {
+      indexes.delete(uri.toString());
+    }
+  };
+
+  const refresh = async () => {
+    for (const uri of indexes.values()) {
+      if (disposed) {
+        return;
+      }
+      try {
+        const document = await vscode.workspace.openTextDocument(uri);
+        const version = document.version;
+        const text = document.getText();
+        const blocks = getAutoIncludeBlocks(text);
+        const matches = await Promise.all(blocks.map(block => findMatches(block.pattern, path.dirname(uri.fsPath))));
+        // Matching is asynchronous: never apply offsets calculated for an older version.
+        if (disposed || document.version !== version) {
+          continue;
+        }
+        const edits = getAutoIncludeEdits(text, path.basename(uri.fsPath), blocks, matches);
+        if (!edits.length) {
+          continue;
+        }
+        const wasDirty = document.isDirty;
+        const edit = new vscode.WorkspaceEdit();
+        for (const replacement of edits) {
+          edit.replace(uri, new vscode.Range(document.positionAt(replacement.start), document.positionAt(replacement.end)), replacement.text);
+        }
+        if (await vscode.workspace.applyEdit(edit) && !wasDirty && document.version === version + 1) {
+          await document.save();
+        }
+      }
+      catch (error) {
+        logger.error(`Updating auto includes failed (${uri.fsPath}): ${error}`);
+      }
+    }
+  };
+
+  const schedule = () => {
+    if (disposed) {
+      return;
+    }
+    if (timer) {
+      clearTimeout(timer);
+    }
+    timer = setTimeout(() => {
+      // Serialize refreshes so overlapping filesystem events cannot apply stale edits.
+      pending = pending.then(refresh).catch(error => logger.error(`Updating auto includes failed: ${error}`));
+    }, 200);
+  };
+
+  const discover = async (folder?: vscode.Uri) => {
+    const files = await vscode.workspace.findFiles(folder ? new vscode.RelativePattern(folder, '**/*.xml') : '**/*.xml');
+    for (const uri of files) {
+      if (disposed) {
+        return;
+      }
+      await inspect(uri);
+    }
+    schedule();
+  };
+
+  // Watch all paths because a pattern may include subdirectories or non-XML files.
+  const watcher = vscode.workspace.createFileSystemWatcher('**/*');
+  const changed = (uri: vscode.Uri) => {
+    if (uri.path.toLowerCase().endsWith('.xml')) {
+      void inspect(uri).then(schedule).catch(error => logger.error(`${error}`));
+    }
+    else {
+      schedule();
+    }
+  };
+  context.subscriptions.push(
+    watcher,
+    watcher.onDidCreate(uri => {
+      void Promise.resolve(vscode.workspace.fs.stat(uri)).then(async stat => {
+        if (stat.type & vscode.FileType.Directory) {
+          await discover(uri);
+        }
+        else {
+          changed(uri);
+        }
+      }, () => schedule()).catch(error => logger.error(`${error}`));
+    }),
+    watcher.onDidChange(changed),
+    watcher.onDidDelete(uri => {
+      for (const [key, index] of indexes) {
+        if (index.fsPath === uri.fsPath || index.fsPath.startsWith(uri.fsPath + path.sep)) {
+          indexes.delete(key);
+        }
+      }
+      schedule();
+    }),
+    vscode.workspace.onDidOpenTextDocument(document => {
+      remember(document.uri, document.getText());
+      schedule();
+    }),
+    vscode.workspace.onDidChangeTextDocument(event => {
+      const wasIndex = indexes.has(event.document.uri.toString());
+      remember(event.document.uri, event.document.getText());
+      if (wasIndex || indexes.has(event.document.uri.toString())) {
+        schedule();
+      }
+    }),
+    vscode.workspace.onDidChangeWorkspaceFolders(() => {
+      for (const [key, uri] of indexes) {
+        if (!vscode.workspace.getWorkspaceFolder(uri)) {
+          indexes.delete(key);
+        }
+      }
+      void discover().catch(error => logger.error(`${error}`));
+    }),
+    vscode.languages.registerCompletionItemProvider(
+      [{ language: 'anno-xml', scheme: 'file', pattern: '**/{assets,assets_}.xml' },
+        { language: 'xml', scheme: 'file', pattern: '**/{assets,assets_}.xml' }],
+      {
+        provideCompletionItems(document, position) {
+          if (!canOfferAutoInclude(document.uri.fsPath, document.getText())) {
+            return [];
+          }
+          const prefix = document.lineAt(position).text.slice(0, position.character);
+          if (!/^\s*(?:<|[a-z_-]*)$/i.test(prefix)) {
+            return [];
+          }
+          const item = new vscode.CompletionItem('auto include', vscode.CompletionItemKind.Snippet);
+          item.detail = 'Automatically maintain includes for matching files';
+          item.insertText = new vscode.SnippetString('<!-- auto include: ${1:assets_*.xml} -->\n$0\n<!-- /auto include -->');
+          const start = prefix.endsWith('<') ? position.translate(0, -1) : document.getWordRangeAtPosition(position)?.start ?? position;
+          item.range = new vscode.Range(start, position);
+          return [item];
+        }
+      }, '<'
+    ),
+    { dispose() {
+      disposed = true;
+      if (timer) {
+        clearTimeout(timer);
+      }
+      indexes.clear();
+    } }
+  );
+
+  for (const document of vscode.workspace.textDocuments) {
+    remember(document.uri, document.getText());
+  }
+  void discover().catch(error => logger.error(`Finding auto includes failed: ${error}`));
+}

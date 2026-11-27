@@ -1,0 +1,87 @@
+import * as assert from 'assert';
+import { canOfferAutoInclude, getAutoIncludeBlocks, getAutoIncludeEdits } from '../../features/autoIncludes';
+
+function update(text: string, matches: string[][], ownFile = 'assets.xml') {
+  const edits = getAutoIncludeEdits(text, ownFile, getAutoIncludeBlocks(text), matches);
+  for (const edit of edits.reverse()) {
+    text = text.slice(0, edit.start) + edit.text + text.slice(edit.end);
+  }
+  return text;
+}
+
+const start = '<!-- auto include: assets_*.xml -->';
+const end = '<!-- /auto include -->';
+
+suite('auto include blocks', () => {
+  test('leaves every unmarked file unchanged', () => {
+    for (const text of ['<ModOps/>', '<ModOps><Include File="assets_old.xml" /></ModOps>', 'invalid XML']) {
+      assert.strictEqual(update(text, []), text);
+    }
+  });
+
+  test('maintains only the managed interior, sorts matches and is idempotent', () => {
+    const before = '<ModOps>\n  <Include File="manual.xml" />\n  ' + start;
+    const after = end + '\n  <!-- manual comment -->\n</ModOps>';
+    const original = before + '\n  <Include File="assets_deleted.xml" />\n  ' + after;
+    const expected = before + '\n  <Include File="assets_a.xml" />\n  <Include File="assets_b.xml" />\n  ' + after;
+    const matches = [['assets_b.xml', 'assets_a.xml']];
+    assert.strictEqual(update(original, matches), expected);
+    assert.strictEqual(update(expected, matches), expected);
+    assert.strictEqual(update(expected, [[]]), before + '\n  ' + after);
+  });
+
+  test('excludes self and manual includes with single quotes, entities and normalized paths', () => {
+    const text = `<ModOps>\n<Include File='./sub/../assets_a&amp;b.xml' />\n${start}\n${end}\n</ModOps>`;
+    const result = update(text, [['assets__index.xml', 'assets_a&b.xml', 'assets_new.xml']], 'assets__index.xml');
+    assert.ok(!result.includes('File="assets__index.xml"'));
+    assert.ok(!result.includes('File="assets_a'));
+    assert.ok(result.includes('<Include File="assets_new.xml" />'));
+    assert.ok(result.includes("<Include File='./sub/../assets_a&amp;b.xml' />"));
+  });
+
+  test('escapes filenames and keeps compact XML inside its root', () => {
+    const result = update(`<ModOps>${start}${end}</ModOps>`, [['assets_a&b"<.xml']]);
+    assert.strictEqual(result, `<ModOps>${start}\n<Include File="assets_a&amp;b&quot;&lt;.xml" />\n${end}</ModOps>`);
+  });
+
+  test('preserves CRLF and indentation', () => {
+    const result = update(`<ModOps>\r\n\t${start}\r\n\t${end}\r\n</ModOps>`, [['assets_a.xml']]);
+    assert.strictEqual(result, `<ModOps>\r\n\t${start}\r\n\t<Include File="assets_a.xml" />\r\n\t${end}\r\n</ModOps>`);
+  });
+
+  test('deduplicates overlapping blocks in document order', () => {
+    const text = `<ModOps>${start}${end}<!-- auto include: **/assets_*.xml -->${end}</ModOps>`;
+    const result = update(text, [['assets_a.xml'], ['assets_a.xml', 'sub/assets_b.xml']]);
+    assert.strictEqual((result.match(/File="assets_a.xml"/g) || []).length, 1);
+    assert.ok(result.includes('File="sub/assets_b.xml"'));
+    assert.deepStrictEqual(getAutoIncludeBlocks(text).map(block => block.pattern), ['assets_*.xml', '**/assets_*.xml']);
+  });
+
+  test('ignores markers inside comments and CDATA', () => {
+    for (const text of [`<ModOps><!-- example: ${start} -->${end}</ModOps>`, `<ModOps><![CDATA[${start}${end}]]></ModOps>`]) {
+      assert.strictEqual(update(text, []), text);
+    }
+  });
+
+  test('leaves incomplete, nested, unmatched and invalid XML untouched', () => {
+    for (const text of [
+      `<ModOps>${start}</ModOps>`, `<ModOps>${end}</ModOps>`,
+      `<ModOps>${start}${start}${end}${end}</ModOps>`,
+      `${start}${end}<ModOps/>`, `<ModOps/>${start}${end}`,
+      `<ModOps><ModOp>${start}${end}</ModOp></ModOps>`,
+      `<ModOps><broken>${start}${end}</ModOps>`
+    ]) {
+      assert.strictEqual(update(text, [['assets_a.xml']]), text);
+    }
+  });
+
+  test('offers the snippet only in the two entry files without a marker', () => {
+    assert.ok(canOfferAutoInclude('/mod/assets.xml', '<ModOps/>'));
+    assert.ok(canOfferAutoInclude('/mod/assets_.xml', '<ModOps/>'));
+    for (const file of ['assets__index.xml', 'assets_items.xml', 'texts_english.xml']) {
+      assert.ok(!canOfferAutoInclude('/mod/' + file, '<ModOps/>'));
+    }
+    assert.ok(!canOfferAutoInclude('assets.xml', `<ModOps>${start}${end}</ModOps>`));
+    assert.ok(!canOfferAutoInclude('assets.xml', `<ModOps>${start}</ModOps>`));
+  });
+});

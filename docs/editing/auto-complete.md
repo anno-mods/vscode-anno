@@ -21,3 +21,16 @@ Not all GUIDs can be converted automatically due to performance. Most notable ex
 Now your code gets validated and you can press `Ctrl` + `Space` anywhere in the document and get a list of possible tags, enums or GUIDs.
 
 !!! note "If you want to force updates for auto-completion delete `C:\Users\<user>\.lemminx` and re-open VSCode."
+
+## Auto Include
+
+Use `auto include` (`Ctrl` + `Space`) in `assets.xml` or `assets_.xml` to insert:
+
+```xml
+<!-- auto include: assets_*.xml -->
+<!-- /auto include -->
+```
+
+Matching files are included alphabetically between the comments.
+Patterns are relative to the XML file. Use `**/assets_*.xml` for subfolders.
+Only the block is updated. Manual includes and the containing file are skipped.
