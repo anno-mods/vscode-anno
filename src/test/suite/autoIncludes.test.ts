@@ -1,8 +1,9 @@
 import * as assert from 'assert';
+import * as path from 'path';
 import { canOfferAutoInclude, getAutoIncludeBlocks, getAutoIncludeEdits } from '../../features/autoIncludes';
 
-function update(text: string, matches: string[][], ownFile = 'assets.xml') {
-  const edits = getAutoIncludeEdits(text, ownFile, getAutoIncludeBlocks(text), matches);
+function update(text: string, matches: string[][], ownFile = 'assets.xml', modRoot = path.resolve('mod')) {
+  const edits = getAutoIncludeEdits(text, path.resolve(modRoot, ownFile), getAutoIncludeBlocks(text), matches, modRoot);
   for (const edit of edits.reverse()) {
     text = text.slice(0, edit.start) + edit.text + text.slice(edit.end);
   }
@@ -37,6 +38,45 @@ suite('auto include blocks', () => {
     assert.ok(!result.includes('File="assets_a'));
     assert.ok(result.includes('<Include File="assets_new.xml" />'));
     assert.ok(result.includes("<Include File='./sub/../assets_a&amp;b.xml' />"));
+  });
+
+  for (const [game, folder] of [['1800', 'data/config/export/main/asset'], ['117', 'data/base/config/export']]) {
+    test(`Anno ${game}: deduplicates root-relative manual references`, () => {
+      const manual = `<Include File="/${folder}/assets_a.xml" />`;
+      const original = `<ModOps>\n${manual}\n${start}\n<Include File="assets_a.xml" />\n${end}\n</ModOps>`;
+      const expected = `<ModOps>\n${manual}\n${start}\n<Include File="assets_b.xml" />\n${end}\n</ModOps>`;
+      const matches = [['assets_a.xml', 'assets_b.xml']];
+      const ownFile = path.join(folder, 'assets.xml');
+
+      assert.strictEqual(update(original, matches, ownFile), expected);
+      assert.strictEqual(update(expected, matches, ownFile), expected);
+    });
+  }
+
+  test('normalizes root-relative separators, dot segments and XML entities', () => {
+    const folder = 'data/config/export/main/asset';
+    const reference = `/${folder}/sub/../assets_a&amp;b.xml`.replace(/\//g, '\\');
+    const manual = `<Include File='${reference}' />`;
+    const original = `<ModOps>\n${start}\n${end}\n${manual}\n</ModOps>`;
+    const expected = `<ModOps>\n${start}\n<Include File="assets_other.xml" />\n${end}\n${manual}\n</ModOps>`;
+
+    assert.strictEqual(update(original, [['assets_a&b.xml', 'assets_other.xml']], path.join(folder, 'assets.xml')), expected);
+  });
+
+  test('keeps different root-relative files that share a basename', () => {
+    const manual = '<Include File="/other/assets_a.xml" />';
+    const original = `<ModOps>\n${manual}\n${start}\n${end}\n</ModOps>`;
+    const expected = `<ModOps>\n${manual}\n${start}\n<Include File="assets_a.xml" />\n${end}\n</ModOps>`;
+
+    assert.strictEqual(update(original, [['assets_a.xml']], path.join('data', 'assets.xml')), expected);
+  });
+
+  test('excludes aliases of the containing file when resolving targets', () => {
+    const original = `<ModOps>\n${start}\n${end}\n</ModOps>`;
+    const expected = `<ModOps>\n${start}\n<Include File="assets_a.xml" />\n${end}\n</ModOps>`;
+
+    assert.strictEqual(update(original, [['assets.xml', './assets.xml', 'sub/../assets.xml', 'assets_a.xml']],
+      path.join('data', 'assets.xml')), expected);
   });
 
   test('escapes filenames and keeps compact XML inside its root', () => {

@@ -3,6 +3,7 @@ import * as sax from 'sax';
 import * as glob from 'glob';
 import * as vscode from 'vscode';
 
+import { findModRoot } from '../anno';
 import * as logger from '../utils/logger';
 
 export interface AutoIncludeBlock {
@@ -69,7 +70,7 @@ function escapeAttribute(file: string) {
 }
 
 /** Only replace managed interiors. All markers and manually maintained XML stay byte-for-byte intact. */
-export function getAutoIncludeEdits(text: string, ownFile: string, blocks: AutoIncludeBlock[], matches: string[][]): AutoIncludeEdit[] {
+export function getAutoIncludeEdits(text: string, filePath: string, blocks: AutoIncludeBlock[], matches: string[][], modRoot: string): AutoIncludeEdit[] {
   if (!blocks.length) {
     return [];
   }
@@ -78,14 +79,19 @@ export function getAutoIncludeEdits(text: string, ownFile: string, blocks: AutoI
     manual = manual.slice(0, block.start) + manual.slice(block.end);
   }
 
-  const included = new Set<string>([key(ownFile)]);
+  const includeKey = (file: string) => {
+    const relative = file.replace(/\\/g, '/');
+    const base = relative.startsWith('/') ? modRoot : path.dirname(filePath);
+    return key(path.resolve(base, relative.replace(/^\/+/, '')));
+  };
+  const included = new Set<string>([key(path.resolve(filePath))]);
   const parser = sax.parser(true);
   const ancestors: string[] = [];
   let validLocation = true;
   parser.onopentag = node => {
     ancestors.push(node.name);
     if (node.name === 'Include' && typeof node.attributes.File === 'string') {
-      included.add(key(node.attributes.File));
+      included.add(includeKey(node.attributes.File));
     }
   };
   parser.onclosetag = () => { ancestors.pop(); };
@@ -112,7 +118,7 @@ export function getAutoIncludeEdits(text: string, ownFile: string, blocks: AutoI
     const files = matches[index].map(file => file.replace(/\\/g, '/'))
       .sort((a, b) => a.localeCompare(b, 'en') || (a < b ? -1 : a > b ? 1 : 0))
       .filter(file => {
-        const normalized = key(file);
+        const normalized = includeKey(file);
         if (included.has(normalized)) {
           return false;
         }
@@ -184,7 +190,7 @@ export function activate(context: vscode.ExtensionContext) {
         if (disposed || document.version !== version) {
           continue;
         }
-        const edits = getAutoIncludeEdits(text, path.basename(uri.fsPath), blocks, matches);
+        const edits = getAutoIncludeEdits(text, uri.fsPath, blocks, matches, findModRoot(uri.fsPath));
         if (!edits.length) {
           continue;
         }
