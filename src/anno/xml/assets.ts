@@ -142,7 +142,7 @@ export class AssetsDocument {
 
     const doc = new AssetsDocument(xml, text, game, filePath);
     if (!fast) {
-      doc.indexCloseEnds(text, xml);
+      doc.indexCloseEnds(text);
     }
     return doc;
   }
@@ -282,26 +282,24 @@ export class AssetsDocument {
 
   private _startEndPairs: Map<number, number> = new Map<number, number>();
 
-  private indexCloseEnds(xmlText: string, root: xmldoc.XmlDocument) {
+  private indexCloseEnds(xmlText: string) {
     const parser = sax.parser(true);
     const openStarts: number[] = [];
 
     parser.onopentag = () => {
-      // sax startTagPosition is 1-based index of '<'
-      openStarts.push((parser as any).startTagPosition as number);
+      // Normalize sax's one-based opening position to a zero-based offset.
+      openStarts.push((parser as any).startTagPosition - 1);
     };
     parser.onclosetag = () => {
-      // parser.position is 1-based index AFTER '>' of the closing tag
-      const openStart1 = openStarts.pop()!;
-      const closeAfter1 = parser.position;
-      this._startEndPairs.set(openStart1 - 1, closeAfter1 - 1);
+      // parser.position already is the exclusive end offset, including the final '>'.
+      this._startEndPairs.set(openStarts.pop()!, parser.position);
     };
 
     parser.write(xmlText).close();
   }
 
   public getEndOffset(el: xmldoc.XmlElement): number | undefined {
-    const endOffset = this._startEndPairs.get(el.startTagPosition);
+    const endOffset = this._startEndPairs.get(el.startTagPosition - 1);
     return endOffset != null ? endOffset : undefined;
   }
 }
