@@ -112,20 +112,37 @@ export function activate(context: vscode.ExtensionContext) {
   const dynamicAnalyzer = new Analyzer<Analysis>(1000,
     (document: vscode.TextDocument) => { return { version: document.version, document } },
     (uri: vscode.Uri) => { life.clear(uri); });
+  const allowLiveValidation = (document: vscode.TextDocument) =>
+    editorFormats.isPatchXml(document) && editorFormats.allowLiveValidation(document);
   dynamicAnalyzer.onAnalyzed((result: Analysis) => {
-    life.refresh(context, result.document);
+    // Settings may have changed while this analysis was queued.
+    if (allowLiveValidation(result.document)) {
+      life.refresh(context, result.document);
+    }
+    else {
+      dynamicAnalyzer.clear(result.document.uri);
+    }
   });
+
+  const scheduleLiveValidation = (document: vscode.TextDocument) => {
+    if (allowLiveValidation(document)) {
+      dynamicAnalyzer.schedule(document);
+    }
+    else {
+      dynamicAnalyzer.clear(document.uri);
+    }
+  };
 
   if (activeEditor) {
     staticAnalyzer.ensure(activeEditor.document);
-    dynamicAnalyzer.schedule(activeEditor.document);
+    scheduleLiveValidation(activeEditor.document);
   }
 
   vscode.window.onDidChangeActiveTextEditor(editor => {
     activeEditor = editor;
     if (editor && editorFormats.isPatchXml(editor.document)) {
       staticAnalyzer.ensure(editor.document);
-      dynamicAnalyzer.schedule(editor.document);
+      scheduleLiveValidation(editor.document);
     }
   }, null, context.subscriptions);
 
@@ -139,7 +156,18 @@ export function activate(context: vscode.ExtensionContext) {
   vscode.workspace.onDidSaveTextDocument(async (event) => {
     if (activeEditor?.document.uri === event.uri && editorFormats.isPatchXml(activeEditor?.document)) {
       staticAnalyzer.ensure(activeEditor.document);
-      dynamicAnalyzer.schedule(activeEditor.document);
+      scheduleLiveValidation(activeEditor.document);
+    }
+  }, null, context.subscriptions);
+
+  vscode.workspace.onDidChangeConfiguration(event => {
+    for (const document of vscode.workspace.textDocuments) {
+      if (event.affectsConfiguration('anno.liveModopAnalysis.validate', document.uri)) {
+        dynamicAnalyzer.clear(document.uri);
+      }
+    }
+    if (activeEditor && event.affectsConfiguration('anno.liveModopAnalysis.validate', activeEditor.document.uri)) {
+      scheduleLiveValidation(activeEditor.document);
     }
   }, null, context.subscriptions);
 

@@ -14,7 +14,10 @@ const performanceDecorationType = vscode.window.createTextEditorDecorationType({
 export const diagnosticsCollection = vscode.languages.createDiagnosticCollection('anno-life');
 
 export function clear(uri: vscode.Uri) {
-  vscode.window.activeTextEditor?.setDecorations(performanceDecorationType, []);
+  const editor = vscode.window.activeTextEditor;
+  if (editor?.document.uri.toString() === uri.toString()) {
+    editor.setDecorations(performanceDecorationType, []);
+  }
   diagnosticsCollection.delete(uri);
 }
 
