@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 - Added `assets.xml` auto include feature
+- Fail deployment when unsupported `src` is configured
 - Improved responsiveness of diagnostics and outline
 - Outline improvements
   - Vanilla assets now show a property list

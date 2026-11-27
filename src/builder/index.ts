@@ -56,6 +56,10 @@ export class ModBuilder {
       this._logger.error('Errors in modinfo.json: ' + path.dirname(filePath));
       return false;
     }
+    if (modinfo.getJson()?.src !== undefined) {
+      this._logger.error('The `src` setting is no longer supported. Move source files into the mod folder and remove `src` from the modinfo file.');
+      return false;
+    }
 
     const outFolder = targetFolder ?? this._getOutFolder(modinfo);
     const cache = path.join(path.dirname(filePath), '.modcache');
@@ -150,7 +154,9 @@ export class ModBuilder {
     if (bundles) {
       for (const bundle of bundles) {
         if (bundle.startsWith('.')) {
-          await this._buildBundle(filePath, bundle, cache, outFolder);
+          if (!await this._buildBundle(filePath, bundle, cache, outFolder)) {
+            return false;
+          }
         } else {
           this._downloadBundle(bundle, cache, outFolder);
         }
@@ -187,12 +193,12 @@ export class ModBuilder {
     const modinfo = anno.ModInfo.read(modFolder);
     if (!modinfo) {
       this._logger.error(`  cannot bundle ${bundle}`);
-      return;
+      return false;
     }
     const modinfoPath = modinfo.getModinfoPath(true);
     if (!modinfoPath) {
       this._logger.error(`  cannot bundle ${bundle}`);
-      return;
+      return false;
     }
 
     // const modName = this._getModName(modinfoPath, modinfo.modinfo);
@@ -201,7 +207,7 @@ export class ModBuilder {
     const annoRda = path.join(modFolder, '.vanilla');
     const builder = new ModBuilder(this._logger, this._asAbsolutePath, { annoMods: this._variables['annoMods'], annoRda });
 
-    await builder.build(modinfoPath, targetFolder);
+    return builder.build(modinfoPath, targetFolder);
   }
 
   private _downloadBundle(bundle: string, cache: string, outFolder: string) {
