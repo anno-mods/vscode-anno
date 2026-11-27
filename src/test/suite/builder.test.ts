@@ -5,6 +5,7 @@ import * as os from 'os';
 import * as path from 'path';
 
 import { ModBuilder } from '../../builder';
+import * as curltar from '../../tools/curltar';
 
 suite('builder configuration', () => {
   let root: string;
@@ -61,4 +62,51 @@ suite('builder configuration', () => {
     assert.ok(errors.some(message => message.includes('`src` setting is no longer supported')));
     assert.ok(!fs.existsSync(path.join(output, 'child')));
   });
+
+  for (const game of [7, 8]) {
+    for (const explicitBundle of [false, true]) {
+      test(`Anno ${game}: deploys a URL dependency${explicitBundle ? ' also listed as an explicit bundle' : ''}`, async () => {
+        const url = 'https://example.com/v1/shared-resources.zip?token=example';
+        const file = writeMod(root, {
+          Anno: game, Category: { English: 'Test' }, ModName: { English: 'Example' },
+          converter: [{ action: 'modinfo' }],
+          ...(game === 8 ? { Dependencies: { Require: [url, 'existing-mod'] } } : { ModDependencies: [url, 'existing-mod'] }),
+          ...(explicitBundle ? { Development: { Bundle: [url] } } : {})
+        });
+        const source = fs.readFileSync(file, 'utf8');
+        const output = path.join(root, 'output');
+        const downloads: string[] = [];
+        const extractions: string[] = [];
+        const original = { downloadFile: curltar.downloadFile, extractZip: curltar.extractZip };
+        Object.assign(curltar, {
+          downloadFile(sourceUrl: string, target: string) {
+            downloads.push(sourceUrl);
+            assert.ok(target.endsWith('shared-resources-v1.zip'));
+            fs.mkdirSync(path.dirname(target), { recursive: true });
+            fs.writeFileSync(target, 'test archive');
+          },
+          extractZip(archive: string, target: string) {
+            assert.strictEqual(fs.readFileSync(archive, 'utf8'), 'test archive');
+            extractions.push(archive);
+            writeMod(path.join(target, 'downloaded-mod'), { ModID: 'shared-resources', Anno: game });
+          }
+        });
+        try {
+          assert.strictEqual(await builder.build(file, output), true);
+        }
+        finally {
+          Object.assign(curltar, original);
+        }
+
+        assert.deepStrictEqual(downloads, [url]);
+        assert.strictEqual(extractions.length, 1);
+        assert.ok(fs.existsSync(path.join(output, 'shared-resources/modinfo.json')));
+        const deployed = JSON.parse(fs.readFileSync(path.join(output, 'modinfo.json'), 'utf8'));
+        assert.deepStrictEqual(game === 8 ? deployed.Dependencies.Require : deployed.ModDependencies, ['shared-resources', 'existing-mod']);
+        assert.strictEqual(deployed.Development, undefined);
+        assert.strictEqual(fs.readFileSync(file, 'utf8'), source);
+        assert.deepStrictEqual(errors, []);
+      });
+    }
+  }
 });

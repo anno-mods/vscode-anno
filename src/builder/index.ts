@@ -1,6 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import * as glob from 'glob';
+import { URL } from 'url';
 
 import { Converter, ILogger } from './Converter';
 import { StaticConverter } from './converter/static';
@@ -151,7 +152,7 @@ export class ModBuilder {
     this._logger.log(`bundles`);
 
     const bundles = modinfo.getBundledDependencies();
-    if (bundles) {
+    if (bundles.length > 0) {
       for (const bundle of bundles) {
         if (bundle.startsWith('.')) {
           if (!await this._buildBundle(filePath, bundle, cache, outFolder)) {
@@ -211,8 +212,9 @@ export class ModBuilder {
   }
 
   private _downloadBundle(bundle: string, cache: string, outFolder: string) {
-    const fileName = path.basename(bundle);
-    const version = path.basename(path.dirname(bundle)).replace(/[^\w\-\.]/g, '');
+    const sourcePath = new URL(bundle).pathname;
+    const fileName = path.posix.basename(sourcePath);
+    const version = path.posix.basename(path.posix.dirname(sourcePath)).replace(/[^\w\-\.]/g, '');
     const targetPath = path.join(cache, 'downloads', fsutils.insertEnding(fileName, '-' + version));
     if (!fs.existsSync(targetPath)) {
       this._logger.log(`   * download ${version}/${fileName}`);

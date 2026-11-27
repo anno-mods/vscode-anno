@@ -1,6 +1,7 @@
 import * as path from 'path';
 import * as fs from 'fs';
 import * as jsonc from 'jsonc-parser';
+import { URL } from 'url';
 
 import * as anno from '../anno';
 import * as utils from '../utils';
@@ -110,6 +111,38 @@ export class ModInfo {
     this.filename = filename;
 
     this.version = new Version(this.modInfo_?.Version);
+    this.normalizeDependencyBundles();
+  }
+
+  private normalizeDependencyBundles() {
+    const dependencies = this.game === anno.GameVersion.Anno8
+      ? this.modInfo_?.Dependencies?.Require
+      : this.modInfo_?.ModDependencies;
+    if (!Array.isArray(dependencies)) {
+      return;
+    }
+
+    const bundles = new Set(this.getBundledDependencies());
+    let changed = false;
+    for (let i = 0; i < dependencies.length; i++) {
+      const dependency = dependencies[i];
+      if (typeof dependency !== 'string') {
+        continue;
+      }
+      const isUrl = /^https?:\/\//i.test(dependency);
+      if (!isUrl && !dependency.startsWith('.')) {
+        continue;
+      }
+
+      bundles.add(dependency);
+      const sourcePath = isUrl ? new URL(dependency).pathname : dependency.replace(/\\/g, '/');
+      dependencies[i] = path.posix.basename(sourcePath).replace(/\.zip$/i, '');
+      changed = true;
+    }
+    if (changed) {
+      this.modInfo_.Development ??= {};
+      this.modInfo_.Development.Bundle = [...bundles];
+    }
   }
 
   public getAllDependencies(): string[] {
@@ -159,7 +192,8 @@ export class ModInfo {
   }
 
   public getBundledDependencies(): string[] {
-    return this.modInfo_?.Development?.Bundle as string[] ?? this.modInfo_?.bundle as string[];
+    const bundles = this.modInfo_?.Development?.Bundle ?? this.modInfo_?.bundle ?? [];
+    return Array.isArray(bundles) ? bundles : Object.values(bundles);
   }
 
   public getModName() {
