@@ -4,6 +4,7 @@ import * as diagnostics from './issues';
 import * as life from './life';
 import * as xml from '../../../anno/xml';
 import * as utils from '../../../utils';
+import { getForDocument } from '../../../editor/modContext';
 
 export class AssetsActionProvider {
   public static register(context: vscode.ExtensionContext): vscode.Disposable[] {
@@ -46,7 +47,7 @@ export class AssetsCodeActionProvider implements vscode.CodeActionProvider {
       return action;
     }
     else {
-      const issues = diagnostics.getIssues();
+      const issues = diagnostics.getIssues(getForDocument(document).version);
       for (var issue of issues) {
         if (issue.fix !== undefined && diagnostic.code === issue.code) {
           const action = new vscode.CodeAction(issue.fixMessage || 'Fix it', vscode.CodeActionKind.QuickFix);

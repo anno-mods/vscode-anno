@@ -69,7 +69,7 @@ function harness(initial?: { file?: string, language?: string, scheme?: string, 
     './diagnostics': { clear() {}, refresh(_context: unknown, result: any) { staticResults.push(result.document); } },
     './diagnostics/life': { clear(uri: any) { cleared.push(uri.toString()); }, refresh(_context: unknown, document: any) { validated.push(document); } },
     '../../anno/xml': { AssetsDocument: { from() {} } },
-    '../../editor': { ModContext: { getVersion: () => 7 } },
+    '../../editor/modContext': { getForDocument: () => ({ version: 7 }) },
     '../../editor/formats': formats
   }) as typeof import('../../languages/xml/analyzer');
   function document(options: typeof initial = {}) {

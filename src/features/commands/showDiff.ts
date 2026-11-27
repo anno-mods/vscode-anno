@@ -103,14 +103,14 @@ export class ShowDiffCommand {
       vscode.workspace.registerTextDocumentContentProvider("annodiff", annodiffContentProvider)
     ];
 
-    modContext.onCheckTextEditorContext(editor => {
-      const uri = editor.document.uri;
+    modContext.onCheckDocumentContext(document => {
+      const uri = document.uri;
       if (uri.scheme.startsWith('annodiff')) {
         const modInfo = DiffRequest.get(uri.fragment)?.modInfo;
 
         // TODO after 1800 supports anno-xml
-        // vscode.languages.setTextDocumentLanguage(editor.document, 'anno-xml');
-        return new modContext.ModContext(editor?.document, modInfo?.game, modInfo);
+        // vscode.languages.setTextDocumentLanguage(document, 'anno-xml');
+        return new modContext.ModContext(document, modInfo?.game, modInfo);
       }
     });
 

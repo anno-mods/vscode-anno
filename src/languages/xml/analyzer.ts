@@ -1,15 +1,18 @@
 import * as vscode from "vscode";
+import * as path from 'path';
 
 import * as decorations from './decorations';
 import * as diagnostics from './diagnostics';
 import * as life from './diagnostics/life';
 import * as xml from '../../anno/xml';
-import * as editor from '../../editor';
+import { findModRoot, GameVersion, isModinfoFile } from '../../anno';
+import { getForDocument } from '../../editor/modContext';
 import * as editorFormats from '../../editor/formats';
 
 export interface StaticAnalysis {
   version: number;
   document: vscode.TextDocument;
+  gameVersion: GameVersion;
   assets: xml.AssetsDocument | undefined;
 }
 
@@ -94,10 +97,12 @@ export function activate(context: vscode.ExtensionContext) {
 
   staticAnalyzer = new Analyzer<StaticAnalysis>(100,
     (document: vscode.TextDocument) => {
+      const gameVersion = getForDocument(document).version;
       return {
         version: document.version,
         document,
-        assets: xml.AssetsDocument.from(document.getText(), editor.ModContext.getVersion(), document.uri.fsPath, false)
+        gameVersion,
+        assets: xml.AssetsDocument.from(document.getText(), gameVersion, document.uri.fsPath, false)
        };
     },
     (uri: vscode.Uri) => { diagnostics.clear(uri); }
@@ -154,6 +159,22 @@ export function activate(context: vscode.ExtensionContext) {
   }, null, context.subscriptions);
 
   vscode.workspace.onDidSaveTextDocument(async (event) => {
+    if (event.uri.scheme === 'file' && isModinfoFile(event.fileName)) {
+      const modRoot = path.dirname(event.fileName);
+      for (const document of vscode.workspace.textDocuments) {
+        if (document.uri.scheme === 'file' && path.relative(modRoot, findModRoot(document.uri.fsPath)) === '') {
+          staticAnalyzer.clear(document.uri);
+          dynamicAnalyzer.clear(document.uri);
+          if (editorFormats.isPatchXml(document)) {
+            staticAnalyzer.schedule(document);
+            if (activeEditor?.document === document) {
+              scheduleLiveValidation(document);
+            }
+          }
+        }
+      }
+      return;
+    }
     if (activeEditor?.document.uri === event.uri && editorFormats.isPatchXml(activeEditor?.document)) {
       staticAnalyzer.ensure(activeEditor.document);
       scheduleLiveValidation(activeEditor.document);
