@@ -4,7 +4,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 
-import { GameVersion, ModInfo } from '../../anno';
+import { GameVersion, ModInfo, ModInfoCache } from '../../anno';
 
 suite('dependency bundles', () => {
   let root: string;
@@ -70,4 +70,83 @@ suite('dependency bundles', () => {
       assert.strictEqual(modinfo.getJson().Development, undefined);
     });
   }
+});
+
+suite('modinfo cache', () => {
+  let root: string;
+
+  setup(() => {
+    root = fs.mkdtempSync(path.join(os.tmpdir(), 'anno-modinfo-cache-'));
+    ModInfoCache.clear();
+  });
+  teardown(() => {
+    ModInfoCache.clear();
+    fs.rmSync(root, { recursive: true, force: true });
+  });
+
+  function write(folder: string, id: string, game = GameVersion.Anno8) {
+    fs.mkdirSync(folder, { recursive: true });
+    fs.writeFileSync(path.join(folder, 'modinfo.json'), JSON.stringify({ ModID: id, Anno: game }));
+  }
+
+  test('returns metadata on the first read and reuses it for the same key', () => {
+    write(root, 'first');
+    const first = ModInfoCache.read(root);
+
+    assert.ok(first);
+    assert.strictEqual(first.id, 'first');
+    assert.strictEqual(first.game, GameVersion.Anno8);
+    assert.strictEqual(ModInfoCache.read(root, false), first);
+  });
+
+  test('does not reuse metadata from another mod path', () => {
+    const first = path.join(root, 'first');
+    const second = path.join(root, 'second');
+    write(first, 'first', GameVersion.Anno7);
+    write(second, 'second');
+
+    assert.strictEqual(ModInfoCache.read(first)?.id, 'first');
+    assert.strictEqual(ModInfoCache.read(second)?.id, 'second');
+    assert.strictEqual(ModInfoCache.read(first)?.game, GameVersion.Anno7);
+  });
+
+  test('does not reuse a non-strict fallback for a strict read', () => {
+    ModInfoCache.read(root, false);
+    const fallback = ModInfoCache.read(root, false);
+    assert.ok(fallback);
+    assert.strictEqual(fallback.id, path.basename(root));
+
+    assert.strictEqual(ModInfoCache.read(root, true), undefined);
+  });
+
+  test('does not reuse a strict miss for a non-strict read', () => {
+    assert.strictEqual(ModInfoCache.read(root, true), undefined);
+    const fallback = ModInfoCache.read(root, false);
+
+    assert.ok(fallback);
+    assert.strictEqual(fallback.id, path.basename(root));
+  });
+
+  test('caches absent metadata until cleared', () => {
+    assert.strictEqual(ModInfoCache.read(root, true), undefined);
+    write(root, 'created');
+    assert.strictEqual(ModInfoCache.read(root, true), undefined);
+
+    ModInfoCache.clear();
+    assert.strictEqual(ModInfoCache.read(root, true)?.id, 'created');
+  });
+
+  test('reloads changed metadata after clearing the cache', () => {
+    write(root, 'original');
+    const original = ModInfoCache.read(root, true);
+    assert.ok(original);
+    write(root, 'changed');
+    assert.strictEqual(ModInfoCache.read(root, true), original);
+
+    ModInfoCache.clear();
+    const changed = ModInfoCache.read(root, true);
+    assert.ok(changed);
+    assert.strictEqual(changed.id, 'changed');
+    assert.notStrictEqual(changed, original);
+  });
 });

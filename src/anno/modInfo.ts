@@ -18,19 +18,23 @@ export function isModinfoFile(filePath: string) {
 export class ModInfoCache {
   private static cached_: ModInfo | undefined;
   private static cachedFilePath_: string | undefined;
+  private static cachedRequireModinfoFile_: boolean | undefined;
 
   static clear() {
     this.cachedFilePath_ = undefined;
+    this.cachedRequireModinfoFile_ = undefined;
     this.cached_ = undefined;
   }
 
   static read(filePath: string, requireModinfoFile: boolean = false) : ModInfo | undefined {
-    if (this.cachedFilePath_ === filePath) {
+    if (this.cachedFilePath_ === filePath && this.cachedRequireModinfoFile_ === requireModinfoFile) {
       return this.cached_;
     }
 
     this.cached_ = ModInfo.read(filePath, requireModinfoFile);
     this.cachedFilePath_ = filePath;
+    this.cachedRequireModinfoFile_ = requireModinfoFile;
+    return this.cached_;
   }
 }
 
