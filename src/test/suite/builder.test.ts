@@ -53,6 +53,23 @@ suite('builder configuration', () => {
     assert.deepStrictEqual(errors, []);
   });
 
+  test('uses distinct mod folder names as fallback deployment names', async () => {
+    for (const name of ['first-mod', 'second-mod']) {
+      const folder = path.join(root, 'mods', name);
+      const file = writeMod(folder, { converter: [{ action: 'static', pattern: 'data/**/*.txt' }] });
+      fs.mkdirSync(path.join(folder, 'data'));
+      fs.writeFileSync(path.join(folder, 'data/example.txt'), name);
+
+      assert.strictEqual(await builder.build(file), true);
+    }
+
+    for (const name of ['first-mod', 'second-mod']) {
+      assert.strictEqual(fs.readFileSync(path.join(root, 'out', name, 'data/example.txt'), 'utf8'), name);
+    }
+    assert.ok(!fs.existsSync(path.join(root, 'out/mods')));
+    assert.deepStrictEqual(errors, []);
+  });
+
   test('fails the parent build when a bundled mod configures src', async () => {
     const file = writeMod(root, { Development: { Bundle: ['./child'] } });
     writeMod(path.join(root, 'child'), { src: 'src' });

@@ -5,6 +5,7 @@
 - Added `assets.xml` auto include feature
 - Fail deployment when unsupported `src` is configured
 - Fixed dependency URL bundling for Anno 1800 and 117
+- Fixed deployment folder name when `ModName.English` is missing
 - Improved responsiveness of diagnostics and outline
 - Outline improvements
   - Vanilla assets now show a property list

@@ -198,7 +198,7 @@ export class ModInfo {
 
   public getModName() {
     if (!this.modInfo_?.ModName?.English) {
-      return path.basename(path.dirname(this.path));
+      return path.basename(this.path);
     }
     return `[${this.modInfo_?.Category?.English}] ${this.modInfo_?.ModName?.English}`;
   }
