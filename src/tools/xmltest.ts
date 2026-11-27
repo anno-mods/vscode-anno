@@ -2,7 +2,6 @@ import * as child from 'child_process';
 import * as fs from 'fs';
 import * as glob from 'glob';
 import * as path from 'path';
-import * as vscode from 'vscode';
 
 import * as anno from '../anno';
 import { ModRegistry } from '../data/modRegistry';
@@ -288,7 +287,7 @@ export function show(guid: string|number, filePath: string) {
   }
   catch (e)
   {
-    vscode.window.showErrorMessage((<Error>e).message);
+    logger.errorMessage((<Error>e).message);
     throw e;
   }
 }

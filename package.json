@@ -558,7 +558,7 @@
 		"t-watch": "tsc -watch -p ./",
 		"compile": "webpack --mode none",
 		"watch": "webpack --mode none --watch",
-		"pretest": "tsc -p ./ && npm run lint",
+		"pretest": "npm run compile && tsc -p ./ && npm run lint",
 		"lint": "eslint src --ext ts",
 		"test": "node ./out/test/runTest.js",
 		"assets": "tsc -p ./ && node ./out/scripts/compileAssets.js c:/anno/all-rda/data/config/export/main/asset/assets.xml",

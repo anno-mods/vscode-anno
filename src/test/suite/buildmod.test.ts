@@ -1,10 +1,20 @@
 import * as assert from 'assert';
-import * as child_process from 'child_process';
+import * as childProcess from 'child_process';
+import * as path from 'path';
+import * as fs from 'fs';
+import * as os from 'os';
 
 suite('buildmod.js tests', () => {
   test('no annomod.json cases', async () => {
-    assert.doesNotThrow(() => child_process.execSync('node ../../out/buildmod.js'));
-    assert.throws(() => child_process.execSync('node ../../out/buildmod.js notavail'));
-    assert.doesNotThrow(() => child_process.execSync('node ../../out/buildmod.js notavail*'));
+    const script = path.resolve(__dirname, '../../buildMod.js');
+    const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'vscode-anno-buildmod-'));
+    const run = (...args: string[]) => childProcess.execFileSync('node', [script, ...args], { cwd });
+    try {
+      assert.doesNotThrow(() => run());
+      assert.throws(() => run('notavail'));
+      assert.doesNotThrow(() => run('notavail*'));
+    } finally {
+      fs.rmSync(cwd, { recursive: true, force: true });
+    }
   });
 });

@@ -1,5 +1,11 @@
 # Contributing
 
+## Tests
+
+Run `npm test` to build and run the VS Code extension-host suite.
+Set `VSCODE_EXECUTABLE_PATH` to use an installed VS Code instead of downloading one.
+DDS and RDP conversion tests require Windows and the tools from `npm run download`; they are skipped on other platforms.
+
 ## Commit Messages
 
 Use [Conventional Commits](https://www.conventionalcommits.org/en/v1.0.0/):
