@@ -102,18 +102,18 @@ async function computePathDiagnostics(uri: vscode.Uri): Promise<vscode.Diagnosti
       issues.push(makePathDiagnostic(`Avoid uppercase characters in path: \`${relativePath}\``, severity));
     }
 
-    if (uri.fsPath.endsWith('.lua') && relativePath.startsWith('ubi/')) {
-      var creatorName = modInfo ? modInfo.id.split('-').slice(-1)[0] : undefined;
-      if (creatorName !== 'ubi') {
-        issues.push(makePathDiagnostic(`\`ubi/\` for scripts is prone to collisions. Use a more unique name.`,
-          vscode.DiagnosticSeverity.Warning));
-      }
-    }
-
     if (relativePath.startsWith('data/modgraphics/') || relativePath.startsWith('data/base/modgraphics/')) {
       const severity = modInfo?.game === anno.GameVersion.Anno8 ? vscode.DiagnosticSeverity.Warning : vscode.DiagnosticSeverity.Information;
       issues.push(makePathDiagnostic(`\`modgraphics/\` is prone to collisions. Use a more unique name.`,
         severity));
+    }
+  }
+
+  if (uri.fsPath.endsWith('.lua') && relativePath.startsWith('ubi/')) {
+    var creatorName = modInfo ? modInfo.id.split('-').slice(-1)[0] : undefined;
+    if (creatorName !== 'ubi') {
+      issues.push(makePathDiagnostic(`\`ubi/\` for scripts is prone to collisions. Use a more unique name.`,
+        vscode.DiagnosticSeverity.Warning));
     }
   }
 
