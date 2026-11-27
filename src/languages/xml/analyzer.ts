@@ -147,9 +147,9 @@ export function activate(context: vscode.ExtensionContext) {
   }, null, context.subscriptions);
 
   vscode.workspace.onDidChangeTextDocument(async (event) => {
-    if (activeEditor?.document && event.document && editorFormats.isPatchXml(event.document)) {
-      staticAnalyzer.schedule(activeEditor.document);
-      dynamicAnalyzer.clear(activeEditor.document.uri);
+    if (editorFormats.isPatchXml(event.document)) {
+      staticAnalyzer.schedule(event.document);
+      dynamicAnalyzer.clear(event.document.uri);
     }
   }, null, context.subscriptions);
 

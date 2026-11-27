@@ -14,6 +14,7 @@ function harness(initial?: { file?: string, language?: string, scheme?: string, 
   const validated: any[] = [];
   const cleared: string[] = [];
   const staticResults: any[] = [];
+  const decorated: any[] = [];
   let nextTimer = 0;
   const clock = {
     setTimeout(callback: () => unknown) { timers.set(++nextTimer, callback); return nextTimer; },
@@ -64,7 +65,7 @@ function harness(initial?: { file?: string, language?: string, scheme?: string, 
   });
   const analyzer = load(require.resolve('../../languages/xml/analyzer'), {
     vscode,
-    './decorations': { refresh() {} },
+    './decorations': { refresh(editor: any) { decorated.push(editor.document); } },
     './diagnostics': { clear() {}, refresh(_context: unknown, result: any) { staticResults.push(result.document); } },
     './diagnostics/life': { clear(uri: any) { cleared.push(uri.toString()); }, refresh(_context: unknown, document: any) { validated.push(document); } },
     '../../anno/xml': { AssetsDocument: { from() {} } },
@@ -87,7 +88,7 @@ function harness(initial?: { file?: string, language?: string, scheme?: string, 
   vscode.window.activeTextEditor = { document: doc };
   analyzer.activate({ subscriptions: [] } as any);
   return {
-    doc, validated, cleared, staticResults, document,
+    doc, validated, cleared, staticResults, decorated, document,
     pending: () => timers.size,
     async flush() {
       const callbacks = [...timers.values()];
@@ -103,8 +104,12 @@ function harness(initial?: { file?: string, language?: string, scheme?: string, 
       }
     },
     async save() { doc.version++; await events.get('save')!(doc); },
-    activate(target: typeof doc) {
-      vscode.window.activeTextEditor = { document: target };
+    async change(target: typeof doc) {
+      target.version++;
+      await events.get('change')!({ document: target });
+    },
+    activate(target?: typeof doc) {
+      vscode.window.activeTextEditor = target ? { document: target } : undefined;
       events.get('active')!(vscode.window.activeTextEditor);
     }
   };
@@ -179,4 +184,83 @@ suite('live validation setting', () => {
       assert.deepStrictEqual(h.validated, []);
     });
   }
+});
+
+suite('XML document changes', () => {
+  test('analyzes a background XML edit without clearing the active XML document', async () => {
+    const h = harness();
+    await h.flush();
+    const active = h.document({ file: 'other/assets.xml' });
+    h.activate(active);
+    await h.flush();
+    h.cleared.length = 0;
+    h.decorated.length = 0;
+
+    await h.change(h.doc);
+    await h.flush();
+
+    assert.deepStrictEqual(h.staticResults, [h.doc, active, h.doc]);
+    assert.deepStrictEqual(h.cleared, [h.doc.uri.toString()]);
+    assert.deepStrictEqual(h.decorated, []);
+    assert.deepStrictEqual(h.validated, [h.doc, active]);
+  });
+
+  test('analyzes background XML while an unrelated text document is active', async () => {
+    const h = harness({ file: 'README.md', language: 'markdown' });
+    await h.flush();
+    const background = h.document({ file: 'mod/assets.xml' });
+    h.staticResults.length = 0;
+    h.cleared.length = 0;
+    h.decorated.length = 0;
+
+    await h.change(background);
+    await h.flush();
+
+    assert.deepStrictEqual(h.staticResults, [background]);
+    assert.deepStrictEqual(h.cleared, [background.uri.toString()]);
+    assert.deepStrictEqual(h.decorated, []);
+  });
+
+  test('analyzes XML edits without an active editor', async () => {
+    const h = harness();
+    await h.flush();
+    h.activate();
+    h.staticResults.length = 0;
+    h.cleared.length = 0;
+    h.decorated.length = 0;
+
+    await h.change(h.doc);
+    await h.flush();
+
+    assert.deepStrictEqual(h.staticResults, [h.doc]);
+    assert.deepStrictEqual(h.cleared, [h.doc.uri.toString()]);
+    assert.deepStrictEqual(h.decorated, []);
+  });
+
+  test('continues to analyze and decorate foreground XML edits', async () => {
+    const h = harness();
+    await h.flush();
+    h.decorated.length = 0;
+    await h.change(h.doc);
+    await h.flush();
+
+    assert.deepStrictEqual(h.staticResults, [h.doc, h.doc]);
+    assert.deepStrictEqual(h.cleared, [h.doc.uri.toString()]);
+    assert.deepStrictEqual(h.decorated, [h.doc]);
+    assert.deepStrictEqual(h.validated, [h.doc]);
+  });
+
+  test('ignores non-XML background edits', async () => {
+    const h = harness();
+    await h.flush();
+    const background = h.document({ file: 'README.md', language: 'markdown' });
+    h.staticResults.length = 0;
+    h.cleared.length = 0;
+
+    await h.change(background);
+    await h.flush();
+
+    assert.deepStrictEqual(h.staticResults, []);
+    assert.deepStrictEqual(h.cleared, []);
+  });
 });
