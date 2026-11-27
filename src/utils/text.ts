@@ -92,4 +92,8 @@ export class TextLines {
     }
     return this.text.slice(this.lineStarts[line], this.lineEnds[line]);
   }
+
+  slice(start: number, end?: number): string {
+    return this.text.slice(start, end);
+  }
 }
