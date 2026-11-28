@@ -1,5 +1,6 @@
 import type { IAsset } from '../anno/xml';
 import type { AssetMetadata, FieldDefinition } from './assetMetadataModel';
+import { nominalTemplateCompatibility } from './templateCompatibility';
 
 export interface ReferenceCandidates {
   compatible: IAsset[];
@@ -90,17 +91,13 @@ export function getReferenceCandidates(metadata: AssetMetadata, symbols: Map<str
   const match = (asset: IAsset): Match => {
     const template = metadata.templates.get(index.templateOf.get(asset.guid) ?? '');
     const propertyMatch = !needed.length || needed.some(property => capability(asset, property));
-    const nominalMatch = !allowed.length && !allowedProperties.length || allowed.includes(index.templateOf.get(asset.guid) ?? '')
-      || allowedProperties.some(property => capability(asset, property));
     // A missing capability never becomes a match just because its source is
     // uncertain. Explicit all-assets search remains available for those assets.
     if (!propertyMatch) { return { state: 'excluded' }; }
     const customTemplate = !!template?.modded || !template && !!(index.templateOf.get(asset.guid) || asset.modName);
-    const nominalFallback = !nominalMatch && customTemplate && allowed.some(name => {
-      const properties = metadata.templates.get(name)?.properties.filter(property => property !== 'Standard') ?? [];
-      return properties.length > 0 && properties.every(property => capability(asset, property));
-    });
-    if (!nominalMatch && !nominalFallback) { return { state: 'excluded' }; }
+    const nominal = nominalTemplateCompatibility(metadata, field, index.templateOf.get(asset.guid), property => capability(asset, property), customTemplate);
+    if (nominal === 'excluded') { return { state: 'excluded' }; }
+    const nominalFallback = nominal === 'fallback';
     if (index.uncertainCapabilities.has(asset.guid)) {
       return { state: 'uncertain', reason: 'A mod patch may change this asset’s properties, template, or base' };
     }

@@ -34,17 +34,19 @@ function load(relative: string, overrides: Record<string, unknown>) {
   return exports as any;
 }
 
-function harness(game = 7, registry: AssetMetadata | null = metadata) {
+function harness(game = 7, registry: AssetMetadata | null = metadata, cold = false,
+  options: { load?: () => Promise<void>; source?: () => string } = {}) {
   class Position { constructor(public line: number, public character: number) {} }
   class Range { constructor(public start: Position, public end: Position) {} }
   class CompletionItem { constructor(public label: any, public kind: any) {} }
   let symbolResolutions = 0;
+  let loaded = !cold;
   const symbols = new Map([
     ['1', { guid: '1', name: 'Bread', template: 'Product' }],
     ['2', { guid: '2', name: 'Bakery', template: 'Factory' }]
   ]);
-  const SymbolRegistry = { ensureLoaded: async () => {}, all: (version: number) => { assert.strictEqual(version, game); return symbols; }, resolve: (guid: string, version: number) => {
-    symbolResolutions++; assert.strictEqual(version, game); return symbols.get(guid);
+  const SymbolRegistry = { ensureLoaded: async () => { await options.load?.(); loaded = true; }, all: (version: number) => { assert.strictEqual(version, game); return symbols; }, resolve: (guid: string, version: number) => {
+    symbolResolutions++; assert.strictEqual(version, game); return loaded ? symbols.get(guid) : undefined;
   } };
   const context = load('../../languages/xml/assetContext', {
     '../../editor/modContext': { getForDocument: () => ({ version: game }) }, '../../data/symbols': { SymbolRegistry }
@@ -52,7 +54,7 @@ function harness(game = 7, registry: AssetMetadata | null = metadata) {
   const vscode = { Position, Range, CompletionItem, CompletionItemKind: { Value: 12, Property: 9, Event: 23 },
     Hover: class { constructor(public contents: any, public range: any) {} },
     MarkdownString: class { constructor(public value: string) {} }, SnippetString: class { constructor(public value: string) {} } };
-  const overrides = { vscode, './assetContext': context, '../../editor': { getGamePath: () => '/game' }, '../../utils/logger': { warn() {} }, '../../anno': { GameVersion: { Auto: 0 } },
+  const overrides = { vscode, './assetContext': context, '../../editor': { getGamePath: () => options.source?.() ?? '/game' }, '../../utils/logger': { warn() {} }, '../../anno': { GameVersion: { Auto: 0 } },
     '../../data/assetMetadata': { getAssetMetadata: async () => registry ?? undefined }, '../../data/symbols': { SymbolRegistry },
     '../../editor/modContext': { getForDocument: () => ({ version: game }) } };
   const search = load('../../languages/xml/searchAllAssets', overrides);
@@ -73,7 +75,7 @@ function harness(game = 7, registry: AssetMetadata | null = metadata) {
   }
   return {
     symbols, get symbolResolutions() { return symbolResolutions; },
-    async complete(source: string) { const { doc, position } = document(source); return completion.provideAssetCompletionItems(doc, position); },
+    async complete(source: string, token?: { isCancellationRequested: boolean }) { const { doc, position } = document(source); return completion.provideAssetCompletionItems(doc, position, token); },
     validate(source: string) { const { doc } = document(source); return validation.collectAssetProblems(doc, registry ?? undefined); },
     async hover(source: string) { const { doc, position } = document(source); return completion.provideAssetHover(doc, position); },
     async cancelled(source: string) { const { doc, position } = document(source); return completion.provideAssetCompletionItems(doc, position, { isCancellationRequested: true }); },
@@ -146,6 +148,66 @@ suite('template-aware asset completion and validation', () => {
     const items = await h.complete(asset('<Factory><Nested><Template>|</Template></Nested></Factory>'));
     assert.deepStrictEqual(labels(items), ['Product', 'CustomProduct']);
     assert.ok(items.find((item: any) => item.label === 'CustomProduct').detail.includes('Mod-template'));
+  });
+
+  test('inline template completion and validation exclude unrelated mod templates', async () => {
+    const registry = { ...metadata, templates: new Map(metadata.templates) };
+    registry.templates.set('CustomProduct', { name: 'CustomProduct', properties: ['Standard', 'Product'], modded: true });
+    registry.templates.set('UnrelatedFactory', { name: 'UnrelatedFactory', properties: ['Standard', 'Factory'], modded: true });
+    registry.templates.set('OnlyStandard', { name: 'OnlyStandard', properties: ['Standard'], modded: true });
+    const h = harness(7, registry);
+    const items = await h.complete(asset('<Factory><Nested><Template>|</Template></Nested></Factory>'));
+    assert.deepStrictEqual(labels(items), ['Product', 'CustomProduct']);
+    for (const name of ['UnrelatedFactory', 'OnlyStandard']) {
+      assert.ok(h.validate(asset(`<Factory><Nested><Template>${name}</Template></Nested></Factory>`))
+        .some((problem: any) => problem.code === 'asset-invalid-value'), name);
+    }
+    assert.strictEqual(h.validate(asset('<Factory><Nested><Template>CustomProduct</Template></Nested></Factory>')).length, 0);
+  });
+
+  test('inline template restrictions preserve required and allowed properties', async () => {
+    const registry = { ...metadata, templates: new Map(metadata.templates), properties: new Map(metadata.properties) };
+    registry.templates.set('CustomProduct', { name: 'CustomProduct', properties: ['Standard', 'Product'], modded: true });
+    registry.templates.set('UnrelatedFactory', { name: 'UnrelatedFactory', properties: ['Standard', 'Factory'], modded: true });
+    const factory = metadata.properties.get('Factory')!;
+    registry.properties.set('Factory', { ...factory, fields: factory.fields.map(field => field.name === 'Nested'
+      ? { ...field, neededProperty: 'Product', allowedTemplates: undefined, allowedProperties: ['Product'] } : field) });
+    const h = harness(7, registry);
+    assert.deepStrictEqual(labels(await h.complete(asset('<Factory><Nested><Template>|</Template></Nested></Factory>'))), ['Product', 'CustomProduct']);
+    assert.ok(h.validate(asset('<Factory><Nested><Template>UnrelatedFactory</Template></Nested></Factory>'))
+      .some((problem: any) => problem.code === 'asset-invalid-value'));
+    const generated = childFields(registry, registry.properties.get('Factory')!.fields.find(field => field.name === 'Nested')!)[0];
+    assert.strictEqual(generated.neededProperty, 'Product');
+    assert.strictEqual(valueProblem(registry, { ...generated, allowedTemplates: ['UnrelatedFactory'] }, 'UnrelatedFactory'), 'Template UnrelatedFactory is not allowed here.');
+  });
+
+  test('cold GUID and base-asset selectors recompute their template context after loading', async () => {
+    for (const source of ['<ModOps><ModOp GUID="2" Add="/"><|</ModOp></ModOps>',
+      '<ModOps><Asset><BaseAssetGUID>2</BaseAssetGUID><Values><|</Values></Asset></ModOps>']) {
+      const h = harness(7, metadata, true);
+      assert.deepStrictEqual(labels(await h.complete(source)), ['Standard', 'Factory']);
+    }
+  });
+
+  test('completion and hover discard results after a source change during asynchronous loading', async () => {
+    let release!: () => void, gamePath = '/old-game';
+    const wait = new Promise<void>(resolve => { release = resolve; });
+    const h = harness(7, metadata, true, { load: () => wait, source: () => gamePath });
+    const source = asset('<Factory><Input>|</Input></Factory>');
+    const pending = h.complete(source), hover = h.hover(source);
+    gamePath = '/new-game'; release();
+    assert.strictEqual((await pending).length, 0);
+    assert.strictEqual(await hover, undefined);
+  });
+
+  test('completion discards a cancelled asynchronous load', async () => {
+    let release!: () => void;
+    const wait = new Promise<void>(resolve => { release = resolve; });
+    const h = harness(7, metadata, true, { load: () => wait });
+    const token = { isCancellationRequested: false };
+    const pending = h.complete(asset('<Factory><Input>|</Input></Factory>'), token);
+    token.isCancellationRequested = true; release();
+    assert.strictEqual((await pending).length, 0);
   });
 
   test('resolves inherited reference templates from one snapshot and shares field documentation', async () => {

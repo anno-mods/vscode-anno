@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import { AssetMetadata, FieldDefinition, getAssetMetadata } from '../../data/assetMetadata';
 import { SymbolRegistry } from '../../data/symbols';
 import { getReferenceCandidates } from '../../data/referenceIndex';
+import { templateCompatibility } from '../../data/templateCompatibility';
 import { referenceFieldForContext } from './referenceFields';
 import { createSearchAllCompletionItem, registerSearchAllAssets } from './searchAllAssets';
 import { getForDocument } from '../../editor/modContext';
@@ -93,19 +94,13 @@ async function completionForContext(document: vscode.TextDocument, position: vsc
   }
   if (context.kind === 'value' && context.node?.name === 'Template') {
     const names = field ? allowedTemplateNames(metadata, field) : [...metadata.templates.keys()];
-    const items = names.map(name => valueItem(name, range));
-    // Vanilla nominal lists cannot anticipate templates introduced by mods.
-    // Keep their known definitions available, while labelling the uncertainty.
-    if (field?.allowedTemplates?.length) {
-      const needed = field.neededProperty?.split(';').map(name => name.trim()).filter(Boolean) ?? [];
-      for (const template of metadata.templates.values()) {
-        if (!template.modded || names.includes(template.name) || needed.length && !needed.some(property => template.properties.includes(property))) { continue; }
-        const item = valueItem(template.name, range);
-        item.detail = 'Mod-template compatibility cannot be proven for this restriction';
-        items.push(item);
+    return names.map(name => {
+      const item = valueItem(name, range);
+      if (field && templateCompatibility(metadata, field, name) === 'fallback') {
+        item.detail = 'Mod-template properties match an allowed template; nominal compatibility cannot be proven';
       }
-    }
-    return items;
+      return item;
+    });
   }
   if (context.attributeName) { return []; }
   const structuralField = field && (childFields(metadata, field).length > 0 || ['Vector', 'Array', 'Struct', 'AutoCreateAsset'].includes(field.dataType));

@@ -1,5 +1,6 @@
 import type { AssetMetadata, FieldDefinition } from '../../data/assetMetadata';
 import type { AssetContext } from './assetContext';
+import { templateCompatibility } from '../../data/templateCompatibility';
 
 /** Resolve conditional serialized values identically for completion, hover and validation. */
 export function resolvedFieldForContext(metadata: AssetMetadata, context: AssetContext): FieldDefinition | undefined {
@@ -71,7 +72,8 @@ export function childrenAreComplete(field: FieldDefinition): boolean {
 
 export function childFields(metadata: AssetMetadata, field: FieldDefinition): FieldDefinition[] {
   if (field.dataType === 'AutoCreateAsset') {
-    return [{ name: 'Template', dataType: 'Template', children: [], allowedTemplates: field.allowedTemplates, allowedProperties: field.allowedProperties },
+    return [{ name: 'Template', dataType: 'Template', children: [], neededProperty: field.neededProperty,
+      allowedTemplates: field.allowedTemplates, allowedProperties: field.allowedProperties },
       { name: 'IsBaseAutoCreateAsset', dataType: 'Boolean', children: [] },
       { name: 'Values', dataType: 'Struct', children: [...metadata.properties.values()].map(property => ({ name: property.name, dataType: 'Struct', children: property.fields })) }];
   }
@@ -123,7 +125,8 @@ export function valueProblem(metadata: AssetMetadata, field: FieldDefinition, ra
   if (!value || value === '[NONE]' && ['Choice', 'Flags'].includes(field.dataType)) { return undefined; }
   const choices = choicesForField(metadata, field);
   if (field.dataType === 'Template' && !metadata.templatesUncertain && !metadata.templates.has(value)) { return `Unknown asset template: ${value}.`; }
-  if (field.dataType === 'Template' && !metadata.templatesUncertain && !metadata.templates.get(value)?.modded && (field.allowedTemplates?.length || field.allowedProperties?.length) && !allowedTemplateNames(metadata, field).includes(value)) { return `Template ${value} is not allowed here.`; }
+  if (field.dataType === 'Template' && !metadata.templatesUncertain && metadata.templates.has(value)
+    && templateCompatibility(metadata, field, value) === 'excluded') { return `Template ${value} is not allowed here.`; }
   if (field.dataType === 'Boolean' && !choices.includes(value)) { return 'Expected 0 or 1.'; }
   if (field.dataType === 'Choice' && choices.length && !choices.includes(value)) { return `Unknown ${field.dataSet ?? 'choice'} value: ${value}.`; }
   if (field.dataType === 'Flags' && choices.length) {
@@ -146,9 +149,7 @@ export function valueProblem(metadata: AssetMetadata, field: FieldDefinition, ra
 }
 
 export function allowedTemplateNames(metadata: AssetMetadata, field: FieldDefinition): string[] {
-  if (!field.allowedTemplates?.length && !field.allowedProperties?.length) { return [...metadata.templates.keys()]; }
-  return [...metadata.templates.values()].filter(template => field.allowedTemplates?.includes(template.name)
-    || field.allowedProperties?.some(property => template.properties.includes(property))).map(template => template.name);
+  return [...metadata.templates.keys()].filter(name => templateCompatibility(metadata, field, name) !== 'excluded');
 }
 
 export function isKnownScalar(field: FieldDefinition): boolean {

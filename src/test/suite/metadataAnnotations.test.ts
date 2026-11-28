@@ -103,7 +103,7 @@ suite('metadata-based GUID annotations', () => {
     assert.ok(valueProblem(metadata, restricted, 'CustomModTemplate'));
     assert.ok(valueProblem(uncertain, field('Count', 'Integer'), 'invalid'));
     const exactWithMod = { ...metadata, templates: new Map([...metadata.templates, ['CustomModTemplate', { name: 'CustomModTemplate', properties: ['Factory'], modded: true }]]) };
-    assert.strictEqual(valueProblem(exactWithMod, restricted, 'CustomModTemplate'), undefined);
+    assert.ok(valueProblem(exactWithMod, restricted, 'CustomModTemplate'), 'a known unrelated mod template is not a nominal fallback');
     assert.ok(valueProblem(exactWithMod, restricted, 'MissingTemplate'));
   });
 });
