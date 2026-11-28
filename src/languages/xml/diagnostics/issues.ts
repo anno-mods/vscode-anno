@@ -167,9 +167,6 @@ export function refresh(context: vscode.ExtensionContext, parsed: StaticAnalysis
   }
 
   const isPatch = editorFormats.isPatchXml(parsed.document);
-  if (vscode.window.activeTextEditor?.document === parsed.document) {
-    vscode.commands.executeCommand('setContext', 'anno-modding-tools.openPatchFile', isPatch);
-  }
   if (!isPatch) {
     diagnosticsCollection.delete(parsed.document.uri);
     return;

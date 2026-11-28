@@ -15,6 +15,8 @@ function harness(initial?: { file?: string, language?: string, scheme?: string, 
   const cleared: string[] = [];
   const staticResults: any[] = [];
   const decorated: any[] = [];
+  const staticCleared: string[] = [];
+  const patchContexts: boolean[] = [];
   let nextTimer = 0;
   const clock = {
     setTimeout(callback: () => unknown) { timers.set(++nextTimer, callback); return nextTimer; },
@@ -26,6 +28,7 @@ function harness(initial?: { file?: string, language?: string, scheme?: string, 
   };
   const documents: any[] = [];
   const vscode = {
+    commands: { executeCommand(_command: string, _key: string, value: boolean) { patchContexts.push(value); } },
     EventEmitter: class {
       private listeners: ((value: unknown) => void)[] = [];
       event = (callback: (value: unknown) => void) => {
@@ -66,7 +69,7 @@ function harness(initial?: { file?: string, language?: string, scheme?: string, 
   const analyzer = load(require.resolve('../../languages/xml/analyzer'), {
     vscode,
     './decorations': { refresh(editor: any) { decorated.push(editor.document); } },
-    './diagnostics': { clear() {}, refresh(_context: unknown, result: any) { staticResults.push(result.document); } },
+    './diagnostics': { clear(uri: any) { staticCleared.push(uri.toString()); }, refresh(_context: unknown, result: any) { staticResults.push(result.document); } },
     './diagnostics/life': { clear(uri: any) { cleared.push(uri.toString()); }, refresh(_context: unknown, document: any) { validated.push(document); } },
     '../../anno/xml': { AssetsDocument: { from() {} } },
     '../../editor/modContext': { getForDocument: () => ({ version: 7 }) },
@@ -88,7 +91,7 @@ function harness(initial?: { file?: string, language?: string, scheme?: string, 
   vscode.window.activeTextEditor = { document: doc };
   analyzer.activate({ subscriptions: [] } as any);
   return {
-    doc, validated, cleared, staticResults, decorated, document,
+    doc, validated, cleared, staticCleared, staticResults, decorated, document, patchContexts,
     pending: () => timers.size,
     async flush() {
       const callbacks = [...timers.values()];
@@ -332,6 +335,65 @@ suite('XML document changes', () => {
     await h.flush();
 
     assert.deepStrictEqual(h.staticResults, []);
-    assert.deepStrictEqual(h.cleared, []);
+    assert.deepStrictEqual(h.cleared, [background.uri.toString()]);
+  });
+});
+
+suite('patch eligibility changes', () => {
+  for (const root of ['', '<Assets/>']) {
+    test(`clears existing diagnostics when the patch root becomes ${JSON.stringify(root)}`, async () => {
+      const h = harness();
+      await h.flush();
+      h.cleared.length = 0;
+      const scans = h.staticResults.length;
+      h.doc.getText = () => root;
+      h.doc.lineAt = () => ({ text: root });
+      await h.change(h.doc);
+      await h.flush();
+
+      assert.deepStrictEqual(h.staticCleared, [h.doc.uri.toString()]);
+      assert.deepStrictEqual(h.cleared, [h.doc.uri.toString()]);
+      assert.strictEqual(h.staticResults.length, scans);
+      assert.strictEqual(h.patchContexts[h.patchContexts.length - 1], false);
+
+      // Returning to a patch at the same version must not reuse the cleared parse.
+      h.doc.getText = () => '<ModOps/>';
+      h.doc.lineAt = () => ({ text: '<ModOps/>' });
+      h.activate(h.doc);
+      await h.flush();
+      assert.strictEqual(h.staticResults.length, scans + 1);
+      assert.strictEqual(h.patchContexts[h.patchContexts.length - 1], true);
+    });
+  }
+
+  test('clears diagnostics and cancels pending work for an ineligible background document', async () => {
+    const h = harness();
+    await h.flush();
+    const background = h.document({ file: 'background/assets.xml' });
+    await h.change(background);
+    const scans = h.staticResults.length;
+    h.cleared.length = 0;
+    h.patchContexts.length = 0;
+    background.lineAt = () => ({ text: '<Assets/>' });
+    background.getText = () => '<Assets/>';
+    await h.change(background);
+    await h.flush();
+
+    assert.deepStrictEqual(h.staticCleared, [background.uri.toString()]);
+    assert.deepStrictEqual(h.cleared, [background.uri.toString()]);
+    assert.strictEqual(h.staticResults.length, scans);
+    assert.deepStrictEqual(h.patchContexts, []);
+  });
+
+  test('resets patch commands when switching to a non-patch editor or closing the editor', async () => {
+    const h = harness();
+    await h.flush();
+    const other = h.document({ file: 'other.xml', language: 'xml' });
+    h.activate(other);
+    assert.strictEqual(h.patchContexts[h.patchContexts.length - 1], false);
+    h.activate(h.doc);
+    assert.strictEqual(h.patchContexts[h.patchContexts.length - 1], true);
+    h.activate();
+    assert.strictEqual(h.patchContexts[h.patchContexts.length - 1], false);
   });
 });

@@ -94,6 +94,10 @@ export var staticAnalyzer: Analyzer<StaticAnalysis>;
 
 export function activate(context: vscode.ExtensionContext) {
   var activeEditor = vscode.window.activeTextEditor;
+  const updatePatchContext = () => {
+    void vscode.commands.executeCommand('setContext', 'anno-modding-tools.openPatchFile',
+      !!activeEditor && editorFormats.isPatchXml(activeEditor.document));
+  };
 
   staticAnalyzer = new Analyzer<StaticAnalysis>(100,
     (document: vscode.TextDocument) => {
@@ -137,6 +141,7 @@ export function activate(context: vscode.ExtensionContext) {
     }
   };
 
+  updatePatchContext();
   if (activeEditor) {
     staticAnalyzer.ensure(activeEditor.document);
     scheduleLiveValidation(activeEditor.document);
@@ -144,6 +149,7 @@ export function activate(context: vscode.ExtensionContext) {
 
   vscode.window.onDidChangeActiveTextEditor(editor => {
     activeEditor = editor;
+    updatePatchContext();
     if (editor) {
       // Decorations belong to an editor, even when its document analysis is cached.
       decorations.refresh(editor);
@@ -155,8 +161,15 @@ export function activate(context: vscode.ExtensionContext) {
   }, null, context.subscriptions);
 
   vscode.workspace.onDidChangeTextDocument(async (event) => {
+    if (activeEditor?.document === event.document) {
+      updatePatchContext();
+    }
     if (editorFormats.isPatchXml(event.document)) {
       staticAnalyzer.schedule(event.document);
+      dynamicAnalyzer.clear(event.document.uri);
+    }
+    else {
+      staticAnalyzer.clear(event.document.uri);
       dynamicAnalyzer.clear(event.document.uri);
     }
   }, null, context.subscriptions);
