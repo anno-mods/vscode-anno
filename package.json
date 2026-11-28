@@ -434,13 +434,13 @@
 					"anno.workspaceCustomXmlLanguage": {
 						"type": "boolean",
 						"default": true,
-						"markdownDescription": "Enable custom `Anno ModOps XML` language for Anno specific highlighting, validation and behavior without relying on other XML extensions.\n\nThis writes to your workspace folder settings (`.vscode/settings.json`) when you open a workspace containing `modinfo.json` files.\n\n- `files.associations` entry for `assets*.xml`, `texts_*.xml` and `*.include.xml`.",
+						"markdownDescription": "Enable `Anno ModOps XML` for template-aware completion, validation and Anno specific editing in both games. Red Hat XML is not required.\n\nThis writes to your workspace folder settings (`.vscode/settings.json`) when you open a workspace containing `modinfo.json` files.\n\n- `files.associations` entry for `assets*.xml`, `texts_*.xml` and `*.include.xml`.",
 						"scope": "resource"
 					},
 					"anno.workspaceSchemas": {
 						"type": "boolean",
 						"default": true,
-						"markdownDescription": "Enable schemas for validation and auto complete.\n\nThis writes to your workspace folder settings (`.vscode/settings.json`) when you open a workspace containing `modinfo.json` files.\n\n- `json.schemas` entry for `modinfo.json`.\n- `xml.fileAssociations` entry for `assets*.xml`, `texts_*.xml` and `*.include.xml`.\n\n  You need to install the [XML Language Support by Red Hat](https://marketplace.visualstudio.com/items?itemName=redhat.vscode-xml) extension to use XML validations.",
+						"markdownDescription": "Enable the JSON schema for `modinfo.json` and `modinfo.jsonc` in workspace settings. XML completion and validation are supplied by Anno ModOps XML and do not require an XSD or the Red Hat XML extension.",
 						"scope": "resource"
 					},
 					"anno.checkFileNames": {

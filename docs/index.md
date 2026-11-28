@@ -20,7 +20,7 @@
 ### Syntax and Error Checking
 
   - Modinfo.json syntax analysis
-  - XML syntax analysis using Red Hat XML (only Anno 1800)
+  - Template-aware XML completion and syntax validation for Anno 117 and Anno 1800
   - Live patch error and performance analysis
   - Missing filename check
 

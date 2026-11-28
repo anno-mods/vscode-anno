@@ -10,12 +10,16 @@ Go into `File` > `Preferences` > `Settings` and search for `anno` to configure t
 
   This can be your normal game installation, with `Bin/Win64/Anno117.exe` and `maindata/config.rda`.
 
+  A copied archive root is also supported: keep `maindata/config.rda` and any `maindata/zz_patchfiles_*.rda` under the configured folder. An executable is not required for an explicitly selected archive root. New or changed patch archives are detected automatically.
+
   E.g. *'C:\Program Files (x86)\Ubisoft\Ubisoft Game Launcher\games\Anno 117'*.
 
   Alternatively, it can be where you extracted all RDA files using the [RDAExplorer](https://github.com/lysannschlegel/RDAExplorer).
 
   E.g. *`c:\anno\all-rda`* if you have
   *`c:\anno\all-rda\data\base\config\export\assets.xml`* in that location.
+
+  Keep extracted snapshots separate from archive roots. A folder containing extracted `data/base/config/export/assets.xml` uses the extracted data rather than the RDAs.
 
 - `Anno.117: Mods Folder`: Path to your `mods/` folder to deploy and resolve dependencies.
 
@@ -48,7 +52,7 @@ You can change a setting by going to `File` > `Preferences` > `Settings` and the
 
 The modinfo.json schema enables auto complete and syntax check.
 
-It is automatically added your workspace settings file `.vscode/settings.json`, unless you deactivate it under `anno.workspace.setModinfoSchema`.
+It is automatically added your workspace settings file `.vscode/settings.json`, unless you deactivate it under `anno.workspaceSchemas`.
 
 By default, it has the following content:
 
@@ -63,34 +67,19 @@ By default, it has the following content:
 ]
 ```
 
-### XML Patch Schema
+### XML Completion and Validation
 
-The XML patch schema enables partial auto complete and syntax check for XML ModOp patches.
+Both games use **Anno ModOps XML** for template-aware completion and validation. No XSD or Red Hat extension is required.
 
-It is automatically added your workspace settings file `.vscode/settings.json`, unless you deactivate it under `anno.workspace.setXmlSchema`.
+Workspace setup assigns this mode to configuration XML under both game path layouts and to `*.include.xml`. Disable automatic language assignments with `anno.workspaceCustomXmlLanguage`. Existing user language overrides are preserved.
 
-By default, it has the following content:
+Legacy extension-owned XML schema associations are removed automatically. The JSON schema for `modinfo.json` remains independent.
 
-```json
-"xml.fileAssociations": [
-  {
-    "pattern": "{assets*,*.include}.xml",
-    "systemId": "https://raw.githubusercontent.com/anno-mods/vscode-anno/main/generated/assets.xsd"
-  }
-]
-```
+Configure the game path so the extension can read templates, property definitions and datasets. Parsed metadata is cached in extension storage. On startup and use, source signatures detect changed archives, including newly added Anno 117 patch RDAs, and rebuild only stale caches.
 
-You need to install the [XML Language Support by Red Hat](https://marketplace.visualstudio.com/items?itemName=redhat.vscode-xml) extension.
-
-*Note: If you want to force updates for auto-completion delete 'C:\\Users\\<user>\\.lemminx' and re-open VSCode.*
+See [Auto Complete](editing/auto-complete.md) and [Syntax and Error Checking](editing/analysis.md) for supported contexts and validation behavior.
 
 ## Recommended Plugins
-
-### XML
-
-In Anno 1800 mode, auto completion and other XML features work only in combination with a plugin that supports XSD validation.
-
-[XML Language Support by Red Hat](https://marketplace.visualstudio.com/items?itemName=redhat.vscode-xml)
 
 ### glTF Tools
 
