@@ -17,7 +17,10 @@ suite('RDP reader output', () => {
     const exports = {} as typeof import('../../tools/rdp');
     vm.runInNewContext(fs.readFileSync(file, 'utf8'), {
       exports,
-      require: (name: string) => name === 'child_process' ? { execFileSync: convert }
+      require: (name: string) => name === './runtime' ? { runToolSync(external: string, tool: string, args: string[], options: { cwd: string }) {
+        assert.strictEqual(tool, 'filedb');
+        return convert(path.join(external, 'FileDBReader/FileDBReader.exe'), args, options);
+      } }
         : name === '../utils/logger' ? { log() {}, error() {} } : localRequire(name)
     }, { filename: file });
     exports.init(path.join(root, 'external'));

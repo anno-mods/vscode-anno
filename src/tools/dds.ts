@@ -1,6 +1,6 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import * as child from 'child_process';
+import { runToolSync } from './runtime';
 
 import * as logger from '../utils/logger';
 
@@ -10,19 +10,17 @@ export enum TextureFormat {
   bc7Unorm = 98
 }
 
-let _annotexPath: string | undefined;
-let _texconvPath: string | undefined;
+let _externalPath: string | undefined;
 export function init(externalPath: string) {
-  _texconvPath = path.join(externalPath, 'texconv.exe');
-  _annotexPath = path.join(externalPath, 'annotex.exe');
+  _externalPath = externalPath;
 }
 
 export function convertToTexture(sourceFile: string, targetFolder: string, format?: TextureFormat, lods?: number) {
-  if (!_annotexPath) {
+  if (!_externalPath) {
     return false;
   }
   try {
-    const stdout = child.execFileSync(_annotexPath, [
+    const stdout = runToolSync(_externalPath, 'annotex', [
         sourceFile,
         `-f=${format?(format===TextureFormat.bc7Unorm?'diff':'mask'):'auto'}`,
         `-l=${lods||0}`
@@ -54,11 +52,11 @@ export function convertToTexture(sourceFile: string, targetFolder: string, forma
 }
 
 export function convertToImage(sourceFile: string, targetFolder: string) {
-  if (!_texconvPath) {
+  if (!_externalPath) {
     return false;
   }
   try {
-    const res = child.execFileSync(_texconvPath, [
+    const res = runToolSync(_externalPath, 'texconv', [
       sourceFile,
       '-y', '-ft', 'png', 
       '-o', targetFolder

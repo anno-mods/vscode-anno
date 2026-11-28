@@ -1,13 +1,12 @@
-import * as child from 'child_process';
+import { runToolSync } from './runtime';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as logger from '../utils/logger';
 
-const RDA_CONSOLE_PATH = "./external/build/RdaConsole.exe";
 
 export function extract(rdaFilePath: string, outputPath: string, filter: string,
   asAbsolutePath: (relative: string) => string) {
-  const executablePath = asAbsolutePath(RDA_CONSOLE_PATH);
+
 
   fs.mkdirSync(outputPath, { recursive: true });
 
@@ -27,7 +26,7 @@ export function extract(rdaFilePath: string, outputPath: string, filter: string,
 
   let output;
   try {
-    output = child.execFileSync(executablePath, [
+    output = runToolSync(asAbsolutePath('./external'), 'rda', [
       'extract', '-f', rdaFilePath,
       '--filter', `^${filter}$`,
       '-y', '-o', outputPath,

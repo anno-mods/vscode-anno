@@ -7,17 +7,18 @@ uses https://github.com/anno-mods/FileDBReader
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
-import * as child from 'child_process';
+import { runToolSync } from './runtime';
 import * as xml2js from 'xml2js';
 
 import * as fsutils from '../utils/fsutils';
 import * as logger from '../utils/logger';
 
-let _converterPath: string | undefined;
+let _externalPath: string | undefined;
 let _interpreterPath: string | undefined;
 export function init(externalPath: string) {
-  _converterPath = path.join(externalPath, 'FileDBReader/FileDBReader.exe');
-  _interpreterPath = path.join(externalPath, 'FileDBReader/FileFormats/rdp.xml');
+  _externalPath = externalPath;
+  const portable = path.join(externalPath, 'managed/FileDBReader/FileFormats/rdp.xml');
+  _interpreterPath = fs.existsSync(portable) ? portable : path.join(externalPath, 'FileDBReader/FileFormats/rdp.xml');
 }
 
 interface IRdpContent {
@@ -62,7 +63,7 @@ export class Rdp {
   }
 
   public static async fromRdp(sourceFile: string) {
-    if (!_converterPath) {
+    if (!_externalPath) {
       return undefined;
     }
 
@@ -70,7 +71,7 @@ export class Rdp {
     try {
       const basename = path.parse(sourceFile).name;
   
-      const res = child.execFileSync(_converterPath, [
+      const res = runToolSync(_externalPath, 'filedb', [
         'fctohex',
         '-f', path.resolve(sourceFile),
         '-i', _interpreterPath as string
@@ -188,7 +189,7 @@ export class Rdp {
   }
 
   public async writeRdp(targetFile: string) {
-    if (!_converterPath) {
+    if (!_externalPath) {
       return false;
     }
 
@@ -201,7 +202,7 @@ export class Rdp {
       fsutils.ensureDir(dirname);
       this.writeXml(tempname);
 
-      const res = child.execFileSync(_converterPath, [
+      const res = runToolSync(_externalPath, 'filedb', [
         'hextofc',
         '-f', tempname,
         '-i', _interpreterPath as string,

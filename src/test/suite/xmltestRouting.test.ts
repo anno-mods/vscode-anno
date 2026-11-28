@@ -13,7 +13,7 @@ suite('xmltest game selection', () => {
   setup(() => { root = fs.mkdtempSync(path.join(os.tmpdir(), 'anno-xmltest-routing-')); });
   teardown(() => { fs.rmSync(root, { recursive: true, force: true }); });
 
-  for (const platform of ['win32', 'darwin']) {
+  for (const platform of ['win32', 'darwin', 'linux']) {
     for (const game of [GameVersion.Anno7, GameVersion.Anno8]) {
       test(`all commands use the correct executable for game ${game} on ${platform}`, () => {
         const calls: string[] = [];
@@ -31,6 +31,12 @@ suite('xmltest game selection', () => {
         const nativeRequire = createRequire(modulePath);
         const exports: any = {};
         const require = (name: string) => {
+          if (name === './runtime') {
+            return { runToolSync(external: string, tool: string, args: string[]) {
+              const binary = path.join(external, tool + (platform === 'win32' ? '.exe' : ''));
+              return (require('child_process') as any).execFileSync(binary, args);
+            } };
+          }
           if (name === 'child_process') {
             return { execFileSync(binary: string, args: string[]) {
               calls.push(binary);
