@@ -1,6 +1,7 @@
 import type * as vscode from 'vscode';
 import { getForDocument } from '../../editor/modContext';
 import { SymbolRegistry } from '../../data/symbols';
+import { parseSelectorPath, SelectorPath } from './selectorPaths';
 
 export interface XmlNode {
   name: string;
@@ -38,6 +39,8 @@ export interface AssetContext {
   uncertain: boolean;
   /** The field/property path itself is ambiguous, independently of the owning template. */
   pathUncertain: boolean;
+  /** Small selector description; resolved lazily against property definitions. */
+  selectorPath?: SelectorPath;
 }
 
 const namePattern = /^[A-Za-z_:][\w:.-]*/;
@@ -333,22 +336,30 @@ export function resolveAssetContext(document: vscode.TextDocument, offset: numbe
     if (match) { guid = match[1]; path = match[2] || '/'; base = ['Values']; }
     else { result.uncertain = true; result.pathUncertain = true; }
   }
-  const guidPredicate = path.match(/(?:Values\/Standard\/GUID|Standard\/GUID)\s*=\s*(['"])([^'"]+)\1/);
+  const guidPredicate = path.match(/\[\s*(?:Values\/Standard\/GUID|Standard\/GUID)\s*=\s*(['"])([^'"]+)\1\s*\]/);
   if (guidPredicate) { guid = guidPredicate[2]; }
-  const templatePredicate = path.match(/Template\s*=\s*(['"])([^'"]+)\1/);
+  const templatePredicate = path.match(/\[\s*Template\s*=\s*(['"])([^'"]+)\1\s*\]/);
   if (guid) {
     const template = resolveGuid(guid);
     if (template) { result.templateNames = [template]; } else { result.uncertain = true; }
   } else if (templatePredicate) { result.templateNames = [templatePredicate[2]]; }
   else { result.uncertain = true; }
-  // Strip predicates as a unit: slashes inside a GUID predicate are not path separators.
-  const clean = path.replace(/\[[^\]]*\]/g, '');
-  if (/\||\*|\(|\)|\$|#|::/.test(clean) || /\[[^\]]*\[[^\]]*\]/.test(path) || /\/Values\/\/|\/Values\/.*\/\//.test(clean)) {
+  const parsedSelector = parseSelectorPath(path);
+  const clean = parsedSelector.steps.map(step => step.names?.length === 1 ? step.names[0] : '*').join('/');
+  const complex = !parsedSelector.supported || parsedSelector.steps.some((step, index) => !step.names || step.names.length !== 1
+    || step.axis === 'descendant' && !(index === 0 && ['Asset', 'Values'].includes(step.names[0])));
+  if (complex) {
     result.uncertain = true;
     result.pathUncertain = true;
   }
   let selected = clean.split('/').filter(Boolean);
   if (selected.includes('Values') || selected.includes('Asset')) { base = []; }
+  if (complex) {
+    const prefix = base[0] === 'Values' ? ['Asset', ...base] : base;
+    result.selectorPath = { ...parsedSelector, steps: [...prefix.map(name => ({ axis: 'child' as const, names: [name] })),
+      ...parsedSelector.steps], sibling: ['replace', 'append', 'prepend', 'addnextsibling', 'addprevsibling', 'addafter', 'addbefore'].includes(operation),
+    body: history.slice(modopIndex + 1).map(candidate => candidate.name) };
+  }
   if (selected[0] === '.') { selected.shift(); }
   selected = [...base, ...selected].reduce<string[]>((segments, segment) => {
     if (segment === '..') { segments.pop(); }

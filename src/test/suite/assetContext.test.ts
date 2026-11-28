@@ -11,6 +11,7 @@ function loadContext(): typeof Context {
   vm.runInNewContext(fs.readFileSync(filename, 'utf8'), { exports, require(name: string) {
     if (name === '../../editor/modContext') { return { getForDocument: () => ({ version: 8 }) }; }
     if (name === '../../data/symbols') { return { SymbolRegistry: { resolve: () => undefined } }; }
+    if (name === './selectorPaths') { return require('../../languages/xml/selectorPaths'); }
     throw new Error(`Unexpected dependency ${name}`);
   } }, { filename });
   return exports as typeof Context;
