@@ -1,6 +1,6 @@
 import * as child from 'child_process';
+import * as fs from 'fs';
 import * as path from 'path';
-
 import * as fsutils from '../utils/fsutils';
 
 export interface ILogger {
@@ -10,30 +10,34 @@ export interface ILogger {
 }
 
 export function downloadFile(sourceUrl: string, targetPath: string, logger?: ILogger) {
-  fsutils.ensureDir(path.dirname(targetPath));
+  const directory = path.dirname(targetPath);
+  fsutils.ensureDir(directory);
+  const staging = fs.mkdtempSync(path.join(directory, '.download-'));
+  const temporary = path.join(staging, path.basename(targetPath));
   try {
-    child.execFileSync('curl', [
-      '-L',
-      '-o', targetPath,
-      sourceUrl
-    ]);
+    child.execFileSync('curl', ['-fL', '-o', temporary, sourceUrl]);
+    fs.renameSync(temporary, targetPath);
   }
   catch (e) {
-    logger?.error((<Error>e).message);
+    logger?.error((e as Error).message);
     throw e;
   }
+  finally { fs.rmSync(staging, { recursive: true, force: true }); }
 }
 
 export function extractZip(sourceZipPath: string, targetPath: string, logger?: ILogger) {
-  fsutils.ensureDir(path.dirname(targetPath));
+  fsutils.ensureDir(targetPath);
   try {
-    child.execFileSync('tar', [
-      '-xf', sourceZipPath,
-      '-C', targetPath
-    ]);
+    if (process.platform === 'win32') {
+      child.execFileSync('tar', ['-xf', sourceZipPath, '-C', targetPath]);
+    }
+    else {
+      // GNU tar cannot read ZIP archives; unzip is available on macOS and Linux.
+      child.execFileSync('unzip', ['-o', sourceZipPath, '-d', targetPath]);
+    }
   }
   catch (e) {
-    logger?.error((<Error>e).message);
+    logger?.error((e as Error).message);
     throw e;
   }
 }
