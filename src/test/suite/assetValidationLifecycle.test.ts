@@ -38,7 +38,7 @@ function harness() {
       onDidSaveTextDocument: subscribe('save'), onDidChangeConfiguration: subscribe('configuration') }
   };
   const contextModule = { getForDocument: (doc: any) => ({ version: doc.game }) };
-  const SymbolRegistry = { resolve: () => undefined };
+  const SymbolRegistry = { ensureLoaded: async () => {}, resolve: () => undefined };
   function load(relative: string, overrides: Record<string, unknown>) {
     const filename = require.resolve(relative), localRequire = createRequire(filename), exports = {};
     vm.runInNewContext(fs.readFileSync(filename, 'utf8'), { exports,

@@ -76,6 +76,8 @@ export async function searchAllAssets(key?: string): Promise<void> {
   }
   if (!target || Date.now() - target.created > 120000 || !unchanged(target) || sourceKey(target.document) !== target.sourceKey) { return; }
   const version = getForDocument(target.document).version;
+  await SymbolRegistry.ensureLoaded(version, target.document.fileName);
+  if (!unchanged(target) || sourceKey(target.document) !== target.sourceKey) { return; }
   const symbols = SymbolRegistry.all(version, target.document.fileName);
   const picker = vscode.window.createQuickPick<AssetPick>();
   picker.title = 'Search all assets';

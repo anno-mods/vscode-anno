@@ -17,6 +17,7 @@ function harness() {
   let sourcePath = '/game', gameVersion = 7;
   let onShow: (picker: any) => void = picker => { picker.selectedItems = [picker.items.find((item: any) => item.guid === '2')]; picker.accept(); };
   let pickerCount = 0, disposed = 0;
+  let load: () => Promise<void> = async () => {};
   class Picker {
     items: any[] = [];
     selectedItems: any[] = [];
@@ -38,7 +39,7 @@ function harness() {
       window: { createQuickPick() { pickerCount++; return new Picker(); } },
       WorkspaceEdit: class { replace(uri: unknown, range: unknown, text: string) { edits.push({ uri, range, text }); } },
       workspace: { async applyEdit() { return true; } } },
-    '../../data/symbols': { SymbolRegistry: { all: () => symbols } },
+    '../../data/symbols': { SymbolRegistry: { ensureLoaded: () => load(), all: () => symbols } },
     '../../editor/modContext': { getForDocument: () => ({ version: gameVersion }) },
     '../../editor': { getGamePath: () => sourcePath }
   };
@@ -51,11 +52,26 @@ function harness() {
   const completion = () => exports.createSearchAllCompletionItem(document, position, range, 2);
   return { exports, symbols, document, range, position, edits, completion, editor, setGameVersion(value: number) { gameVersion = value; },
     setShow(callback: (picker: any) => void) { onShow = callback; }, changeSource() { sourcePath = '/another-game'; },
+    setLoader(value: () => Promise<void>) { load = value; },
     get pickerCount() { return pickerCount; }, get disposed() { return disposed; },
     async run(item = completion()) { await exports.searchAllAssets(item.command.arguments[0]); } };
 }
 
 suite('explicit all-assets search', () => {
+  test('waits for the shared index and rechecks the target before opening the picker', async () => {
+    for (const changed of [false, true]) {
+      const h = harness();
+      let complete!: () => void;
+      h.setLoader(() => new Promise<void>(resolve => { complete = resolve; }));
+      const pending = h.run();
+      assert.strictEqual(h.pickerCount, 0);
+      if (changed) { h.document.source += 'changed'; }
+      complete();
+      await pending;
+      assert.strictEqual(h.pickerCount, changed ? 0 : 1);
+      assert.strictEqual(h.edits.length, changed ? 0 : 1);
+    }
+  });
   test('keeps the original value until an asset is chosen and then replaces the captured value', async () => {
     const h = harness(), item = h.completion();
     assert.strictEqual(item.insertText, '');

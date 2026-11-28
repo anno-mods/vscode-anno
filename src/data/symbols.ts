@@ -7,8 +7,9 @@ import * as anno from '../anno';
 import * as editor from '../editor';
 import * as modContext from '../editor/modContext';
 import { AssetsDocument, ASSETS_FILENAME_PATTERN_STRICT, IAsset } from '../anno/xml';
-import { parseAssetPatchTargets, parseAssetSymbols, readAssetSymbols } from './symbolIndex';
+import { parseAssetPatchTargets, parseAssetSymbols } from './symbolIndex';
 import * as logger from '../utils/logger';
+import { runGameDataJob } from './gameDataWorkerClient';
 
 type GuidCache = Map<string, IAsset>;
 interface Contribution {
@@ -25,11 +26,16 @@ interface Registry {
   sourceFilePath?: string;
   vanilla: GuidCache;
   loaded: boolean;
+  generation?: number;
+  sourceRevision?: string;
+  loading?: Promise<void>;
+  retryAfter?: number;
   files: Map<string, Contribution>;
   folders: Map<string, anno.ModInfo>;
   contexts: Map<string, string[]>;
-  view?: GuidCache;
-  viewKey?: string;
+  /** At most three recently used scopes; ordinary files in one mod share a scope. */
+  views: Map<string, GuidCache>;
+  priorityFiles?: Set<string>;
 }
 const normalized = (filename: string) => path.resolve(filename);
 const within = (filename: string, folder: string) => {
@@ -62,62 +68,64 @@ export namespace SymbolRegistry {
     let result = registries.get(key);
     if (!result) {
       result = { version, source, sourceFilePath, vanilla: new Map(), loaded: false,
-        files: new Map(), folders: new Map(), contexts: new Map() };
+        files: new Map(), folders: new Map(), contexts: new Map(), views: new Map() };
       registries.set(key, result);
     }
     if (sourceFilePath) { result.sourceFilePath = sourceFilePath; }
     return result;
   }
 
-  function invalidate(result: Registry) { result.view = undefined; result.viewKey = undefined; for (const listener of changedListeners) { listener(); } }
+  function invalidate(result: Registry) { result.views.clear(); result.priorityFiles = undefined; for (const listener of changedListeners) { listener(); } }
 
   export function resetVanilla() {
-    for (const result of registries.values()) { result.loaded = false; result.vanilla.clear(); invalidate(result); }
+    for (const result of registries.values()) { result.loaded = false; result.generation = (result.generation ?? 0) + 1; result.loading = undefined; result.retryAfter = undefined; result.vanilla.clear(); invalidate(result); }
   }
 
-  function useVanilla(result: Registry) {
-    if (result.loaded || !result.source || !editor.hasGamePath({ filePath: result.sourceFilePath, version: result.version })) { return; }
-    try {
-      const filename = rda.getAssetsXml(result.version, result.sourceFilePath);
-      if (!filename || !fs.existsSync(filename)) { return; }
-      const revision = JSON.stringify([5, result.version, signature(filename)]);
-      const cacheFile = storagePath ? path.join(storagePath, 'symbols', createHash('sha256')
-        .update(JSON.stringify([result.version, normalized(result.source)])).digest('hex') + '.json') : undefined;
-      let assets: IAsset[] | undefined;
-      if (cacheFile) {
-        try {
-          const cached = JSON.parse(fs.readFileSync(cacheFile, 'utf8'));
-          if (cached.revision === revision && Array.isArray(cached.assets) && cached.assets.every((asset: IAsset) =>
-            !!asset && typeof asset.guid === 'string' && ['name', 'template', 'baseAsset', 'english'].every(key =>
-              (asset as any)[key] === undefined || typeof (asset as any)[key] === 'string')
-            && (asset.properties === undefined || Array.isArray(asset.properties)
-              && asset.properties.every((value: unknown) => typeof value === 'string')))) { assets = cached.assets; }
-        } catch { /* A missing or invalid index is rebuilt from the game. */ }
-      }
-      if (!assets) {
-        assets = readAssetSymbols(filename);
-        if (cacheFile) {
-          const temporary = cacheFile + '.' + process.pid + '.tmp';
-          try {
-            fs.mkdirSync(path.dirname(cacheFile), { recursive: true });
-            fs.writeFileSync(temporary, JSON.stringify({ revision, assets }));
-            fs.renameSync(temporary, cacheFile);
-          } catch { /* Read-only cache storage must not disable editing. */ }
-          finally { try { fs.unlinkSync(temporary); } catch {} }
-        }
-      }
-      const propertyLists = new Map<string, string[]>();
-      for (const asset of assets) {
-        if (asset.properties) {
-          const key = asset.properties.join(';');
-          const known = propertyLists.get(key);
-          if (known) { asset.properties = known; } else { propertyLists.set(key, asset.properties); }
-        }
-      }
-      result.vanilla = new Map(assets.map(asset => [asset.guid, asset]));
-      result.loaded = true;
+  /** Shared background indexing; cancelling one request does not cancel other consumers. */
+  export async function ensureLoaded(version?: anno.GameVersion, sourceFilePath?: string,
+    token?: { isCancellationRequested: boolean; onCancellationRequested?(listener: () => void): { dispose(): void } }): Promise<void> {
+    if (token?.isCancellationRequested) { return; }
+    const result = registry(version, sourceFilePath);
+    if (!result.source || !editor.hasGamePath({ filePath: result.sourceFilePath, version: result.version })) { return; }
+    let revision: string;
+    try { revision = rda.sourceRevision(result.version, result.sourceFilePath); } catch { return; }
+    if (result.sourceRevision !== undefined && result.sourceRevision !== revision) {
+      result.loaded = false; result.generation = (result.generation ?? 0) + 1; result.loading = undefined; result.retryAfter = undefined;
       invalidate(result);
-    } catch (error) { logger.warn(`Cannot read ${anno.gameVersionName(result.version)} asset symbols: ${error}`); }
+    }
+    result.sourceRevision = revision;
+    if (result.loaded || !result.source || !editor.hasGamePath({ filePath: result.sourceFilePath, version: result.version })
+      || (result.retryAfter ?? 0) > Date.now()) { return; }
+    if (!result.loading) {
+      const generation = result.generation ?? 0;
+      const pending = (async () => {
+        try {
+          const filename = await rda.getAssetsXmlAsync(result.version, result.sourceFilePath);
+          const revision = JSON.stringify([5, result.version, signature(filename)]);
+          const cacheFile = storagePath ? path.join(storagePath, 'symbols', createHash('sha256')
+            .update(JSON.stringify([result.version, normalized(result.source)])).digest('hex') + '.json') : undefined;
+          const { assets } = await runGameDataJob<{ assets: IAsset[] }>({ type: 'symbols', filename, revision, cacheFile });
+          const vanilla = new Map<string, IAsset>();
+          for (let start = 0; start < assets.length; start += 2000) {
+            if ((result.generation ?? 0) !== generation) { return; }
+            for (const asset of assets.slice(start, start + 2000)) { vanilla.set(asset.guid, asset); }
+            if (start + 2000 < assets.length) { await new Promise<void>(resolve => setImmediate(resolve)); }
+          }
+          if ((result.generation ?? 0) !== generation) { return; }
+          result.vanilla = vanilla; result.loaded = true; result.retryAfter = undefined; invalidate(result);
+        } catch (error) {
+          if ((result.generation ?? 0) === generation) { result.retryAfter = Date.now() + 5000; }
+          logger.warn(`Cannot read ${anno.gameVersionName(result.version)} asset symbols: ${error}`);
+        }
+      })();
+      result.loading = pending;
+      void pending.finally(() => { if (result.loading === pending) { result.loading = undefined; } });
+    }
+    const loading = result.loading;
+    if (!token?.onCancellationRequested) { await loading; return; }
+    let subscription: { dispose(): void } | undefined;
+    try { await Promise.race([loading, new Promise<void>(resolve => { subscription = token.onCancellationRequested!(() => resolve()); if (token.isCancellationRequested) { resolve(); } })]); }
+    finally { subscription?.dispose(); }
   }
 
   /** Limit a document's symbols to its dependencies and own mod, with its own mod taking precedence. */
@@ -130,11 +138,27 @@ export namespace SymbolRegistry {
 
   export function all(version?: anno.GameVersion, sourceFilePath?: string): GuidCache {
     const result = registry(version, sourceFilePath);
-    useVanilla(result);
+    if (!result.loaded && !result.loading) { void ensureLoaded(version, sourceFilePath); }
     const filename = sourceFilePath ? normalized(sourceFilePath) : undefined;
     const owner = filename ? [...result.folders.keys()].filter(folder => within(filename, folder)).sort((a, b) => b.length - a.length)[0] : undefined;
-    const viewKey = JSON.stringify([owner, filename]);
-    if (result.view && result.viewKey === viewKey) { return result.view; }
+    if (!result.priorityFiles) {
+      result.priorityFiles = new Set();
+      const definitions = new Map<string, string>();
+      for (const [file, contribution] of result.files) {
+        const folder = normalized(contribution.mod.path);
+        for (const asset of contribution.overlay ?? contribution.disk) {
+          const key = JSON.stringify([folder, asset.guid]);
+          const previous = definitions.get(key);
+          if (previous && previous !== file) { result.priorityFiles.add(previous); result.priorityFiles.add(file); }
+          else { definitions.set(key, file); }
+        }
+      }
+    }
+    // Active-file precedence matters only when files in the same mod redefine
+    // a GUID. Most documents can share the same map and filtering index.
+    const viewKey = JSON.stringify([owner, filename && result.priorityFiles.has(filename) ? filename : undefined]);
+    const cached = result.views.get(viewKey);
+    if (cached) { result.views.delete(viewKey); result.views.set(viewKey, cached); return cached; }
     const view = new Map<string, IAsset>();
     for (const [guid, asset] of result.vanilla) { view.set(guid, asset.baseAsset && !asset.template ? { ...asset } : asset); }
     const patched = new Set<string>();
@@ -149,8 +173,8 @@ export namespace SymbolRegistry {
       }
     }
     for (const guid of patched) { const asset = view.get(guid); if (asset) { view.set(guid, { ...asset, capabilitiesUncertain: true }); } }
-    result.view = view;
-    result.viewKey = viewKey;
+    if (result.views.size >= 3) { result.views.delete(result.views.keys().next().value!); }
+    result.views.set(viewKey, view);
     return view;
   }
 

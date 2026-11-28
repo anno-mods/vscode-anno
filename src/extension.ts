@@ -30,7 +30,6 @@ export function activate(context: vscode.ExtensionContext) {
 	xmltest.init(context.asAbsolutePath);
 	SymbolRegistry.init(context.asAbsolutePath('./generated/'), context.globalStorageUri.fsPath);
 	assetMetadata.activate(context);
-	context.subscriptions.push(assetMetadata.onDidChangeMetadata(() => SymbolRegistry.resetVanilla()));
 
 	annoContext.activate(context);
 

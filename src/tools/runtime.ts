@@ -68,3 +68,17 @@ export function runToolSync(root: string, tool: Tool, args: string[], options?: 
     throw error;
   }
 }
+
+/** Native process execution that leaves the extension host event loop free. */
+export function runTool(root: string, tool: Tool, args: string[], options: child.ExecFileOptions & { input?: string; encoding?: string } = {}): Promise<string> {
+  const command = resolveTool(root, tool);
+  return new Promise((resolve, reject) => {
+    const process = child.execFile(command.file, [...command.args, ...args], { ...options, encoding: 'utf8' }, (error, stdout) => {
+      if (error) { reject(command.managed && (error as any).code === 'ENOENT'
+        ? new Error(`${tools[tool].native} requires the .NET 10 runtime. Install it and restart VS Code.`) : error); }
+      else { resolve(String(stdout)); }
+    });
+    process.stdin?.on('error', () => { /* The process callback reports early exit or failure. */ });
+    process.stdin?.end(options.input);
+  });
+}

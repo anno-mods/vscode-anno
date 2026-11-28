@@ -338,6 +338,8 @@ export async function provideModOpCompletionItems(document: vscode.TextDocument,
   const assetContext = resolveAssetContext(document, document.offsetAt(position));
   if (assetContext.kind === 'none' || token?.isCancellationRequested) { return []; }
   if (assetContext.kind === 'value' && assetContext.propertyName === 'Standard' && assetContext.fieldPath.join('/') === 'GUID') {
+    await SymbolRegistry.ensureLoaded(gameVersion, document.fileName, token);
+    if (token?.isCancellationRequested) { return []; }
     GuidCounter.use(document.uri, gameVersion);
     return GuidCounter.getCompletionItems().map(item => {
       item.range = completionRange(document, position, assetContext.replaceStart, assetContext.replaceEnd);
@@ -399,6 +401,8 @@ export async function provideModOpCompletionItems(document: vscode.TextDocument,
 
   const items: vscode.CompletionItem[] = [];
 
+  await SymbolRegistry.ensureLoaded(gameVersion, document.fileName, token);
+  if (token?.isCancellationRequested) { return []; }
   const symbols = SymbolRegistry.all(gameVersion, document.fileName);
   const templateNames = new Map<string, string | undefined>();
   const templateOf = (guid: string, visited = new Set<string>()): string | undefined => {

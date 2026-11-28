@@ -10,7 +10,7 @@ import { effectiveTemplateMetadata } from '../../data/modTemplateMetadata';
 import { toolAvailable } from '../../tools/runtime';
 import type { AssetMetadata } from '../../data/assetMetadataModel';
 
-suite('effective mod template snapshots', () => {
+suite('effective mod template snapshots', async () => {
   let root: string;
   setup(() => { root = fs.mkdtempSync(path.join(os.tmpdir(), 'anno-templates-')); });
   teardown(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -27,37 +27,37 @@ suite('effective mod template snapshots', () => {
       external, storage: path.join(root, 'cache'), documents: [] as { fileName: string; version: number; isDirty: boolean; getText(): string }[], filename };
   }
   for (const game of [7, 8]) {
-    (toolAvailable(external, game === 8 ? 'xmltest117' : 'xmltest1800') ? test : test.skip)(`game ${game} applies actual include/condition/removal semantics and caches per-mod results`, () => {
+    (toolAvailable(external, game === 8 ? 'xmltest117' : 'xmltest1800') ? test : test.skip)(`game ${game} applies actual include/condition/removal semantics and caches per-mod results`, async () => {
       const config = options(game), metadata = base();
       fs.writeFileSync(path.join(path.dirname(config.filename), 'template.include.xml'), '<ModOps><ModOp Type="add" Path="/Templates"><Template><Name>CustomProduct</Name><Properties><Standard/><Product/></Properties></Template></ModOp></ModOps>');
       fs.writeFileSync(config.filename, '<ModOps><Include File="template.include.xml"/><ModOp Type="add" Path="/Templates" Condition="/Missing"><Template><Name>NeverCreated</Name><Properties/></Template></ModOp></ModOps>');
-      const result = effectiveTemplateMetadata(metadata, config);
+      const result = (await effectiveTemplateMetadata(metadata, config));
       assert.ok(!result.templatesUncertain);
       assert.strictEqual(result.templates.get('CustomProduct')?.modded, true);
       assert.ok(!result.templates.has('NeverCreated'));
-      assert.strictEqual(effectiveTemplateMetadata(metadata, config), result);
+      assert.strictEqual((await effectiveTemplateMetadata(metadata, config)), result);
       fs.writeFileSync(config.filename, '<ModOps><ModOp Type="remove" Path="/Templates/Template[Name=\'Product\']"/></ModOps>');
-      const removed = effectiveTemplateMetadata(metadata, config);
+      const removed = (await effectiveTemplateMetadata(metadata, config));
       // Empty template documents are intentionally uncertain, never a fabricated registry.
       assert.ok(removed.templatesUncertain || !removed.templates.has('Product'));
     });
   }
-  test('unavailable tools and dirty dependency includes produce conservative uncertainty without leaking definitions', () => {
+  test('unavailable tools and dirty dependency includes produce conservative uncertainty without leaking definitions', async () => {
     const config = options(8), metadata = base();
     fs.writeFileSync(config.filename, '<ModOps><Include File="missing.include.xml"/></ModOps>');
-    const result = effectiveTemplateMetadata(metadata, config);
+    const result = (await effectiveTemplateMetadata(metadata, config));
     assert.ok(result.templatesUncertain);
     assert.strictEqual(result.templates, metadata.templates);
-    assert.strictEqual(effectiveTemplateMetadata(metadata, config), result);
+    assert.strictEqual((await effectiveTemplateMetadata(metadata, config)), result);
   });
   for (const game of [7, 8]) {
-    (toolAvailable(external, game === 8 ? 'xmltest117' : 'xmltest1800') ? test : test.skip)(`game ${game} defers missing include handling to the native loader`, () => {
+    (toolAvailable(external, game === 8 ? 'xmltest117' : 'xmltest1800') ? test : test.skip)(`game ${game} defers missing include handling to the native loader`, async () => {
       const config = options(game), metadata = base();
       fs.writeFileSync(config.filename, '<ModOps><Include File="missing.include.xml" Condition="/Missing"/></ModOps>');
       // Both bundled loaders resolve Includes before evaluating their Condition.
-      assert.ok(effectiveTemplateMetadata(metadata, config).templatesUncertain);
+      assert.ok((await effectiveTemplateMetadata(metadata, config)).templatesUncertain);
       fs.writeFileSync(config.filename, '<ModOps><Include File="missing.include.xml"/></ModOps>');
-      assert.ok(effectiveTemplateMetadata(metadata, config).templatesUncertain);
+      assert.ok((await effectiveTemplateMetadata(metadata, config)).templatesUncertain);
     });
   }
 
@@ -72,7 +72,7 @@ suite('effective mod template snapshots', () => {
     const mocks = {
       fs: filesystem,
       xmldoc: { XmlDocument: class { constructor(text: string) { counters.parses++; return new xmldoc.XmlDocument(text); } } },
-      '../tools/runtime': { runToolSync(_external: string, _tool: string, args: string[], _options: any) {
+      '../tools/runtime': { async runTool(_external: string, _tool: string, args: string[], _options: any) {
         counters.native++;
         assert.strictEqual(_options.timeout, 10000, 'native patch evaluation must be bounded');
         if (fail) { throw new Error('tool unavailable'); }
@@ -86,20 +86,20 @@ suite('effective mod template snapshots', () => {
       advance() { now += 6000; }, setFailure(value: boolean) { fail = value; } };
   }
 
-  test('checks persisted stat manifests before XML reads, original lookup, native execution or parsing on fresh sessions', () => {
+  test('checks persisted stat manifests before XML reads, original lookup, native execution or parsing on fresh sessions', async () => {
     const config = options(8), metadata = base(), first = mockSession();
     const include = path.join(path.dirname(config.filename), 'child.include.xml');
     fs.writeFileSync(config.filename, '<ModOps><Include File="child.include.xml"/></ModOps>');
     fs.writeFileSync(include, '<ModOps/>');
     let originals = 0;
     const cached = { ...config, sourceSignature: 'game-revision-1', original: () => { originals++; return config.original(); } };
-    const result = first.load(metadata, cached);
+    const result = (await first.load(metadata, cached));
     assert.ok(result.templates.has('Custom'));
     const before = { ...first.counters };
-    assert.strictEqual(first.load(metadata, cached), result);
+    assert.strictEqual((await first.load(metadata, cached)), result);
     assert.deepStrictEqual(first.counters, before);
     const restarted = mockSession();
-    const restored = restarted.load(base(), cached);
+    const restored = (await restarted.load(base(), cached));
     assert.ok(restored.templates.has('Custom'));
     assert.strictEqual(restarted.counters.reads, 0);
     assert.strictEqual(restarted.counters.parses, 0);
@@ -110,57 +110,57 @@ suite('effective mod template snapshots', () => {
     assert.ok(!serialized.includes('<ModOps>'), 'persist normalized metadata and filenames, not full XML');
   });
 
-  test('invalidates for includes, newly present dependency patches, modinfo options and base-game revisions', () => {
+  test('invalidates for includes, newly present dependency patches, modinfo options and base-game revisions', async () => {
     const config = options(8), metadata = base(), session = mockSession();
     const include = path.join(path.dirname(config.filename), 'child.include.xml');
     fs.writeFileSync(config.filename, '<ModOps><Include File="child.include.xml" Condition="/Missing"/></ModOps>');
     const dependency = path.join(root, 'dep'); fs.mkdirSync(dependency);
     const cached = { ...config, dependencies: [dependency], sourceSignature: 'game-1' };
-    assert.ok(!session.load(metadata, cached).templatesUncertain, 'a missing include alone must not override a successful native result'); assert.strictEqual(session.counters.native, 1);
-    fs.writeFileSync(include, '<ModOps/>'); session.load(metadata, cached); assert.strictEqual(session.counters.native, 2);
-    fs.writeFileSync(include, '<ModOps><!-- changed --></ModOps>'); session.load(metadata, cached); assert.strictEqual(session.counters.native, 3);
+    assert.ok(!(await session.load(metadata, cached)).templatesUncertain, 'a missing include alone must not override a successful native result'); assert.strictEqual(session.counters.native, 1);
+    fs.writeFileSync(include, '<ModOps/>'); (await session.load(metadata, cached)); assert.strictEqual(session.counters.native, 2);
+    fs.writeFileSync(include, '<ModOps><!-- changed --></ModOps>'); (await session.load(metadata, cached)); assert.strictEqual(session.counters.native, 3);
     const main = path.join(dependency, config.relativePath); fs.mkdirSync(path.dirname(main), { recursive: true });
-    fs.writeFileSync(main, '<ModOps/>'); session.load(metadata, cached); assert.strictEqual(session.counters.native, 4);
+    fs.writeFileSync(main, '<ModOps/>'); (await session.load(metadata, cached)); assert.strictEqual(session.counters.native, 4);
     fs.writeFileSync(path.join(config.modRoot, 'modinfo.json'), '{"ModID":"templates-test","Options":{"Enabled":true}}');
-    session.load(metadata, cached); assert.strictEqual(session.counters.native, 5);
-    session.load(metadata, { ...cached, sourceSignature: 'game-2' }); assert.strictEqual(session.counters.native, 6);
+    (await session.load(metadata, cached)); assert.strictEqual(session.counters.native, 5);
+    (await session.load(metadata, { ...cached, sourceSignature: 'game-2' })); assert.strictEqual(session.counters.native, 6);
     fs.unlinkSync(main); fs.unlinkSync(config.filename);
-    assert.strictEqual(session.load(metadata, cached), metadata, 'removed patches restore the base view');
+    assert.strictEqual((await session.load(metadata, cached)), metadata, 'removed patches restore the base view');
   });
 
-  test('retains unsupported dirty states as uncertain and recovers after save or revert', () => {
+  test('retains unsupported dirty states as uncertain and recovers after save or revert', async () => {
     const config = options(8), metadata = base(), session = mockSession();
     const include = path.join(path.dirname(config.filename), 'child.include.xml');
     fs.writeFileSync(config.filename, '<ModOps><Include File="child.include.xml"/></ModOps>'); fs.writeFileSync(include, '<ModOps/>');
     const cached = { ...config, sourceSignature: 'game-1' };
-    session.load(metadata, cached);
+    (await session.load(metadata, cached));
     let texts = 0;
     const document = { fileName: include, version: 1, isDirty: true, getText() { texts++; return '<ModOps><!-- dirty --></ModOps>'; } };
     const dirty = { ...cached, documents: [document] };
-    const view = session.load(metadata, dirty);
+    const view = (await session.load(metadata, dirty));
     assert.ok(!view.templatesUncertain, 'one own include is passed through native stdin');
-    const reads = texts; assert.strictEqual(session.load(metadata, dirty), view); assert.strictEqual(texts, reads);
+    const reads = texts; assert.strictEqual((await session.load(metadata, dirty)), view); assert.strictEqual(texts, reads);
     const modinfo = { fileName: path.join(config.modRoot, 'modinfo.json'), version: 1, isDirty: true, getText: () => '{"Options":{"Enabled":false}}' };
-    assert.ok(session.load(metadata, { ...cached, documents: [modinfo] }).templatesUncertain, 'unsaved JSON options cannot be applied by XML stdin');
+    assert.ok((await session.load(metadata, { ...cached, documents: [modinfo] })).templatesUncertain, 'unsaved JSON options cannot be applied by XML stdin');
     modinfo.isDirty = false;
-    assert.ok(!session.load(metadata, { ...cached, documents: [modinfo] }).templatesUncertain, 'reverting options restores a complete view');
+    assert.ok(!(await session.load(metadata, { ...cached, documents: [modinfo] })).templatesUncertain, 'reverting options restores a complete view');
     const main = { ...document, fileName: config.filename, getText: () => '<ModOps><Include File="child.include.xml"/></ModOps>' };
-    assert.ok(session.load(metadata, { ...cached, documents: [main, document] }).templatesUncertain);
-    assert.ok(session.load(metadata, { ...cached, dependenciesUncertain: true }).templatesUncertain);
+    assert.ok((await session.load(metadata, { ...cached, documents: [main, document] })).templatesUncertain);
+    assert.ok((await session.load(metadata, { ...cached, dependenciesUncertain: true })).templatesUncertain);
   });
 
-  test('does not persist native failures and retries after backoff or on a fresh session', () => {
+  test('does not persist native failures and retries after backoff or on a fresh session', async () => {
     const config = options(8), metadata = base(), session = mockSession(); fs.writeFileSync(config.filename, '<ModOps/>');
     const cached = { ...config, sourceSignature: 'game-1' }; session.setFailure(true);
-    const failed = session.load(metadata, cached); assert.ok(failed.templatesUncertain);
-    session.setFailure(false); assert.strictEqual(session.load(metadata, cached), failed); assert.strictEqual(session.counters.native, 1);
-    session.advance(); assert.ok(!session.load(metadata, cached).templatesUncertain); assert.strictEqual(session.counters.native, 2);
-    const fresh = mockSession(); assert.ok(!fresh.load(base(), cached).templatesUncertain); assert.strictEqual(fresh.counters.native, 0);
+    const failed = (await session.load(metadata, cached)); assert.ok(failed.templatesUncertain);
+    session.setFailure(false); assert.strictEqual((await session.load(metadata, cached)), failed); assert.strictEqual(session.counters.native, 1);
+    session.advance(); assert.ok(!(await session.load(metadata, cached)).templatesUncertain); assert.strictEqual(session.counters.native, 2);
+    const fresh = mockSession(); assert.ok(!(await fresh.load(base(), cached)).templatesUncertain); assert.strictEqual(fresh.counters.native, 0);
   });
 
-  test('missing required dependencies remain uncertain even when no templates patch is present', () => {
+  test('missing required dependencies remain uncertain even when no templates patch is present', async () => {
     const config = options(8), metadata = base(), session = mockSession();
-    const view = session.load(metadata, { ...config, sourceSignature: 'game-1', dependenciesUncertain: true });
+    const view = (await session.load(metadata, { ...config, sourceSignature: 'game-1', dependenciesUncertain: true }));
     assert.ok(view.templatesUncertain); assert.strictEqual(session.counters.native, 0);
   });
 

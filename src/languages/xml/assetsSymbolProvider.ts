@@ -73,6 +73,8 @@ export class WorkspaceSymbolProvider implements vscode.WorkspaceSymbolProvider {
       return [];
     }
 
+    await SymbolRegistry.ensureLoaded(undefined, undefined, token);
+    if (token.isCancellationRequested) { return []; }
     const matchingSymbols = SymbolRegistry.all();
     let result: vscode.SymbolInformation[] = [];
 
@@ -93,7 +95,7 @@ export class WorkspaceSymbolProvider implements vscode.WorkspaceSymbolProvider {
 }
 
 export class DefinitionProvider implements vscode.DefinitionProvider {
-  public provideDefinition(document: vscode.TextDocument, position: vscode.Position, token: vscode.CancellationToken): vscode.ProviderResult<vscode.Definition | vscode.LocationLink[]> {
+  public async provideDefinition(document: vscode.TextDocument, position: vscode.Position, token: vscode.CancellationToken): Promise<vscode.Definition | vscode.LocationLink[] | undefined> {
     if (!editorFormats.isAnnoXml(document)) {
       return;
     }
@@ -105,8 +107,12 @@ export class DefinitionProvider implements vscode.DefinitionProvider {
       return undefined;
     }
     const text = document.getText(word);
+    const documentVersion = document.version;
 
-    const asset = SymbolRegistry.resolve(text);
+    const version = modContext.getForDocument(document).version;
+    await SymbolRegistry.ensureLoaded(version, document.fileName, token);
+    if (token.isCancellationRequested || document.isClosed || document.version !== documentVersion) { return undefined; }
+    const asset = SymbolRegistry.resolve(text, version, document.fileName);
 
     if (asset && asset.location) {
       return new vscode.Location(vscode.Uri.file(asset.location.filePath), new vscode.Position(asset.location.line, 0));

@@ -36,7 +36,7 @@ function harness(registry: AssetMetadata | null = metadata) {
   class Range { constructor(public start: Position, public end: Position) {} }
   let allocations = 0, symbolViews = 0;
   const symbols = new Map([['1', { guid: '1', name: 'Tooltip', template: 'InfoTip' }], ['2', { guid: '2', name: 'Label', template: 'Text' }]]);
-  const SymbolRegistry = { all: () => { symbolViews++; return symbols; },
+  const SymbolRegistry = { ensureLoaded: async () => {}, all: () => { symbolViews++; return symbols; },
     resolve: (guid: string) => guid === '140797' ? { guid, template: 'Feature' } : undefined };
   const context = load('../../languages/xml/assetContext', {
     '../../editor/modContext': { getForDocument: () => ({ version: 7 }) }, '../../data/symbols': { SymbolRegistry }

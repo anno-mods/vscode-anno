@@ -43,7 +43,7 @@ function harness(game = 7, registry: AssetMetadata | null = metadata) {
     ['1', { guid: '1', name: 'Bread', template: 'Product' }],
     ['2', { guid: '2', name: 'Bakery', template: 'Factory' }]
   ]);
-  const SymbolRegistry = { all: (version: number) => { assert.strictEqual(version, game); return symbols; }, resolve: (guid: string, version: number) => {
+  const SymbolRegistry = { ensureLoaded: async () => {}, all: (version: number) => { assert.strictEqual(version, game); return symbols; }, resolve: (guid: string, version: number) => {
     symbolResolutions++; assert.strictEqual(version, game); return symbols.get(guid);
   } };
   const context = load('../../languages/xml/assetContext', {

@@ -18,7 +18,7 @@ function harness() {
   let symbolRequests = 0;
   const symbols = new Map<string, { guid: string; name?: string; template?: string; baseAsset?: string }>([['1', { guid: '1', name: 'Bread', template: 'Product' }]]);
   const modContext = { getForDocument: () => ({ version: 8 }) };
-  const SymbolRegistry = { all() { symbolRequests++; return symbols; }, resolveTemplate() { throw new Error('Selector completion must resolve against its single source snapshot.'); }, resolve: (guid: string) => symbols.get(guid) };
+  const SymbolRegistry = { ensureLoaded: async () => {}, all() { symbolRequests++; return symbols; }, resolveTemplate() { throw new Error('Selector completion must resolve against its single source snapshot.'); }, resolve: (guid: string) => symbols.get(guid) };
   const context = load('../../languages/xml/assetContext', {
     '../../editor/modContext': modContext, '../../data/symbols': { SymbolRegistry }
   });

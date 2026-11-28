@@ -5,6 +5,7 @@ import { getReferenceCandidates } from '../../data/referenceIndex';
 import { referenceFieldForContext } from './referenceFields';
 import { createSearchAllCompletionItem, registerSearchAllAssets } from './searchAllAssets';
 import { getForDocument } from '../../editor/modContext';
+import * as editor from '../../editor';
 import { resolveSelectorContexts } from './selectorPaths';
 import type { AssetContext } from './assetContext';
 import { resolveAssetContext, contextForNode, parseXml, XmlNode } from './assetContext';
@@ -40,12 +41,23 @@ function valueItem(label: string, range: vscode.Range, contents?: vscode.Markdow
   return item;
 }
 
+function documentSourceKey(document: vscode.TextDocument): string {
+  const version = getForDocument(document).version;
+  return JSON.stringify([version, editor.getGamePath({ version, filePath: document.fileName, uri: document.uri })]);
+}
+
 export async function provideAssetCompletionItems(document: vscode.TextDocument, position: vscode.Position,
   token?: vscode.CancellationToken): Promise<vscode.CompletionItem[]> {
-  const context = resolveAssetContext(document, document.offsetAt(position));
-  if (context.kind === 'none' || (context.propertyName === 'Standard' && context.fieldPath.join('/') === 'GUID' && context.kind === 'value')) { return []; }
-  const metadata = await getAssetMetadata(document).catch(() => undefined);
-  if (!metadata || token?.isCancellationRequested) { return []; }
+  const initial = resolveAssetContext(document, document.offsetAt(position));
+  if (initial.kind === 'none' || (initial.propertyName === 'Standard' && initial.fieldPath.join('/') === 'GUID' && initial.kind === 'value')) { return []; }
+  const version = document.version;
+  const game = getForDocument(document).version;
+  const source = documentSourceKey(document);
+  const [metadata] = await Promise.all([getAssetMetadata(document).catch(() => undefined),
+    SymbolRegistry.ensureLoaded(game, document.fileName, token)]);
+  if (!metadata || token?.isCancellationRequested || document.isClosed || document.version !== version || documentSourceKey(document) !== source) { return []; }
+  // A cold load can supply the owning template of GUID/base-asset selectors.
+  const context = resolveAssetContext(document, document.offsetAt(position), initial.tree);
   if (context.selectorPath) {
     const resolved = resolveSelectorContexts(metadata, context);
     if (!resolved.complete || !resolved.contexts.length) { return []; }
@@ -215,6 +227,7 @@ async function completionForContext(document: vscode.TextDocument, position: vsc
 /** Scalar type/default help belongs in hover, not as a completion that inserts nothing. */
 export async function provideAssetHover(document: vscode.TextDocument, position: vscode.Position,
   token?: vscode.CancellationToken): Promise<vscode.Hover | undefined> {
+  const version = document.version, source = documentSourceKey(document);
   const offset = document.offsetAt(position);
   const tree = parseXml(document.getText());
   if (tree.excluded.some(range => range.start <= offset && offset < range.end)) { return undefined; }
@@ -226,8 +239,9 @@ export async function provideAssetHover(document: vscode.TextDocument, position:
   };
   const node = find(tree.roots);
   if (!node) { return undefined; }
-  const metadata = await getAssetMetadata(document).catch(() => undefined);
-  if (!metadata || token?.isCancellationRequested) { return undefined; }
+  const [metadata] = await Promise.all([getAssetMetadata(document).catch(() => undefined),
+    SymbolRegistry.ensureLoaded(getForDocument(document).version, document.fileName, token)]);
+  if (!metadata || token?.isCancellationRequested || document.isClosed || document.version !== version || documentSourceKey(document) !== source) { return undefined; }
   const context = contextForNode(document, node, tree);
   const resolved = resolveSelectorContexts(metadata, context);
   if (!resolved.complete) { return undefined; }

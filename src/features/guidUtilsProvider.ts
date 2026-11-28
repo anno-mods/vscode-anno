@@ -156,8 +156,12 @@ export function refreshCustomAssets(document: vscode.TextDocument | undefined): 
     return;
   }
 
-  ModRegistry.use(vscode.workspace.getWorkspaceFolder(document.uri)?.uri?.fsPath, true);
-  ModRegistry.use(editor.getModsFolder({ filePath: document.uri.fsPath, version: mod.game }));
+  const workspace = vscode.workspace.getWorkspaceFolder(document.uri)?.uri?.fsPath;
+  const mods = editor.getModsFolder({ filePath: document.uri.fsPath, version: mod.game });
+  ModRegistry.use(workspace, true);
+  ModRegistry.use(mods);
+  watchManifestFolder(workspace);
+  watchManifestFolder(mods);
 
   const dependencies = mod.getAllDependencies();
   const dependencyMods = [];
@@ -178,17 +182,39 @@ export function refreshCustomAssets(document: vscode.TextDocument | undefined): 
 }
 
 let watchModFolder: (folder: string) => void = () => {};
+let watchManifestFolder: (folder?: string) => void = () => {};
 
 function subscribeToDocumentChanges(context: vscode.ExtensionContext): void {
   const watched = new Set<string>();
+  const manifests = new Set<string>();
+  const manifestChanged = (filename: string) => {
+    const root = path.dirname(filename);
+    ModRegistry.refreshMod(root);
+    SymbolRegistry.invalidateMod(root);
+    vscode.workspace.textDocuments.forEach(refreshCustomAssets);
+  };
+  const isManifest = (filename: string) => /^modinfo\.jsonc?$/i.test(path.basename(filename));
+  watchManifestFolder = folder => {
+    if (!folder?.trim()) { return; }
+    try { folder = fs.realpathSync(folder); if (!fs.statSync(folder).isDirectory()) { return; } }
+    catch { return; }
+    if (folder === path.parse(folder).root || manifests.has(folder) || watched.has(folder)) { return; }
+    manifests.add(folder);
+    const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(folder, '**/modinfo.{json,jsonc}'));
+    context.subscriptions.push(watcher,
+      watcher.onDidCreate(uri => manifestChanged(uri.fsPath)),
+      watcher.onDidChange(uri => manifestChanged(uri.fsPath)),
+      watcher.onDidDelete(uri => manifestChanged(uri.fsPath)));
+  };
   watchModFolder = folder => {
     if (watched.has(folder)) { return; }
     watched.add(folder);
-    const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(folder, xml.ASSETS_FILENAME_PATTERN_STRICT));
+    const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(folder,
+      `{${xml.ASSETS_FILENAME_PATTERN_STRICT},**/modinfo.json,**/modinfo.jsonc}`));
     context.subscriptions.push(watcher,
-      watcher.onDidCreate(uri => SymbolRegistry.refreshFile(uri.fsPath)),
-      watcher.onDidChange(uri => SymbolRegistry.refreshFile(uri.fsPath)),
-      watcher.onDidDelete(uri => SymbolRegistry.removeFile(uri.fsPath)));
+      watcher.onDidCreate(uri => isManifest(uri.fsPath) ? manifestChanged(uri.fsPath) : SymbolRegistry.refreshFile(uri.fsPath)),
+      watcher.onDidChange(uri => isManifest(uri.fsPath) ? manifestChanged(uri.fsPath) : SymbolRegistry.refreshFile(uri.fsPath)),
+      watcher.onDidDelete(uri => isManifest(uri.fsPath) ? manifestChanged(uri.fsPath) : SymbolRegistry.removeFile(uri.fsPath)));
   };
   if (vscode.window.activeTextEditor) { refreshCustomAssets(vscode.window.activeTextEditor.document); }
   context.subscriptions.push(
@@ -196,17 +222,19 @@ function subscribeToDocumentChanges(context: vscode.ExtensionContext): void {
     vscode.workspace.onDidChangeTextDocument(event => refreshCustomAssets(event.document)),
     vscode.workspace.onDidSaveTextDocument(document => {
       if (/^modinfo\.jsonc?$/i.test(path.basename(document.uri.fsPath))) {
-        SymbolRegistry.invalidateMod(path.dirname(document.uri.fsPath));
-        vscode.workspace.textDocuments.forEach(refreshCustomAssets);
+        manifestChanged(document.uri.fsPath);
         return;
       }
       SymbolRegistry.closeFile(document.uri.fsPath);
       refreshCustomAssets(document);
     }),
     vscode.workspace.onDidCloseTextDocument(document => SymbolRegistry.closeFile(document.uri.fsPath)),
-    vscode.workspace.onDidDeleteFiles(event => event.files.forEach(uri => SymbolRegistry.removeFile(uri.fsPath))),
+    vscode.workspace.onDidDeleteFiles(event => event.files.forEach(uri => isManifest(uri.fsPath) ? manifestChanged(uri.fsPath) : SymbolRegistry.removeFile(uri.fsPath))),
     vscode.workspace.onDidRenameFiles(event => {
-      for (const file of event.files) { SymbolRegistry.removeFile(file.oldUri.fsPath); SymbolRegistry.refreshFile(file.newUri.fsPath); }
+      for (const file of event.files) {
+        if (isManifest(file.oldUri.fsPath)) { manifestChanged(file.oldUri.fsPath); } else { SymbolRegistry.removeFile(file.oldUri.fsPath); }
+        if (isManifest(file.newUri.fsPath)) { manifestChanged(file.newUri.fsPath); } else { SymbolRegistry.refreshFile(file.newUri.fsPath); }
+      }
       vscode.workspace.textDocuments.forEach(refreshCustomAssets);
     }),
     vscode.workspace.onDidChangeConfiguration(event => {
@@ -214,7 +242,7 @@ function subscribeToDocumentChanges(context: vscode.ExtensionContext): void {
         vscode.workspace.textDocuments.forEach(refreshCustomAssets);
       }
     }),
-    { dispose() { watched.clear(); watchModFolder = () => {}; } }
+    { dispose() { watched.clear(); manifests.clear(); watchModFolder = () => {}; watchManifestFolder = () => {}; } }
   );
 }
 
@@ -236,6 +264,12 @@ async function provideCompletionItems(document: vscode.TextDocument, position: v
 }
 
 async function provideHover(document: vscode.TextDocument, position: vscode.Position, token: vscode.CancellationToken) {
+  const documentVersion = document.version;
+  const sourceKey = () => {
+    const version = editor.ModContext.getForDocument(document).version;
+    return JSON.stringify([version, editor.getGamePath({ version, filePath: document.fileName, uri: document.uri })]);
+  };
+  const source = sourceKey();
   const staticAnalyzerResult = await analyzer.staticAnalyzer.ensure(document);
 
   const keyword = findKeywordAtPosition(document, position, staticAnalyzerResult.assets);
@@ -264,6 +298,8 @@ async function provideHover(document: vscode.TextDocument, position: vscode.Posi
   if (guid) {
     if (!isOwnGuidContext(context) && guid === '0') { return { contents: ['No target (0).'] }; }
     if (!isOwnGuidContext(context) && guid === '-1') { return { contents: ['Not set (-1).'] }; }
+    await SymbolRegistry.ensureLoaded(editor.ModContext.getForDocument(document).version, document.fileName, token);
+    if (token.isCancellationRequested || document.isClosed || document.version !== documentVersion || sourceKey() !== source) { return undefined; }
     const namedGuid = SymbolRegistry.resolve(guid, editor.ModContext.getForDocument(document).version, document.fileName);
     const templateText = namedGuid?.template ? `${namedGuid.template}: ` : '';
     let name = [ ];

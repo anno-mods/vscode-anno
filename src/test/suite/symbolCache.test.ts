@@ -5,10 +5,11 @@ import * as os from 'os';
 import * as path from 'path';
 import * as vm from 'vm';
 import { createRequire } from 'module';
+import { runGameDataJob } from '../../data/gameDataWorkerClient';
 import { GameVersion } from '../../anno/gameVersion';
 import { parseAssetPatchTargets, parseAssetSymbols, readAssetSymbols } from '../../data/symbolIndex';
 
-suite('persistent document-scoped symbols', () => {
+suite('persistent document-scoped symbols', async () => {
   let root: string;
   setup(() => { root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'anno-symbol-cache-'))); });
   teardown(() => fs.rmSync(root, { recursive: true, force: true }));
@@ -21,7 +22,9 @@ suite('persistent document-scoped symbols', () => {
     let parses = 0;
     const requests: string[] = [];
     const mock = {
-      './rda': { getAssetsXml(_version: number, filePath: string) { requests.push(filePath); return paths[filePath]; } },
+      './rda': { async getAssetsXmlAsync(_version: number, filePath: string) { requests.push(filePath); return paths[filePath]; },
+        sourceRevision(_version: number, filePath: string) { try { const s = fs.statSync(paths[filePath]); return JSON.stringify([s.size, s.mtimeMs, s.ctimeMs]); } catch { return 'missing'; } } },
+      './gameDataWorkerClient': { async runGameDataJob(job: any) { const result: any = await runGameDataJob(job); if (!result.cacheHit) { parses++; } return result; } },
       './symbolIndex': { parseAssetPatchTargets, parseAssetSymbols, readAssetSymbols(filename: string) { parses++; return readAssetSymbols(filename); } },
       '../anno': { GameVersion, gameVersionName: String },
       '../editor': {
@@ -35,11 +38,11 @@ suite('persistent document-scoped symbols', () => {
       '../utils/logger': { errorMessage() {}, warn() {}, log() {} }
     };
     const exports: any = {};
-    vm.runInNewContext(fs.readFileSync(filename, 'utf8'), { exports, process, require(name: string) {
+    vm.runInNewContext(fs.readFileSync(filename, 'utf8'), { exports, process, setImmediate, require(name: string) {
       return name in mock ? mock[name as keyof typeof mock] : localRequire(name);
     } }, { filename });
     exports.SymbolRegistry.init(path.join(root, 'unused-generated'), path.join(root, 'storage'));
-    return { registry: exports.SymbolRegistry, requests, get parses() { return parses; } };
+    return { registry: exports.SymbolRegistry, requests, async ready(game = GameVersion.Anno8) { for (const filename of Object.keys(paths)) { await exports.SymbolRegistry.ensureLoaded(game, filename); } }, get parses() { return parses; } };
   }
   function data(folder: string, assets: Parameters<typeof xml>[0]) {
     const filename = path.join(root, folder, 'assets.xml');
@@ -52,23 +55,26 @@ suite('persistent document-scoped symbols', () => {
   }
 
   for (const game of [GameVersion.Anno7, GameVersion.Anno8]) {
-    test(`game ${game} caches full current exports across fresh sessions, including text/audio and unnamed assets`, () => {
+    test(`game ${game} caches full current exports across fresh sessions, including text/audio and unnamed assets`, async () => {
       const filename = data('game-' + game, [{ guid: '15', template: 'Text', name: 'CurrentText' }, { guid: '200001', template: 'Audio' }]);
       const paths = { 'doc.xml': filename }, cold = harness(paths);
+    await cold.ready(game);
       assert.strictEqual(cold.registry.resolve('15', game, 'doc.xml').name, 'CurrentText');
       assert.strictEqual(cold.registry.resolve('200001', game, 'doc.xml').template, 'Audio');
       assert.strictEqual(cold.parses, 1);
       const warm = harness(paths);
+    await warm.ready(game);
       assert.strictEqual(warm.registry.all(game, 'doc.xml').size, 2);
       assert.strictEqual(warm.parses, 0);
     });
 
-    test(`game ${game} replaces per-file GUIDs and restores dependency/vanilla definitions`, () => {
+    test(`game ${game} replaces per-file GUIDs and restores dependency/vanilla definitions`, async () => {
       const dep = mod('dependency-' + game, game), own = mod('own-' + game, game);
       const currentFile = path.join(own.path, 'assets.xml'), dependencyFile = path.join(dep.path, 'assets.xml');
       const vanilla = data('install-' + game, [{ guid: '1', template: 'Original' }]);
       const paths = { [currentFile]: vanilla, [dependencyFile]: vanilla };
       const h = harness(paths);
+    await h.ready(game);
       fs.writeFileSync(dependencyFile, xml([{ guid: '1', template: 'Dependency' }]));
       fs.writeFileSync(currentFile, xml([{ guid: '1', template: 'Own' }, { guid: '3', baseAsset: '1' }]));
       h.registry.scanFolder(dep, undefined, currentFile); h.registry.scanFolder(own, undefined, currentFile);
@@ -91,19 +97,20 @@ suite('persistent document-scoped symbols', () => {
     });
   }
 
-  test('a changed export revision rebuilds the persistent index at startup', () => {
+  test('a changed export revision rebuilds the persistent index at startup', async () => {
     const filename = data('game', [{ guid: '1', template: 'Old' }]), paths = { 'doc.xml': filename };
-    harness(paths).registry.all(GameVersion.Anno8, 'doc.xml');
+    await harness(paths).ready();
     fs.writeFileSync(filename, xml([{ guid: '2', template: 'New' }]));
     const changed = harness(paths);
+    await changed.ready();
     assert.strictEqual(changed.registry.resolve('1', GameVersion.Anno8, 'doc.xml'), undefined);
     assert.strictEqual(changed.registry.resolve('2', GameVersion.Anno8, 'doc.xml').template, 'New');
     assert.strictEqual(changed.parses, 1);
   });
 
-  test('old pool-graph snapshots rebuild without retaining unused target lists', () => {
+  test('old pool-graph snapshots rebuild without retaining unused target lists', async () => {
     const filename = data('pool-cache', [{ guid: '1', template: 'AssetPool' }]), paths = { 'doc.xml': filename };
-    harness(paths).registry.all(GameVersion.Anno8, 'doc.xml');
+    await harness(paths).ready();
     const folder = path.join(root, 'storage', 'symbols');
     const cacheFile = path.join(folder, fs.readdirSync(folder)[0]);
     const cached = JSON.parse(fs.readFileSync(cacheFile, 'utf8'));
@@ -114,6 +121,7 @@ suite('persistent document-scoped symbols', () => {
     cached.assets[0].poolTargetsUncertain = true;
     fs.writeFileSync(cacheFile, JSON.stringify(cached));
     const current = harness(paths);
+    await current.ready();
     const asset = current.registry.resolve('1', GameVersion.Anno8, 'doc.xml');
     assert.strictEqual(current.parses, 1, 'pool-graph caches must be invalidated once');
     assert.ok(!('poolTargets' in asset) && !('poolTargetsUncertain' in asset));
@@ -121,25 +129,29 @@ suite('persistent document-scoped symbols', () => {
     assert.strictEqual(JSON.parse(refreshed.revision)[0], 5);
     assert.ok(!('poolTargets' in refreshed.assets[0]) && !('poolTargetsUncertain' in refreshed.assets[0]));
     const warm = harness(paths);
+    await warm.ready();
     warm.registry.all(GameVersion.Anno8, 'doc.xml');
     assert.strictEqual(warm.parses, 0, 'rebuilt headers must remain reusable');
   });
 
-  test('source switching preserves independent warm registries and keeps games separate', () => {
+  test('source switching preserves independent warm registries and keeps games separate', async () => {
     const paths = { 'first.xml': data('first', [{ guid: '1', template: 'First' }]), 'second.xml': data('second', [{ guid: '1', template: 'Second' }]) };
     const h = harness(paths);
+    await h.ready();
     assert.strictEqual(h.registry.resolve('1', GameVersion.Anno8, 'first.xml').template, 'First');
     assert.strictEqual(h.registry.resolve('1', GameVersion.Anno8, 'second.xml').template, 'Second');
     assert.strictEqual(h.registry.resolve('1', GameVersion.Anno8, 'first.xml').template, 'First');
     assert.strictEqual(h.parses, 2);
+    await h.registry.ensureLoaded(GameVersion.Anno7, 'first.xml');
     h.registry.resolve('1', GameVersion.Anno7, 'first.xml');
     assert.strictEqual(h.parses, 3);
     assert.strictEqual(h.registry.resolve('1', GameVersion.Auto, 'first.xml').template, 'First');
   });
 
-  test('renaming and saved disk refresh remove stale file contributions', () => {
+  test('renaming and saved disk refresh remove stale file contributions', async () => {
     const own = mod('own', GameVersion.Anno8), file = path.join(own.path, 'assets.xml'), renamed = path.join(own.path, 'assets_renamed.xml');
     const paths = { [file]: data('game', []), [renamed]: path.join(root, 'game/assets.xml') }, h = harness(paths);
+    await h.ready();
     fs.writeFileSync(file, xml([{ guid: '1', template: 'Old' }])); h.registry.scanFolder(own, undefined, file);
     fs.renameSync(file, renamed); h.registry.removeFile(file); h.registry.refreshFile(renamed);
     assert.strictEqual(h.registry.resolve('1', GameVersion.Anno8, renamed).template, 'Old');
@@ -148,27 +160,32 @@ suite('persistent document-scoped symbols', () => {
     assert.strictEqual(h.registry.resolve('2', GameVersion.Anno8, renamed).template, 'Changed');
   });
 
-  test('reset refreshes inherited templates and preserves mod definitions', () => {
+  test('reset refreshes inherited templates and preserves mod definitions', async () => {
     const own = mod('own', GameVersion.Anno8), file = path.join(own.path, 'assets.xml'), vanilla = data('game', [{ guid: '1', template: 'Old' }]);
     const h = harness({ [file]: vanilla });
+    await h.ready();
     h.registry.scanText(own, xml([{ guid: '2', baseAsset: '1' }]), file);
     assert.strictEqual(h.registry.resolve('2', GameVersion.Anno8, file).template, 'Old');
     fs.writeFileSync(vanilla, xml([{ guid: '1', template: 'New' }])); h.registry.resetVanilla();
+    await h.ready();
     assert.strictEqual(h.registry.resolve('2', GameVersion.Anno8, file).template, 'New');
   });
 
-  test('missing initial data can recover without a restart and cyclic base chains terminate', () => {
+  test('missing initial data can recover without a restart and cyclic base chains terminate', async () => {
     const paths: Record<string, string> = {}, h = harness(paths);
+    await h.ready();
     assert.strictEqual(h.registry.resolve('1', GameVersion.Anno8, 'doc.xml'), undefined);
     paths['doc.xml'] = data('game', [{ guid: '1', baseAsset: '2' }, { guid: '2', baseAsset: '1' }]);
+    await h.ready();
     assert.strictEqual(h.registry.resolve('1', GameVersion.Anno8, 'doc.xml').template, undefined);
   });
 
 
 
-  test('symbol events and cached views ignore ordinary value-only edits', () => {
+  test('symbol events and cached views ignore ordinary value-only edits', async () => {
     const own = mod('no-op', GameVersion.Anno8), file = path.join(own.path, 'assets.xml');
     const h = harness({ [file]: data('game', [{ guid: '15', template: 'Text' }]) });
+    await h.ready();
     const source = '<ModOps><Asset><Template>Factory</Template><Values><Standard><GUID>1</GUID><Name>Factory</Name></Standard><Factory><Amount>1</Amount></Factory></Values></Asset></ModOps>';
     h.registry.scanText(own, source, file);
     const view = h.registry.all(GameVersion.Anno8, file);
@@ -182,9 +199,10 @@ suite('persistent document-scoped symbols', () => {
     subscription.dispose();
   });
 
-  test('structural GUID patches mark capabilities uncertain without inventing assets', () => {
+  test('structural GUID patches mark capabilities uncertain without inventing assets', async () => {
     const own = mod('patched', GameVersion.Anno8), file = path.join(own.path, 'assets.xml');
     const h = harness({ [file]: data('game', [{ guid: '1', template: 'Factory' }, { guid: '2', template: 'Product' }]) });
+    await h.ready();
     h.registry.scanText(own, '<ModOps><ModOp GUID="1" Add="/"><Product/></ModOp><ModOp Remove="@2/Product"/><ModOp Type="add" Path="//Asset[Values/Standard/GUID=\'999\']/Values"/></ModOps>', file);
     assert.strictEqual(h.registry.resolve('1', GameVersion.Anno8, file).capabilitiesUncertain, true);
     assert.strictEqual(h.registry.resolve('2', GameVersion.Anno8, file).capabilitiesUncertain, true);
@@ -193,7 +211,7 @@ suite('persistent document-scoped symbols', () => {
     assert.strictEqual(h.registry.resolve('1', GameVersion.Anno8, file).capabilitiesUncertain, undefined);
   });
 
-  test('ordinary scalar and nested-field patches leave property capabilities known', () => {
+  test('ordinary scalar and nested-field patches leave property capabilities known', async () => {
     const patches = [
       '<ModOp GUID="1" Type="replace" Path="/Values/Factory/Amount"><Amount>2</Amount></ModOp>',
       '<ModOp GUID="1" Add="/Factory"><Amount>2</Amount></ModOp>',
@@ -208,7 +226,7 @@ suite('persistent document-scoped symbols', () => {
     for (const patch of patches) { assert.deepStrictEqual(parseAssetPatchTargets('<ModOps>' + patch + '</ModOps>'), [], patch); }
   });
 
-  test('capability-changing structure and uncertain selectors retain exact target flags', () => {
+  test('capability-changing structure and uncertain selectors retain exact target flags', async () => {
     const patches = [
       '<ModOp GUID="1" Add="/"><InfoTip/></ModOp>',
       '<ModOp GUID="1" Type="merge" Path="/"><Values><InfoTip/></Values></ModOp>',
@@ -229,9 +247,10 @@ suite('persistent document-scoped symbols', () => {
     assert.deepStrictEqual(parseAssetPatchTargets('<ModOps><ModOp Type="remove" Path="//Asset/Values/Factory[Standard/GUID=\'1\']"/></ModOps>'), [], 'a nested field predicate does not identify the owning asset');
   });
 
-  test('scalar patch edits retain symbol snapshots while structural edits invalidate them', () => {
+  test('scalar patch edits retain symbol snapshots while structural edits invalidate them', async () => {
     const own = mod('patch-events', GameVersion.Anno8), file = path.join(own.path, 'assets.xml');
     const h = harness({ [file]: data('game', [{ guid: '1', template: 'Factory' }]) });
+    await h.ready();
     const source = '<ModOps><ModOp GUID="1" Merge="/Factory"><Amount>1</Amount></ModOp></ModOps>';
     h.registry.scanText(own, source, file);
     const view = h.registry.all(GameVersion.Anno8, file);
@@ -245,7 +264,23 @@ suite('persistent document-scoped symbols', () => {
     assert.strictEqual(h.registry.resolve('1', GameVersion.Anno8, file).capabilitiesUncertain, undefined);
   });
 
-  test('streaming index decodes escaped headers and nested assets without retaining full XML trees', () => {
+  test('concurrent consumers share one load and cancelling a waiter keeps shared work alive', async () => {
+    const h = harness({ 'doc.xml': data('shared-worker', [{ guid: '1', template: 'Product' }]) });
+    let cancel: (() => void) | undefined, disposed = false;
+    const token = { isCancellationRequested: false, onCancellationRequested(listener: () => void) {
+      cancel = listener; return { dispose() { disposed = true; } };
+    } };
+    const cancelled = h.registry.ensureLoaded(GameVersion.Anno8, 'doc.xml', token);
+    const other = h.registry.ensureLoaded(GameVersion.Anno8, 'doc.xml');
+    assert.strictEqual(h.requests.length, 1, 'only one extraction/indexing request per source');
+    token.isCancellationRequested = true; cancel!(); await cancelled;
+    assert.ok(disposed);
+    await other;
+    assert.strictEqual(h.registry.all(GameVersion.Anno8, 'doc.xml').size, 1);
+    assert.strictEqual(h.parses, 1);
+  });
+
+  test('streaming index decodes escaped headers and nested assets without retaining full XML trees', async () => {
     const filename = data('game', [{ guid: '1', template: 'Text', name: 'A &amp; B' }, { guid: '2', template: 'Audio' }]);
     const assets = readAssetSymbols(filename);
     assert.strictEqual(assets[0].name, 'A & B'); assert.strictEqual(assets[1].guid, '2');

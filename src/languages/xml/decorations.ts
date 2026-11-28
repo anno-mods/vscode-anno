@@ -89,7 +89,7 @@ export function refresh(editor: vscode.TextEditor): void {
   revisions.set(editor, revision);
   const document = editor.document, version = document.version, source = sourceKey(document);
   void (async () => {
-    const metadata = await getAssetMetadata(document);
+    const [metadata] = await Promise.all([getAssetMetadata(document), SymbolRegistry.ensureLoaded(getForDocument(document).version, document.fileName)]);
     if (disposed || document.isClosed || version !== document.version || revisions.get(editor) !== revision || sourceKey(document) !== source) { return; }
     let cached = trees.get(document);
     if (cached?.version !== version) { cached = { version, tree: parseXml(document.getText()) }; trees.set(document, cached); }

@@ -5,6 +5,7 @@ import * as logger from '../../utils/logger';
 import { AssetMetadata, getAssetMetadata, getAssetMetadataUnavailableReason, onDidChangeMetadata } from '../../data/assetMetadata';
 import { getForDocument } from '../../editor/modContext';
 import { GameVersion } from '../../anno';
+import { SymbolRegistry } from '../../data/symbols';
 import { resolveSelectorContexts } from './selectorPaths';
 import type { AssetContext } from './assetContext';
 import { parseXml, contextForNode, XmlNode, XmlTree } from './assetContext';
@@ -171,7 +172,9 @@ export function activate(context: vscode.ExtensionContext) {
     inflight.set(key, { revision, source });
     try {
       let metadata: AssetMetadata | undefined;
-      try { metadata = await getAssetMetadata(document); }
+      try {
+        [metadata] = await Promise.all([getAssetMetadata(document), SymbolRegistry.ensureLoaded(getForDocument(document).version, document.fileName)]);
+      }
       catch (error) { logger.warn(`Cannot load asset metadata for ${document.fileName}: ${error}`); }
       if (disposed || document.isClosed || document.version !== version || revisions.get(key) !== revision || sourceKey(document) !== source) { return; }
       let problems: AssetProblem[];

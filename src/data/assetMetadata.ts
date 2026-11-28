@@ -8,8 +8,8 @@ import { getForDocument } from '../editor/modContext';
 import * as rda from './rda';
 import { anno1800Archives, anno117ConfigArchives, archiveSignature } from './rdaIndex';
 import * as logger from '../utils/logger';
-import { AssetMetadata, parseAssetMetadata } from './assetMetadataModel';
-import { loadMetadataCache } from './assetMetadataCache';
+import { AssetMetadata } from './assetMetadataModel';
+import { runGameDataJob } from './gameDataWorkerClient';
 import { effectiveTemplateMetadata } from './modTemplateMetadata';
 import { ModRegistry } from './modRegistry';
 
@@ -76,21 +76,20 @@ async function getVanillaAssetMetadata(document: vscode.TextDocument): Promise<A
   entries.set(key, entry);
   const promise = (async () => {
     try {
-      const load = async () => {
-        const paths = sourcePaths(version);
-        const read = async (relative: string) => {
-          const filename = rda.get(relative, version, document.uri.fsPath);
-          return fs.promises.readFile(filename, 'utf8');
-        };
-        const [templates, properties, datasets, defaults] = await Promise.all([
-          read(paths.templates), read(paths.properties), read(paths.datasets), read(paths.defaults)
-        ]);
-        const metadata = parseAssetMetadata({ templates, properties, datasets, defaults });
-        if (!metadata.templates.size || !metadata.properties.size) { throw new Error('Game metadata contains no template or property definitions.'); }
-        return metadata;
-      };
       const cacheKey = createHash('sha256').update(key).digest('hex');
-      const metadata = storageFolder ? await loadMetadataCache(path.join(storageFolder, `${cacheKey}.json`), signature, load) : await load();
+      const cacheFile = storageFolder ? path.join(storageFolder, `${cacheKey}.json`) : undefined;
+      let metadata: AssetMetadata | undefined;
+      if (cacheFile) {
+        try { metadata = await runGameDataJob<AssetMetadata>({ type: 'metadata', signature, cacheFile }); }
+        catch { /* Resolve and parse source files only when the snapshot needs rebuilding. */ }
+      }
+      if (!metadata) {
+        const paths = sourcePaths(version);
+        const files = Object.fromEntries(await Promise.all(Object.entries(paths).map(async ([key, relative]) =>
+          [key, await rda.getAsync(relative, version, document.uri.fsPath)]))) as { templates: string; properties: string; datasets: string; defaults: string };
+        metadata = await runGameDataJob<AssetMetadata>({ type: 'metadata', signature, files, cacheFile });
+      }
+      if (!metadata.templates.size || !metadata.properties.size) { throw new Error('Game metadata contains no template or property definitions.'); }
       if (entries.get(key) === entry) { changed.fire(document); }
       return metadata;
     } catch (error: any) {
@@ -128,7 +127,7 @@ export async function getAssetMetadata(document: vscode.TextDocument): Promise<A
     dependenciesUncertain: unorderedTemplates || required.some(id => !ModRegistry.get(id)), version: context.version, relativePath,
     sourceSignature: metadataSourceSignature(editor.getGamePath({ version: context.version, filePath: document.uri.fsPath }) ?? '',
       context.version, editor.isGamePathExtracted({ version: context.version, filePath: document.uri.fsPath })),
-    original: () => rda.get(relativePath, context.version, document.uri.fsPath), external: externalFolder,
+    original: () => rda.getAsync(relativePath, context.version, document.uri.fsPath), external: externalFolder,
     storage: storageFolder, documents: vscode.workspace.textDocuments, changed: () => changed.fire(document) });
 }
 

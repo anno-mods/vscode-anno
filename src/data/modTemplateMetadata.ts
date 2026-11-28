@@ -2,7 +2,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as xmldoc from 'xmldoc';
 import { createHash } from 'crypto';
-import { runToolSync } from '../tools/runtime';
+import { runTool } from '../tools/runtime';
 import type { AssetMetadata, TemplateDefinition } from './assetMetadataModel';
 
 interface OpenDocument { fileName: string; isDirty?: boolean; version: number; getText(): string; }
@@ -11,7 +11,7 @@ export interface TemplateOverlayOptions {
   dependencies: string[];
   version: number;
   relativePath: string;
-  original(): string;
+  original(): string | Promise<string>;
   /** Cheap identity of the selected game archives/metadata. Avoid resolving/extracting the original on cache hits. */
   sourceSignature?: string;
   external: string;
@@ -58,7 +58,22 @@ function templatesFromDisk(metadata: AssetMetadata, entries: [string, TemplateDe
 }
 
 /** Evaluate patches using the real loader, caching normalized results and the stat-only include manifest. */
-export function effectiveTemplateMetadata(metadata: AssetMetadata, options: TemplateOverlayOptions): AssetMetadata {
+const inFlight = new WeakMap<AssetMetadata, Map<string, Promise<AssetMetadata>>>();
+export async function effectiveTemplateMetadata(metadata: AssetMetadata, options: TemplateOverlayOptions): Promise<AssetMetadata> {
+  // Serialise each mod context: duplicates share work, newer edits recheck their
+  // fingerprint after the previous evaluation, preventing stale cache writes.
+  const key = JSON.stringify([options.modRoot, options.dependencies, options.version, options.relativePath, options.storage]);
+  let jobs = inFlight.get(metadata);
+  if (!jobs) { jobs = new Map(); inFlight.set(metadata, jobs); }
+  const previous = jobs.get(key);
+  if (previous) { await previous; return effectiveTemplateMetadata(metadata, options); }
+  const job = evaluateTemplateMetadata(metadata, options);
+  jobs.set(key, job);
+  try { return await job; }
+  finally { if (jobs.get(key) === job) { jobs.delete(key); } }
+}
+
+async function evaluateTemplateMetadata(metadata: AssetMetadata, options: TemplateOverlayOptions): Promise<AssetMetadata> {
   const roots = [...options.dependencies, options.modRoot].map(absolute);
   const sources = roots.map(root => path.join(root, options.relativePath));
   const modinfos = roots.flatMap(root => ['modinfo.json', 'modinfo.jsonc'].map(name => path.join(root, name)));
@@ -77,7 +92,7 @@ export function effectiveTemplateMetadata(metadata: AssetMetadata, options: Temp
   let original: string | undefined;
   let baseSignature: unknown = options.sourceSignature;
   if (baseSignature === undefined) {
-    try { original = options.original(); baseSignature = stat(original); }
+    try { original = await options.original(); baseSignature = stat(original); }
     catch { baseSignature = 'original unavailable'; }
   }
   const manifest = new Set([...sources, ...modinfos, ...(previous?.files ?? disk?.files ?? [])].map(absolute));
@@ -147,7 +162,7 @@ export function effectiveTemplateMetadata(metadata: AssetMetadata, options: Temp
   let result: AssetMetadata;
   let retryAfter: number | undefined;
   try {
-    original ??= options.original();
+    original ??= await options.original();
     fs.mkdirSync(folder, { recursive: true });
     staging = fs.mkdtempSync(path.join(folder, '.patch-'));
     let main = path.join(options.modRoot, options.relativePath);
@@ -157,7 +172,7 @@ export function effectiveTemplateMetadata(metadata: AssetMetadata, options: Temp
     }
     const output = path.join(staging, 'templates-patched.xml');
     const editing = edited[0];
-    const log = runToolSync(options.external, options.version === 8 ? 'xmltest117' : 'xmltest1800', [
+    const log = await runTool(options.external, options.version === 8 ? 'xmltest117' : 'xmltest1800', [
       '-o', output, '-m', options.modRoot, ...options.dependencies.flatMap(root => ['-p', root]),
       ...(editing ? ['-i', path.relative(options.modRoot, editing).replace(/\\/g, '/')] : []), original, main
     ], { cwd: options.modRoot, encoding: 'utf8', timeout: 10000, maxBuffer: 10 * 1024 * 1024,

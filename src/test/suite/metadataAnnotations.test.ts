@@ -126,7 +126,7 @@ suite('GUID annotation lifecycle', () => {
     };
     const annotations = load('../../languages/xml/decorations', {
       vscode, '../../anno': { GameVersion: { Auto: 0 } }, '../../anno/xml/assets': { englishWithTemplate: (symbol: any) => symbol.name },
-      '../../data/symbols': { SymbolRegistry: { onDidChangeSymbols: subscribe('symbols'), resolve(...args: unknown[]) { calls.push(args); return { guid: args[0], name: 'Target' }; } } },
+      '../../data/symbols': { SymbolRegistry: { ensureLoaded: async () => {}, onDidChangeSymbols: subscribe('symbols'), resolve(...args: unknown[]) { calls.push(args); return { guid: args[0], name: 'Target' }; } } },
       '../../data/assetMetadata': { getAssetMetadata: () => metadataLoader(), onDidChangeMetadata: subscribe('metadata') },
       '../../editor/modContext': { getForDocument: () => ({ version: game, modinfo: { id: 'own-mod' } }) },
       '../../editor/formats': { isAnnoXml: () => true }, '../../editor': { getGamePath: () => gameSource }, '../../utils/logger': { warn() {} }, './assetContext': context

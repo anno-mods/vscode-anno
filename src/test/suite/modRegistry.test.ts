@@ -25,8 +25,12 @@ suite('mod registry activation safety', () => {
       fs: filesystem,
       '../utils/logger': { log() {}, warn(message: string) { warnings.push(message); } },
       '../anno': { ModInfo: { read(filename: string) {
+        try {
+          if (fs.statSync(filename).isDirectory()) { filename = path.join(filename, 'modinfo.json'); }
+        } catch { return undefined; }
+        if (!fs.existsSync(filename)) { return undefined; }
         const value = JSON.parse(fs.readFileSync(filename, 'utf8'));
-        return { id: value.id, path: path.dirname(filename), version: { value: value.version,
+        return { id: value.id, game: value.game, path: path.dirname(filename), version: { value: value.version,
           isGreaterThan: (other: any) => value.version > other.value,
           isEqualTo: (other: any) => value.version === other.value }, getAllDependencies: () => value.dependencies ?? [] };
       } }, searchModPath: (filename: string) => filename }
@@ -115,5 +119,45 @@ suite('mod registry activation safety', () => {
     assert.doesNotThrow(() => h.registry.use(root));
     assert.strictEqual(h.registry.getPath('valid'), valid);
     assert.strictEqual(h.warnings.length, 1);
+  });
+
+  test('fresh local manifests update dependencies and game without a reload', () => {
+    const h = harness(), own = mod('own', 'own');
+    const filename = path.join(own, 'modinfo.json');
+    fs.writeFileSync(filename, JSON.stringify({ id: 'own', version: 1, game: 7, dependencies: ['old'] }));
+    h.registry.use(root);
+    assert.deepStrictEqual(h.registry.findMod(own).getAllDependencies(), ['old']);
+    fs.writeFileSync(filename, JSON.stringify({ id: 'own', version: 1, game: 8, dependencies: ['new'] }));
+    h.registry.refreshMod(own);
+    assert.deepStrictEqual(h.registry.findMod(own).getAllDependencies(), ['new']);
+    assert.strictEqual(h.registry.findMod(own).game, 8);
+    assert.deepStrictEqual(h.registry.get('own').getAllDependencies(), ['new']);
+  });
+
+  test('refresh preserves other copies and restores their version priority on deletion', () => {
+    const h = harness(), old = mod('old', 'shared', 1), selected = mod('selected', 'shared', 2);
+    h.registry.use(root);
+    assert.strictEqual(h.registry.getPath('shared'), selected);
+    fs.writeFileSync(path.join(old, 'modinfo.json'), JSON.stringify({ id: 'shared', version: 1, dependencies: ['changed'] }));
+    h.registry.refreshMod(old);
+    assert.strictEqual(h.registry.getPath('shared'), selected, 'editing an older copy cannot replace the selected version');
+    assert.deepStrictEqual(h.registry.findMod(old).getAllDependencies(), ['changed'], 'open files still use their actual local manifest');
+    assert.strictEqual(h.registry.getPath('shared'), selected);
+    fs.unlinkSync(path.join(selected, 'modinfo.json'));
+    h.registry.refreshMod(selected);
+    assert.strictEqual(h.registry.getPath('shared'), old);
+  });
+
+  test('manifest ID changes and newly installed dependencies refresh scanned roots', () => {
+    const h = harness(), own = mod('own', 'original');
+    h.registry.use(root);
+    fs.writeFileSync(path.join(own, 'modinfo.json'), JSON.stringify({ id: 'renamed', version: 1 }));
+    h.registry.refreshMod(own);
+    assert.strictEqual(h.registry.get('original'), undefined);
+    assert.strictEqual(h.registry.getPath('renamed'), own);
+    const added = mod('dependency', 'installed');
+    h.registry.refreshMod(added);
+    h.registry.use(root);
+    assert.strictEqual(h.registry.getPath('installed'), added);
   });
 });

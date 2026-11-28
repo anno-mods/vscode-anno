@@ -7,7 +7,8 @@ import * as anno from '../anno';
 import * as rdaConsole from '../tools/rdaConsole';
 import * as logger from '../utils/logger';
 import * as editor from '../editor';
-import { archiveSignature, findAnno1800File, findAnno117File, initializeRdaIndexStorage } from './rdaIndex';
+import { runGameDataJob } from './gameDataWorkerClient';
+import { anno1800Archives, anno117ConfigArchives, archiveSignature, findAnno1800File, findAnno117File, initializeRdaIndexStorage } from './rdaIndex';
 
 let _storageFolder: string;
 let _asAbsolutePath: (relative: string) => string;
@@ -25,6 +26,28 @@ export function get(relativePath: string, version: anno.GameVersion, sourceFileP
   else {
     return selectFromFolder(relativePath, version, sourceFilePath);
   }
+}
+
+/** Revision checks are stat-only; extraction and directory parsing stay in workers. */
+export function sourceRevision(version: anno.GameVersion, sourceFilePath?: string): string {
+  const options = { version, filePath: sourceFilePath }, folder = editor.getGamePath(options) ?? '';
+  const files = editor.isGamePathExtracted(options) ? [path.join(folder,
+    version === anno.GameVersion.Anno8 ? anno.ANNO8_ASSETS_PATH : anno.ANNO7_ASSETS_PATH, 'assets.xml')]
+    : version === anno.GameVersion.Anno8 ? anno117ConfigArchives(folder) : anno1800Archives(folder);
+  return JSON.stringify(files.map(filename => { try { return archiveSignature(filename); } catch { return [filename, 'missing']; } }));
+}
+
+/** Background resolution/extraction for interactive editor features. */
+export async function getAsync(relativePath: string, version: anno.GameVersion, sourceFilePath?: string): Promise<string> {
+  const options = { version, filePath: sourceFilePath }, gamePath = editor.getGamePath(options);
+  if (!gamePath) { throw new Error('Game path is not configured'); }
+  if (editor.isGamePathExtracted(options)) { return path.join(gamePath, relativePath); }
+  return runGameDataJob<string>({ type: 'file', relative: relativePath.replace(/\\/g, '/'), version, gamePath,
+    extracted: false, storage: _storageFolder, external: _asAbsolutePath('./external') });
+}
+export function getAssetsXmlAsync(version: anno.GameVersion, sourceFilePath?: string): Promise<string> {
+  const base = version === anno.GameVersion.Anno8 ? anno.ANNO8_ASSETS_PATH : anno.ANNO7_ASSETS_PATH;
+  return getAsync(`${base}/assets.xml`, version, sourceFilePath);
 }
 
 export function getPatchTarget(filePath: string, version: anno.GameVersion, modRoot?: string): string {

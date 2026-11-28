@@ -27,8 +27,10 @@ suite('symbol document lifecycle', () => {
           onDidCloseTextDocument: subscribe('close'), onDidDeleteFiles: subscribe('delete'),
           onDidRenameFiles: subscribe('rename'), onDidChangeConfiguration: subscribe('configuration') } },
       '../anno/xml': { ASSETS_FILENAME_PATTERN_STRICT: '**/assets*.xml' },
-      '../data/modRegistry': { ModRegistry: { findMod: () => own, use() {}, get: () => dependency } },
-      '../data/symbols': { SymbolRegistry: registry }, '../editor': { getModsFolder: () => undefined },
+      '../data/modRegistry': { ModRegistry: { findMod: () => own, use() {}, get: () => dependency,
+        refreshMod: (root: string) => calls.push(['refreshMod', root]) } },
+      '../data/symbols': { SymbolRegistry: registry }, '../editor': { getModsFolder: () => undefined,
+        getGamePath: () => '/fixture/install', ModContext: { getForDocument: () => ({ version: 7 }) } },
       '../editor/formats': { isAnnoXml: (value: any) => value.languageId === 'anno-xml' },
       '../features/guidCompletionItems': {}, './guidCompletionItems': { GuidCompletionItems: class {} },
       '../languages/xml/analyzer': { staticAnalyzer: { ensure: async () => ({ assets: undefined }) } },
@@ -70,5 +72,23 @@ suite('symbol document lifecycle', () => {
     const document = { ...h.doc, offsetAt: () => 10, getWordRangeAtPosition: () => undefined };
     assert.strictEqual(await h.exports.hover(document, { line: 0, character: 10 }, {}), undefined);
     assert.strictEqual(h.calls.some(call => call[0] === 'resolve'), false);
+  });
+
+  test('manifest saves and disk changes refresh the registry before rebuilding scopes', () => {
+    const h = harness(); h.emit('change', { document: h.doc }); h.calls.length = 0;
+    h.emit('save', { uri: { fsPath: '/mods/own/modinfo.json' } });
+    assert.deepStrictEqual(h.calls[0], ['refreshMod', '/mods/own']);
+    assert.deepStrictEqual(h.calls[1], ['invalidateMod', '/mods/own']);
+    assert.ok(h.calls.some(call => call[0] === 'setModContext'));
+    h.calls.length = 0;
+    h.watchers.get('/mods/dependency')!.get('change')!({ fsPath: '/mods/dependency/modinfo.json' });
+    assert.deepStrictEqual(h.calls[0], ['refreshMod', '/mods/dependency']);
+    assert.deepStrictEqual(h.calls[1], ['invalidateMod', '/mods/dependency']);
+    for (const event of ['create', 'delete']) {
+      h.calls.length = 0;
+      h.watchers.get('/mods/dependency')!.get(event)!({ fsPath: '/mods/dependency/modinfo.jsonc' });
+      assert.deepStrictEqual(h.calls[0], ['refreshMod', '/mods/dependency']);
+      assert.deepStrictEqual(h.calls[1], ['invalidateMod', '/mods/dependency']);
+    }
   });
 });

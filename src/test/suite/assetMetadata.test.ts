@@ -146,7 +146,7 @@ suite('asset metadata and persistent cache', () => {
         '../anno': { GameVersion: { Anno7: 7, Anno8: 8 }, ANNO8_ASSETS_PATH: relative, gameVersionName: () => 'Anno 117' },
         '../editor': { getGamePath: () => configuredPath, isGamePathExtracted: () => true },
         '../editor/modContext': { getForDocument: () => ({ version: 8 }) },
-        './rda': { get: (relativePath: string) => { loads++; if (fail) { throw new Error('Native tool temporarily unavailable'); } return path.join(root, relativePath); } },
+        './rda': { getAsync: (relativePath: string) => { loads++; if (fail) { throw new Error('Native tool temporarily unavailable'); } return path.join(root, relativePath); } },
         './rdaIndex': { archiveSignature: (file: string) => { signatureChecks++; return file + revision; } },
         '../utils/logger': { warn(message: string) { warnings.push(message); } }
       } as Record<string, unknown>)[name] ?? localRequire(name)

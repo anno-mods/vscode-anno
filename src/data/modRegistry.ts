@@ -8,6 +8,43 @@ export namespace ModRegistry {
   let mods_: { [index: string]: ModInfo } = {};
   let folders_: Set<string> = new Set<string>();
   const warnedFolders_ = new Set<string>();
+  const candidates_ = new Map<string, { mod: ModInfo; priority: number }>();
+  let priority_ = 0;
+
+  function rootOf(folder: string) {
+    try { return fs.realpathSync(folder); } catch { return path.resolve(folder); }
+  }
+
+  function select(id: string) {
+    let selected: { mod: ModInfo; priority: number } | undefined;
+    for (const candidate of candidates_.values()) {
+      if (candidate.mod.id !== id) { continue; }
+      if (!selected || candidate.mod.version.isGreaterThan(selected.mod.version)
+        || candidate.mod.version.isEqualTo(selected.mod.version) && candidate.priority > selected.priority) { selected = candidate; }
+    }
+    if (selected) { mods_[id] = selected.mod; } else { delete mods_[id]; }
+  }
+
+  function register(mod: ModInfo, prioritize = false) {
+    const root = rootOf(mod.path), previous = candidates_.get(root);
+    candidates_.set(root, { mod, priority: prioritize ? ++priority_ : previous?.priority ?? 0 });
+    if (previous && previous.mod.id !== mod.id) { select(previous.mod.id); }
+    select(mod.id);
+  }
+
+  /** Refresh one physical manifest without replacing a higher-priority copy elsewhere. */
+  export function refreshMod(folder: string) {
+    const root = rootOf(folder), previous = candidates_.get(root);
+    let mod: ModInfo | undefined;
+    try { mod = ModInfo.read(root, true); } catch { /* Deleted/temporarily invalid manifest. */ }
+    if (mod && mod.isValid !== false) { register(mod); }
+    else { candidates_.delete(root); if (previous) { select(previous.mod.id); } }
+    // A newly created dependency must be discoverable on the next use, too.
+    for (const folder of [...folders_]) {
+      const relative = path.relative(folder, root);
+      if (!relative || relative !== '..' && !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative)) { folders_.delete(folder); }
+    }
+  }
 
   function scanWarning(folder: string, error: unknown) {
     if (warnedFolders_.has(folder)) { return; }
@@ -81,12 +118,7 @@ export namespace ModRegistry {
     for (const modinfoPath of modinfos) {
       const metaInfo = ModInfo.read(modinfoPath);
       if (metaInfo) {
-        const existingEntry = mods_[metaInfo.id];
-        if (!existingEntry
-          || metaInfo.version.isGreaterThan(existingEntry.version)
-          || (prioritize && metaInfo.version.isEqualTo(existingEntry.version))) {
-          mods_[metaInfo.id] = metaInfo;
-        }
+        register(metaInfo, prioritize);
       }
     }
     return complete;
@@ -127,12 +159,9 @@ export namespace ModRegistry {
       return undefined;
     }
 
-    // TODO why would I read it first, then only assign it if it wasn't already there?
-    if (mods_[modMetaInfo.id] === undefined) {
-      mods_[modMetaInfo.id] = modMetaInfo;
-      return modMetaInfo;
-    }
-
-    return mods_[modMetaInfo.id];
+    register(modMetaInfo);
+    // An open document belongs to this physical mod, even if another installed
+    // copy of its ID wins dependency version selection.
+    return modMetaInfo;
   }
 }
