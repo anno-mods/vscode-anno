@@ -122,8 +122,8 @@ export function valueProblem(metadata: AssetMetadata, field: FieldDefinition, ra
   // Empty values commonly reset a field to its default; the game supplies omitted defaults.
   if (!value || value === '[NONE]' && ['Choice', 'Flags'].includes(field.dataType)) { return undefined; }
   const choices = choicesForField(metadata, field);
-  if (field.dataType === 'Template' && !metadata.templates.has(value)) { return `Unknown asset template: ${value}.`; }
-  if (field.dataType === 'Template' && (field.allowedTemplates?.length || field.allowedProperties?.length) && !allowedTemplateNames(metadata, field).includes(value)) { return `Template ${value} is not allowed here.`; }
+  if (field.dataType === 'Template' && !metadata.templatesUncertain && !metadata.templates.has(value)) { return `Unknown asset template: ${value}.`; }
+  if (field.dataType === 'Template' && !metadata.templatesUncertain && !metadata.templates.get(value)?.modded && (field.allowedTemplates?.length || field.allowedProperties?.length) && !allowedTemplateNames(metadata, field).includes(value)) { return `Template ${value} is not allowed here.`; }
   if (field.dataType === 'Boolean' && !choices.includes(value)) { return 'Expected 0 or 1.'; }
   if (field.dataType === 'Choice' && choices.length && !choices.includes(value)) { return `Unknown ${field.dataSet ?? 'choice'} value: ${value}.`; }
   if (field.dataType === 'Flags' && choices.length) {

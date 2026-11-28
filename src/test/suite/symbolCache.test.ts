@@ -6,7 +6,7 @@ import * as path from 'path';
 import * as vm from 'vm';
 import { createRequire } from 'module';
 import { GameVersion } from '../../anno/gameVersion';
-import { parseAssetSymbols, readAssetSymbols } from '../../data/symbolIndex';
+import { parseAssetPatchTargets, parseAssetSymbols, readAssetSymbols } from '../../data/symbolIndex';
 
 suite('persistent document-scoped symbols', () => {
   let root: string;
@@ -22,7 +22,7 @@ suite('persistent document-scoped symbols', () => {
     const requests: string[] = [];
     const mock = {
       './rda': { getAssetsXml(_version: number, filePath: string) { requests.push(filePath); return paths[filePath]; } },
-      './symbolIndex': { parseAssetSymbols, readAssetSymbols(filename: string) { parses++; return readAssetSymbols(filename); } },
+      './symbolIndex': { parseAssetPatchTargets, parseAssetSymbols, readAssetSymbols(filename: string) { parses++; return readAssetSymbols(filename); } },
       '../anno': { GameVersion, gameVersionName: String },
       '../editor': {
         getGamePath: ({ filePath }: any) => paths[filePath] ? path.dirname(paths[filePath]) : undefined,
@@ -138,6 +138,35 @@ suite('persistent document-scoped symbols', () => {
     assert.strictEqual(h.registry.resolve('1', GameVersion.Anno8, 'doc.xml'), undefined);
     paths['doc.xml'] = data('game', [{ guid: '1', baseAsset: '2' }, { guid: '2', baseAsset: '1' }]);
     assert.strictEqual(h.registry.resolve('1', GameVersion.Anno8, 'doc.xml').template, undefined);
+  });
+
+
+
+  test('symbol events and cached views ignore ordinary value-only edits', () => {
+    const own = mod('no-op', GameVersion.Anno8), file = path.join(own.path, 'assets.xml');
+    const h = harness({ [file]: data('game', [{ guid: '15', template: 'Text' }]) });
+    const source = '<ModOps><Asset><Template>Factory</Template><Values><Standard><GUID>1</GUID><Name>Factory</Name></Standard><Factory><Amount>1</Amount></Factory></Values></Asset></ModOps>';
+    h.registry.scanText(own, source, file);
+    const view = h.registry.all(GameVersion.Anno8, file);
+    let changes = 0;
+    const subscription = h.registry.onDidChangeSymbols(() => changes++);
+    h.registry.scanText(own, source.replace('<Amount>1', '<Amount>2'), file);
+    assert.strictEqual(changes, 0);
+    assert.strictEqual(h.registry.all(GameVersion.Anno8, file), view);
+    h.registry.scanText(own, source.replace('<GUID>1', '<GUID>2'), file);
+    assert.strictEqual(changes, 1);
+    subscription.dispose();
+  });
+
+  test('exact GUID patches mark capabilities uncertain without inventing assets', () => {
+    const own = mod('patched', GameVersion.Anno8), file = path.join(own.path, 'assets.xml');
+    const h = harness({ [file]: data('game', [{ guid: '1', template: 'Factory' }, { guid: '2', template: 'Product' }]) });
+    h.registry.scanText(own, '<ModOps><ModOp GUID="1" Add="/Product"/><ModOp Merge="@2/Product"/><ModOp Type="add" Path="//Asset[Values/Standard/GUID=\'999\']/Values"/></ModOps>', file);
+    assert.strictEqual(h.registry.resolve('1', GameVersion.Anno8, file).capabilitiesUncertain, true);
+    assert.strictEqual(h.registry.resolve('2', GameVersion.Anno8, file).capabilitiesUncertain, true);
+    assert.strictEqual(h.registry.resolve('999', GameVersion.Anno8, file), undefined);
+    h.registry.scanText(own, '<ModOps/>', file);
+    assert.strictEqual(h.registry.resolve('1', GameVersion.Anno8, file).capabilitiesUncertain, undefined);
   });
 
   test('streaming index decodes escaped headers and nested assets without retaining full XML trees', () => {

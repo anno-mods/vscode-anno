@@ -10,10 +10,13 @@ import { anno1800Archives, anno117ConfigArchives, archiveSignature } from './rda
 import * as logger from '../utils/logger';
 import { AssetMetadata, parseAssetMetadata } from './assetMetadataModel';
 import { loadMetadataCache } from './assetMetadataCache';
+import { effectiveTemplateMetadata } from './modTemplateMetadata';
+import { ModRegistry } from './modRegistry';
 
 export * from './assetMetadataModel';
 
 let storageFolder: string | undefined;
+let externalFolder: string | undefined;
 interface MetadataEntry {
   signature: string;
   promise: Promise<AssetMetadata | undefined>;
@@ -57,7 +60,7 @@ export function metadataSourceSignature(gamePath: string, version: anno.GameVers
   })]);
 }
 
-export async function getAssetMetadata(document: vscode.TextDocument): Promise<AssetMetadata | undefined> {
+async function getVanillaAssetMetadata(document: vscode.TextDocument): Promise<AssetMetadata | undefined> {
   const version = getForDocument(document).version;
   if (version !== anno.GameVersion.Anno7 && version !== anno.GameVersion.Anno8) { return undefined; }
   const options = { version, filePath: document.uri.fsPath, uri: document.uri };
@@ -107,12 +110,35 @@ export async function getAssetMetadata(document: vscode.TextDocument): Promise<A
   return promise;
 }
 
+export async function getAssetMetadata(document: vscode.TextDocument): Promise<AssetMetadata | undefined> {
+  const metadata = await getVanillaAssetMetadata(document);
+  if (!metadata || !storageFolder || !externalFolder) { return metadata; }
+  const context = getForDocument(document);
+  const mod = context.modinfo;
+  if (!mod?.path) { return metadata; }
+  ModRegistry.use(editor.getModsFolder({ version: context.version, filePath: document.uri.fsPath }));
+  const required = mod.getRequiredLoadAfter();
+  const dependencies = required.map(id => ModRegistry.get(id)).filter((value): value is anno.ModInfo => !!value);
+  const relativePath = sourcePaths(context.version).templates;
+  const unorderedTemplates = mod.getAllDependencies().filter(id => !required.includes(id)).some(id => {
+    const dependency = ModRegistry.get(id);
+    return !!dependency && fs.existsSync(path.join(dependency.path, relativePath));
+  });
+  return effectiveTemplateMetadata(metadata, { modRoot: mod.path, dependencies: dependencies.map(dependency => dependency.path),
+    dependenciesUncertain: unorderedTemplates || required.some(id => !ModRegistry.get(id)), version: context.version, relativePath,
+    sourceSignature: metadataSourceSignature(editor.getGamePath({ version: context.version, filePath: document.uri.fsPath }) ?? '',
+      context.version, editor.isGamePathExtracted({ version: context.version, filePath: document.uri.fsPath })),
+    original: () => rda.get(relativePath, context.version, document.uri.fsPath), external: externalFolder,
+    storage: storageFolder, documents: vscode.workspace.textDocuments, changed: () => changed.fire(document) });
+}
+
 export function activate(context: vscode.ExtensionContext): void {
   entries.clear();
   changed.dispose();
   changed = new vscode.EventEmitter<vscode.TextDocument>();
   onDidChangeMetadata = changed.event;
   storageFolder = path.join(context.globalStorageUri.fsPath, 'asset-metadata');
+  externalFolder = typeof context.asAbsolutePath === 'function' ? context.asAbsolutePath('external') : undefined;
   // Check configured sources even when no XML editor is open. Parsing remains
   // lazy; first use validates the disk snapshot against this source revision.
   const checkSources = () => {

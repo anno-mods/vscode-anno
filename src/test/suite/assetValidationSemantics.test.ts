@@ -39,6 +39,16 @@ function problems(body: string, registry: AssetMetadata | undefined = metadata) 
 }
 
 suite('template validation negative cases', () => {
+  test('does not guess unknown-template errors when mod-template evaluation is unresolved', () => {
+    const source = '<ModOps><Asset><Template>ModTemplate</Template><Values><Factory><Label>name</Label></Factory></Values></Asset></ModOps>';
+    const document = { getText: () => source, fileName: '/mod/assets.xml' };
+    const exact = validation.collectAssetProblems(document, metadata);
+    assert.ok(exact.some((problem: any) => problem.code === 'asset-unknown-template'));
+    const uncertain = validation.collectAssetProblems(document, { ...metadata, templatesUncertain: true });
+    assert.ok(!uncertain.some((problem: any) => problem.code === 'asset-unknown-template'));
+    assert.strictEqual(uncertain.filter((problem: any) => problem.code === 'asset-template-context-uncertain' && problem.warning).length, 1);
+  });
+
   test('rejects text in properties and declared structural fields', () => {
     for (const body of ['<Factory>garbage</Factory>', '<Factory><Items>garbage</Items></Factory>',
       '<Factory><Details>garbage</Details></Factory>', '<Factory><Nested>garbage</Nested></Factory>',

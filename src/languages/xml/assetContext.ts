@@ -223,16 +223,18 @@ function indexNodes(tree: XmlTree): XmlNode[] {
 
 export interface ContextOptions {
   resolveGuid?: (guid: string) => { template?: string; baseAsset?: string } | undefined;
+  /** A captured source avoids reconstructing the editor buffer for each semantic node. */
+  source?: string;
   /** For semantic validation, resolve the supplied node instead of interpreting a cursor in its name. */
   node?: XmlNode;
 }
 
 /** Resolve a cursor or node offset without assuming that the document currently has keyboard focus. */
 export function resolveAssetContext(document: vscode.TextDocument, offset: number, parsed?: XmlTree, options: ContextOptions = {}): AssetContext {
-  const source = document.getText();
+  const source = options.source ?? document.getText();
   const tree = parsed ?? parseXml(source);
   const result: AssetContext = { tree, templateNames: [], fieldPath: [], effectivePath: [], kind: 'children', replaceStart: offset, replaceEnd: offset, uncertain: false, pathUncertain: false };
-  if (tree.excluded.some(range => range.start <= offset && offset < range.end)) { result.kind = 'none'; return result; }
+  if (!options.node && tree.excluded.some(range => range.start <= offset && offset < range.end)) { result.kind = 'none'; return result; }
   const nodes = indexNodes(tree);
   let node = options.node ?? nodes.filter(candidate => candidate.start < offset && offset < candidate.end && !candidate.selfClosing).pop();
   const opening = options.node ? undefined : nodes.find(candidate => offset >= candidate.nameStart && offset <= candidate.openEnd && (offset <= candidate.nameStart + candidate.name.length || source[candidate.openEnd - 1] !== '>'))

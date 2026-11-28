@@ -20,11 +20,13 @@ export interface FieldDefinition {
 }
 
 export interface PropertyDefinition { name: string; fields: FieldDefinition[]; }
-export interface TemplateDefinition { name: string; properties: string[]; }
+export interface TemplateDefinition { name: string; properties: string[]; modded?: boolean; }
 export interface AssetMetadata {
   templates: Map<string, TemplateDefinition>;
   properties: Map<string, PropertyDefinition>;
   datasets: Map<string, string[]>;
+  /** Mod template patches could not be evaluated precisely. */
+  templatesUncertain?: boolean;
 }
 
 function children(node: xmldoc.XmlElement): xmldoc.XmlElement[] {

@@ -25,6 +25,10 @@ export function collectAssetProblems(document: vscode.TextDocument, metadata: As
       message: `Template validation unavailable. ${unavailableReason ?? 'Game template metadata could not be loaded. Check the Anno game path and installed tools.'} XML syntax is still checked.` });
     return problems;
   }
+  if (metadata.templatesUncertain) {
+    problems.push({ start: 0, end: Math.min(1, document.getText().length), code: 'asset-template-context-uncertain', warning: true,
+      message: 'Mod template changes could not be fully evaluated. Save template files and check their includes, declared dependencies/load order, and game-data tools. Reference suggestions retain uncertain matches; Search all assets remains available.' });
+  }
   const source = document.getText();
   const add = (node: XmlNode, message: string, code: string, warning = false, value = false) => {
     const start = value ? node.openEnd : node.nameStart;
@@ -53,12 +57,12 @@ export function collectAssetProblems(document: vscode.TextDocument, metadata: As
     }
     if (node.name === 'Template' && node.parent?.name === 'Asset' && node.children.length === 0 && node.closeStart !== undefined) {
       const name = node.text.trim();
-      if (name && !metadata.templates.has(name)) { add(node, `Unknown asset template: ${name}.`, 'asset-unknown-template', false, true); }
+      if (name && !metadata.templates.has(name) && !metadata.templatesUncertain) { add(node, `Unknown asset template: ${name}.`, 'asset-unknown-template', false, true); }
     }
     if (node.parent?.name === 'Values' && node.parent.parent?.name !== 'Asset' && context.propertyName) {
       const name = node.parent.parent?.children.find(child => child.name === 'Template')?.text.trim();
       const template = metadata.templates.get(name ?? '');
-      if (template && metadata.properties.has(node.name) && !template.properties.includes(node.name)) {
+      if (template && !metadata.templatesUncertain && metadata.properties.has(node.name) && !template.properties.includes(node.name)) {
         add(node, `Property ${node.name} is not listed in template ${name}. Adding properties is allowed, but unusual.`, 'asset-extra-property', true);
       }
     }
@@ -66,7 +70,7 @@ export function collectAssetProblems(document: vscode.TextDocument, metadata: As
       || (context.propertyName === node.name && context.fieldPath.length === 0)) {
       if (!metadata.properties.has(node.name)) {
         add(node, `Unknown asset property: ${node.name}.`, 'asset-unknown-property');
-      } else if (context.templateNames.length && context.templateNames.every(name => {
+      } else if (!metadata.templatesUncertain && context.templateNames.length && context.templateNames.every(name => {
         const template = metadata.templates.get(name);
         return !!template && !template.properties.includes(node.name);
       })) {

@@ -20,6 +20,14 @@ export interface IAsset {
     line: number;
   }
   baseAsset?: string;
+  /** Serialized properties augment template defaults for capability filtering. */
+  properties?: string[];
+  /** Known pool targets; undefined means its target shape is not understood. */
+  poolTargets?: string[];
+  /** This pool also supports targets that are not represented as explicit GUID links. */
+  poolTargetsUncertain?: boolean;
+  /** A mod patch may change this asset's effective property capabilities. */
+  capabilitiesUncertain?: boolean;
 }
 
 export type PatchType = 'assets' | 'templates' | 'infotips' | 'texts' | 'generic';

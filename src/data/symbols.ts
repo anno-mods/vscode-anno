@@ -7,7 +7,7 @@ import * as anno from '../anno';
 import * as editor from '../editor';
 import * as modContext from '../editor/modContext';
 import { AssetsDocument, ASSETS_FILENAME_PATTERN_STRICT, IAsset } from '../anno/xml';
-import { parseAssetSymbols, readAssetSymbols } from './symbolIndex';
+import { parseAssetPatchTargets, parseAssetSymbols, readAssetSymbols } from './symbolIndex';
 import * as logger from '../utils/logger';
 
 type GuidCache = Map<string, IAsset>;
@@ -16,6 +16,8 @@ interface Contribution {
   disk: IAsset[];
   overlay?: IAsset[];
   signature?: string;
+  diskPatches?: string[];
+  overlayPatches?: string[];
 }
 interface Registry {
   version: anno.GameVersion;
@@ -42,6 +44,11 @@ const signature = (filename: string) => {
 export namespace SymbolRegistry {
   const registries = new Map<string, Registry>();
   let storagePath: string | undefined;
+  const changedListeners = new Set<() => void>();
+  export function onDidChangeSymbols(listener: () => void): { dispose(): void } {
+    changedListeners.add(listener);
+    return { dispose() { changedListeners.delete(listener); } };
+  }
 
   export function init(_generatedPath: string, persistentStoragePath?: string) {
     storagePath = persistentStoragePath;
@@ -62,7 +69,7 @@ export namespace SymbolRegistry {
     return result;
   }
 
-  function invalidate(result: Registry) { result.view = undefined; result.viewKey = undefined; }
+  function invalidate(result: Registry) { result.view = undefined; result.viewKey = undefined; for (const listener of changedListeners) { listener(); } }
 
   export function resetVanilla() {
     for (const result of registries.values()) { result.loaded = false; result.vanilla.clear(); invalidate(result); }
@@ -73,7 +80,7 @@ export namespace SymbolRegistry {
     try {
       const filename = rda.getAssetsXml(result.version, result.sourceFilePath);
       if (!filename || !fs.existsSync(filename)) { return; }
-      const revision = JSON.stringify([2, result.version, signature(filename)]);
+      const revision = JSON.stringify([4, result.version, signature(filename)]);
       const cacheFile = storagePath ? path.join(storagePath, 'symbols', createHash('sha256')
         .update(JSON.stringify([result.version, normalized(result.source)])).digest('hex') + '.json') : undefined;
       let assets: IAsset[] | undefined;
@@ -82,7 +89,9 @@ export namespace SymbolRegistry {
           const cached = JSON.parse(fs.readFileSync(cacheFile, 'utf8'));
           if (cached.revision === revision && Array.isArray(cached.assets) && cached.assets.every((asset: IAsset) =>
             !!asset && typeof asset.guid === 'string' && ['name', 'template', 'baseAsset', 'english'].every(key =>
-              (asset as any)[key] === undefined || typeof (asset as any)[key] === 'string'))) { assets = cached.assets; }
+              (asset as any)[key] === undefined || typeof (asset as any)[key] === 'string')
+            && ['properties', 'poolTargets'].every(key => (asset as any)[key] === undefined || Array.isArray((asset as any)[key])
+              && (asset as any)[key].every((value: unknown) => typeof value === 'string')))) { assets = cached.assets; }
         } catch { /* A missing or invalid index is rebuilt from the game. */ }
       }
       if (!assets) {
@@ -95,6 +104,14 @@ export namespace SymbolRegistry {
             fs.renameSync(temporary, cacheFile);
           } catch { /* Read-only cache storage must not disable editing. */ }
           finally { try { fs.unlinkSync(temporary); } catch {} }
+        }
+      }
+      const propertyLists = new Map<string, string[]>();
+      for (const asset of assets) {
+        if (asset.properties) {
+          const key = asset.properties.join(';');
+          const known = propertyLists.get(key);
+          if (known) { asset.properties = known; } else { propertyLists.set(key, asset.properties); }
         }
       }
       result.vanilla = new Map(assets.map(asset => [asset.guid, asset]));
@@ -120,15 +137,18 @@ export namespace SymbolRegistry {
     if (result.view && result.viewKey === viewKey) { return result.view; }
     const view = new Map<string, IAsset>();
     for (const [guid, asset] of result.vanilla) { view.set(guid, asset.baseAsset && !asset.template ? { ...asset } : asset); }
+    const patched = new Set<string>();
     const order = owner ? result.contexts.get(owner) ?? [owner] : [...result.folders.keys()];
     for (const folder of order) {
       const contributions = [...result.files].filter(([, contribution]) => normalized(contribution.mod.path) === folder)
         .sort(([left], [right]) => left.localeCompare(right));
       if (filename) { contributions.sort(([left], [right]) => Number(left === filename) - Number(right === filename)); }
       for (const [, contribution] of contributions) {
+        for (const guid of contribution.overlayPatches ?? contribution.diskPatches ?? []) { patched.add(guid); }
         for (const asset of contribution.overlay ?? contribution.disk) { view.set(asset.guid, { ...asset, modName: contribution.mod.id }); }
       }
     }
+    for (const guid of patched) { const asset = view.get(guid); if (asset) { view.set(guid, { ...asset, capabilitiesUncertain: true }); } }
     result.view = view;
     result.viewKey = viewKey;
     return view;
@@ -152,7 +172,7 @@ export namespace SymbolRegistry {
 
   function contributionAssets(document: AssetsDocument, text: string): IAsset[] {
     const assets = new Map(Object.values(document.assets).map(asset => [asset.guid, asset]));
-    for (const asset of parseAssetSymbols(text)) { if (!assets.has(asset.guid)) { assets.set(asset.guid, asset); } }
+    for (const asset of parseAssetSymbols(text)) { assets.set(asset.guid, { ...assets.get(asset.guid), ...asset }); }
     return [...assets.values()];
   }
 
@@ -169,7 +189,7 @@ export namespace SymbolRegistry {
       const text = fs.readFileSync(filename, 'utf8');
       const document = AssetsDocument.from(text, mod.game, filename, true);
       if (!document) { return; }
-      result.files.set(filename, { mod, disk: contributionAssets(document, text), overlay: previous?.overlay, signature: revision });
+      result.files.set(filename, { mod, disk: contributionAssets(document, text), overlay: previous?.overlay, overlayPatches: previous?.overlayPatches, diskPatches: parseAssetPatchTargets(text), signature: revision });
       invalidate(result);
     } catch (error) { logger.warn(`Cannot read asset symbols in ${filename}: ${error}`); }
   }
@@ -198,8 +218,12 @@ export namespace SymbolRegistry {
     const previous = result.files.get(filename);
     let assets: IAsset[];
     try { assets = contributionAssets(document, text); } catch { return; }
-    result.files.set(filename, { mod, disk: previous?.disk ?? [], signature: previous?.signature, overlay: assets });
-    invalidate(result);
+    const overlayPatches = parseAssetPatchTargets(text);
+    const sameSymbols = JSON.stringify(previous?.overlay ?? previous?.disk ?? []) === JSON.stringify(assets)
+      && JSON.stringify(previous?.overlayPatches ?? previous?.diskPatches ?? []) === JSON.stringify(overlayPatches);
+    result.files.set(filename, { mod, disk: previous?.disk ?? [], signature: previous?.signature, overlay: assets, diskPatches: previous?.diskPatches, overlayPatches });
+    // Editing an ordinary scalar must not rebuild the full game view/index.
+    if (!sameSymbols) { invalidate(result); }
   }
 
   /** Refresh a disk file in every source scope that has registered its mod. Dirty overlays retain priority. */
@@ -235,6 +259,7 @@ export namespace SymbolRegistry {
       const contribution = result.files.get(filename);
       if (!contribution) { continue; }
       contribution.overlay = undefined;
+      contribution.overlayPatches = undefined;
       contribution.signature = undefined;
       readDisk(result, contribution.mod, filename);
       invalidate(result);
