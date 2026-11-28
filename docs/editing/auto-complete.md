@@ -25,6 +25,10 @@ Ordinary text and numeric fields return no suggestions. Hover over a field or va
 
 Context comes from explicit templates, base assets, and supported ModOp selectors and paths. Ambiguous XPath contexts use conservative suggestions and validation.
 
+Supported selectors include descendant paths such as `//Cost`, predicates that filter values or attributes, and wildcard children resolved through the property metadata. Positive `self::` alternatives can narrow wildcard matches. When several definitions remain possible, child suggestions combine their fields; GUID suggestions and annotations require agreement that the value is a reference. Validation reports a problem only when the candidate definitions rule it out. Unsupported or oversized selectors remain uncertain.
+
+Selector caches are bounded and shared across documents. They retain small parsed paths and schema lookups, rather than a cache for each ModOp or copies of game assets.
+
 Template metadata and GUIDs are read from the configured game installation or extracted data for both games, including text and audio assets. Parsed metadata and GUID indexes are cached in VS Code extension storage. Source signatures are checked on startup/use; new, replaced or removed Anno 117 patch RDAs invalidate the metadata cache. An unchanged startup reuses cached data without reparsing the XML. The first load after an update rebuilds the affected caches.
 
 Mod GUID suggestions track each source file. Editing, renaming or deleting an asset removes its old entry; removing an override reveals the underlying dependency or vanilla definition. Incomplete XML keeps the last valid snapshot until the document is parseable. Closing an unsaved document restores the on-disk definitions.
