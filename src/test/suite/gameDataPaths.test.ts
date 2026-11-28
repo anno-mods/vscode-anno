@@ -72,6 +72,18 @@ suite('document game data paths', () => {
     }
   });
 
+  test('accepts explicitly configured 117 archives without a game executable', () => {
+    const { configs, GamePaths } = contexts();
+    const folder = path.join(root, '117-archives');
+    writeRda(path.join(folder, 'maindata/config.rda'), ['data/base/config/export/assets.xml']);
+    configs.set('117.xml', { '117.gamePath': folder });
+    const options = { filePath: '117.xml', version: GameVersion.Anno8 };
+    assert.strictEqual(GamePaths.ensureGamePath(options), true);
+    assert.strictEqual(GamePaths.isValidGamePath(folder, true), true);
+    assert.strictEqual(GamePaths.isGamePathExtracted(options), false);
+    assert.strictEqual(GamePaths.getModsFolder(options), path.join(folder, 'mods'));
+  });
+
   test('keeps extracted RDA caches separate for different installations', () => {
     let extractions = 0;
     const roots = new Map<string, string>();
@@ -79,7 +91,7 @@ suite('document game data paths', () => {
       const folder = path.join(root, name);
       fs.mkdirSync(path.join(folder, 'maindata'), { recursive: true });
       const archive = path.join(folder, 'maindata/config.rda');
-      fs.writeFileSync(archive, name);
+      writeRda(archive, ['data/base/config/export/assets.xml']);
       fs.utimesSync(archive, new Date(2000, 0, 1), new Date(2000, 0, 1));
       roots.set(name + '.xml', folder);
     }
@@ -93,7 +105,7 @@ suite('document game data paths', () => {
         extractions++;
         const file = path.join(output, filter);
         fs.mkdirSync(path.dirname(file), { recursive: true });
-        fs.copyFileSync(archive, file);
+        fs.writeFileSync(file, path.basename(path.dirname(path.dirname(archive))));
         return true;
       } }
     });

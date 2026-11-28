@@ -20,6 +20,7 @@ import * as xmltest from './tools/xmltest';
 import * as logger from './utils/logger';
 import * as channel from './features/channel';
 import { SymbolRegistry } from './data/symbols';
+import * as assetMetadata from './data/assetMetadata';
 
 
 export function activate(context: vscode.ExtensionContext) {
@@ -27,7 +28,9 @@ export function activate(context: vscode.ExtensionContext) {
 
 	rda.init(context);
 	xmltest.init(context.asAbsolutePath);
-	SymbolRegistry.init(context.asAbsolutePath('./generated/'));
+	SymbolRegistry.init(context.asAbsolutePath('./generated/'), context.globalStorageUri.fsPath);
+	assetMetadata.activate(context);
+	context.subscriptions.push(assetMetadata.onDidChangeMetadata(() => SymbolRegistry.resetVanilla()));
 
 	annoContext.activate(context);
 

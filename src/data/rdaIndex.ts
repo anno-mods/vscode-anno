@@ -1,6 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import { inflateSync } from 'zlib';
+import { createHash } from 'crypto';
 
 const maxDirectorySize = 256 * 1024 * 1024;
 
@@ -79,6 +80,57 @@ export function anno1800Archives(folder: string): string[] {
 }
 
 const directories = new Map<string, { signature: string; files: Map<string, string> }>();
+let indexStorage: string | undefined;
+const configDirectories = new Map<string, { signature: string; files: Map<string, { archive: string; relativePath: string }> }>();
+
+export function initializeRdaIndexStorage(folder: string) { indexStorage = folder; }
+
+/** Config first, then numbered patches in game update order. Ignore unrelated graphics/audio archives. */
+export function anno117ConfigArchives(folder: string): string[] {
+  const root = path.join(folder, 'maindata');
+  try {
+    return fs.readdirSync(root).filter(name => /^(config|zz_patchfiles_\d+)\.rda$/i.test(name))
+      .sort((a, b) => a.localeCompare(b, 'en', { numeric: true, sensitivity: 'base' })).map(name => path.join(root, name));
+  } catch { return []; }
+}
+
+/** Persist the small config-path index so unchanged startups do not reread patch RDA directories. */
+export function findAnno117File(folder: string, relativePath: string): { archive: string; relativePath: string } | undefined {
+  const key = path.resolve(folder);
+  const archives = anno117ConfigArchives(folder);
+  const signature = JSON.stringify(archives.map(archiveSignature));
+  let index = configDirectories.get(key);
+  if (index?.signature !== signature) {
+    const filename = indexStorage ? path.join(indexStorage, createHash('sha256').update(key).digest('hex') + '.json') : undefined;
+    let files: Map<string, { archive: string; relativePath: string }> | undefined;
+    if (filename) {
+      try {
+        const cached = JSON.parse(fs.readFileSync(filename, 'utf8'));
+        if (cached.version === 1 && cached.signature === signature && Array.isArray(cached.files)) { files = new Map(cached.files); }
+      } catch { /* Missing or corrupt indices are regenerated. */ }
+    }
+    if (!files) {
+      files = new Map();
+      for (const archive of archives) {
+        for (const file of readRdaDirectory(archive)) {
+          if (file.toLowerCase().startsWith('data/base/config/')) { files.set(file.toLowerCase(), { archive, relativePath: file }); }
+        }
+      }
+      if (filename) {
+        const staging = filename + '.' + process.pid + '.tmp';
+        try {
+          fs.mkdirSync(path.dirname(filename), { recursive: true });
+          fs.writeFileSync(staging, JSON.stringify({ version: 1, signature, files: [...files] }));
+          fs.renameSync(staging, filename);
+        } catch { /* An unavailable cache must not prevent game data access. */ }
+        finally { try { fs.unlinkSync(staging); } catch {} }
+      }
+    }
+    index = { signature, files };
+    configDirectories.set(key, index);
+  }
+  return index.files.get(relativePath.replace(/\\/g, '/').toLowerCase());
+}
 
 export function archiveSignature(archive: string): string {
   const stat = fs.statSync(archive);

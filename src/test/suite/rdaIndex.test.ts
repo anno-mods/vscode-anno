@@ -3,7 +3,9 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { writeRda } from '../rdaFixture';
-import { anno1800Archives, findAnno1800File, readRdaDirectory } from '../../data/rdaIndex';
+import { anno1800Archives, findAnno1800File, findAnno117File, initializeRdaIndexStorage, readRdaDirectory } from '../../data/rdaIndex';
+import { createRequire } from 'module';
+import * as vm from 'vm';
 
 suite('RDA directory lookup', () => {
   let root: string;
@@ -67,5 +69,39 @@ suite('RDA directory lookup', () => {
     buffer.writeBigUInt64LE(BigInt(offset), offset + 24);
     fs.writeFileSync(file, buffer);
     assert.throws(() => readRdaDirectory(file), /Cyclic/);
+  });
+
+  test('117 resolves newly added patch metadata, replaced patches and removed patches', () => {
+    const templates = 'data/base/config/export/templates.xml';
+    const properties = 'data/base/config/export/properties-meta.xml';
+    const config = path.join(root, 'maindata/config.rda'), patch = path.join(root, 'maindata/zz_patchfiles_301.rda');
+    writeRda(config, [templates, properties]);
+    assert.strictEqual(findAnno117File(root, templates)!.archive, config);
+    writeRda(patch, [templates]);
+    assert.strictEqual(findAnno117File(root, templates)!.archive, patch);
+    assert.strictEqual(findAnno117File(root, properties)!.archive, config);
+    writeRda(patch, [properties]);
+    assert.strictEqual(findAnno117File(root, templates)!.archive, config);
+    assert.strictEqual(findAnno117File(root, properties)!.archive, patch);
+    fs.unlinkSync(patch);
+    assert.strictEqual(findAnno117File(root, properties)!.archive, config);
+  });
+
+  test('117 reuses its persisted selection index on a fresh startup without opening archives', () => {
+    const templates = 'data/base/config/export/templates.xml';
+    writeRda(path.join(root, 'maindata/config.rda'), [templates]);
+    const storage = path.join(root, 'indices');
+    initializeRdaIndexStorage(storage);
+    assert.ok(findAnno117File(root, templates));
+    const filename = require.resolve('../../data/rdaIndex'), localRequire = createRequire(filename);
+    const exports = {} as typeof import('../../data/rdaIndex');
+    vm.runInNewContext(fs.readFileSync(filename, 'utf8'), {
+      // eslint-disable-next-line @typescript-eslint/naming-convention
+      exports, Buffer, require: (name: string) => name === 'fs' ? {
+        ...fs, openSync: () => { throw new Error('Should not open unchanged archives'); }
+      } : localRequire(name)
+    }, { filename });
+    exports.initializeRdaIndexStorage(storage);
+    assert.strictEqual(exports.findAnno117File(root, templates)!.relativePath, templates);
   });
 });

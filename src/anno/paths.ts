@@ -6,8 +6,12 @@ export function isExtractedAnno117Path(folder: string): boolean {
   return fs.existsSync(path.join(folder, 'data', 'base', 'config', 'export', 'assets.xml'));
 }
 
+export function isAnno117ArchivePath(folder: string): boolean {
+  return fs.existsSync(path.join(folder, 'maindata', 'config.rda'));
+}
+
 export function isAnno117Installation(folder: string): boolean {
-  return fs.existsSync(path.join(folder, 'maindata', 'config.rda'))
+  return isAnno117ArchivePath(folder)
     && ['Anno117.exe', 'Anno8.exe'].some(file => fs.existsSync(path.join(folder, 'Bin', 'Win64', file)));
 }
 

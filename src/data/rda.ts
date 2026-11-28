@@ -7,14 +7,15 @@ import * as anno from '../anno';
 import * as rdaConsole from '../tools/rdaConsole';
 import * as logger from '../utils/logger';
 import * as editor from '../editor';
-import { archiveSignature, findAnno1800File } from './rdaIndex';
+import { archiveSignature, findAnno1800File, findAnno117File, initializeRdaIndexStorage } from './rdaIndex';
 
 let _storageFolder: string;
-let _asAbsolutePath: (relative: string) => string
+let _asAbsolutePath: (relative: string) => string;
 
 export function init(context: vscode.ExtensionContext) {
   _storageFolder = context.globalStorageUri.fsPath;
   _asAbsolutePath = context.asAbsolutePath;
+  initializeRdaIndexStorage(path.join(_storageFolder, 'rda-indices'));
 }
 
 export function get(relativePath: string, version: anno.GameVersion, sourceFilePath?: string): string {
@@ -51,10 +52,10 @@ export function getPatchTarget(filePath: string, version: anno.GameVersion, modR
   return get(path.join(basePath, 'assets.xml'), version, filePath);
 }
 
-export function getAssetsXml(version: anno.GameVersion) {
+export function getAssetsXml(version: anno.GameVersion, sourceFilePath?: string) {
   const anno8 = version === anno.GameVersion.Anno8;
   const basePath = anno8 ? anno.ANNO8_ASSETS_PATH : anno.ANNO7_ASSETS_PATH;
-  return get(path.join(basePath, 'assets.xml'), version);
+  return get(path.join(basePath, 'assets.xml'), version, sourceFilePath);
 }
 
 function extractFromRda(relativePath: string, version: anno.GameVersion, sourceFilePath?: string) {
@@ -67,6 +68,11 @@ function extractFromRda(relativePath: string, version: anno.GameVersion, sourceF
     let rdaPath: string;
     if (version === anno.GameVersion.Anno7) {
       const match = findAnno1800File(gamePath, relativePath);
+      if (!match) { return missing; }
+      rdaPath = match.archive;
+      relativePath = match.relativePath;
+    } else if (relativePath.toLowerCase().startsWith('data/base/config/')) {
+      const match = findAnno117File(gamePath, relativePath);
       if (!match) { return missing; }
       rdaPath = match.archive;
       relativePath = match.relativePath;

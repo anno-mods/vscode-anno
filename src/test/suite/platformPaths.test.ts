@@ -3,7 +3,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { GameVersion } from '../../anno/gameVersion';
-import { isAnno117Installation, isExtractedAnno117Path, patchPathWarning } from '../../anno/paths';
+import { isAnno117ArchivePath, isAnno117Installation, isExtractedAnno117Path, patchPathWarning } from '../../anno/paths';
 
 suite('portable game paths', () => {
   for (const [version, assets, texts] of [
@@ -30,6 +30,7 @@ suite('portable game paths', () => {
       fs.mkdirSync(path.join(root, 'Bin', 'Win64'), { recursive: true });
       fs.mkdirSync(path.join(root, 'maindata'));
       fs.writeFileSync(path.join(root, 'maindata', 'config.rda'), '');
+      assert.strictEqual(isAnno117ArchivePath(root), true);
       assert.strictEqual(isAnno117Installation(root), false);
       fs.writeFileSync(path.join(root, 'Bin', 'Win64', 'Anno117.exe'), '');
       assert.strictEqual(isAnno117Installation(root), true);

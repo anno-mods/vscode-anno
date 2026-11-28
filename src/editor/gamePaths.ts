@@ -1,7 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
-import { isAnno117Installation, isExtractedAnno117Path } from '../anno/paths';
+import { isAnno117ArchivePath, isAnno117Installation, isExtractedAnno117Path } from '../anno/paths';
 import * as vscode from 'vscode';
 
 import * as modContext from './modContext';
@@ -291,7 +291,7 @@ export class GamePaths {
   }
 
   static isValidGamePath(folderPath: string, archiveOnly: boolean = false): boolean {
-    return (!archiveOnly && isExtractedAnno117Path(folderPath)) || isAnno117Installation(folderPath);
+    return (!archiveOnly && isExtractedAnno117Path(folderPath)) || isAnno117ArchivePath(folderPath);
   }
 
   static isExtractedGamePath(folderPath: string): boolean {
