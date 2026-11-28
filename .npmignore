@@ -12,7 +12,10 @@ out/test/**
 
 # vscode extension related
 dist/**
-doc/**
+docs/**
+mkdocs.yml
+external/xmltest1800
+external/xmltest117
 generated/**
 external/dependencies.md
 external/download.sh

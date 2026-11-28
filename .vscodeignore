@@ -13,5 +13,8 @@ src/**
 **/*.vsix
 **/*.tgz
 node_modules/**
-doc/**
+docs/**
+mkdocs.yml
+external/xmltest1800
+external/xmltest117
 external/download.sh
