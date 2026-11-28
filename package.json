@@ -327,19 +327,19 @@
 			],
 			"explorer/context": [
 				{
-					"when": "resourceExtname == .fc",
+					"when": "resourceExtname == .fc && anno-modding-tools.tools.fc",
 					"command": "anno-modding-tools.convertFcCf7"
 				},
 				{
-					"when": "resourceLangId == anno-cf7",
+					"when": "resourceLangId == anno-cf7 && anno-modding-tools.tools.fc",
 					"command": "anno-modding-tools.convertCf7Fc"
 				},
 				{
-					"when": "resourceExtname == .png",
+					"when": "resourceExtname == .png && anno-modding-tools.tools.annotex",
 					"command": "anno-modding-tools.pngToDds"
 				},
 				{
-					"when": "resourceExtname == .dds",
+					"when": "resourceExtname == .dds && anno-modding-tools.tools.texconv",
 					"command": "anno-modding-tools.ddsToPng"
 				},
 				{
@@ -355,23 +355,23 @@
 					"command": "anno-modding-tools.importFeedback"
 				},
 				{
-					"when": "resourceExtname == .rdm",
+					"when": "resourceExtname == .rdm && anno-modding-tools.tools.rdm",
 					"command": "anno-modding-tools.convertRdmToGlb"
 				},
 				{
-					"when": "resourceExtname == .gltf",
+					"when": "resourceExtname == .gltf && anno-modding-tools.tools.rdmPlant",
 					"command": "anno-modding-tools.convertGltfToRdm"
 				},
 				{
-					"when": "resourceExtname == .rdp",
+					"when": "resourceExtname == .rdp && anno-modding-tools.tools.filedb",
 					"command": "anno-modding-tools.rdpToXml"
 				},
 				{
-					"when": "resourceExtname == .rdp",
+					"when": "resourceExtname == .rdp && anno-modding-tools.tools.filedb",
 					"command": "anno-modding-tools.rdpToSimplified"
 				},
 				{
-					"when": "resourceFilename =~ /.rdp.xml$/",
+					"when": "resourceFilename =~ /.rdp.xml$/ && anno-modding-tools.tools.filedb",
 					"command": "anno-modding-tools.xmlToRdp"
 				},
 				{
@@ -379,7 +379,7 @@
 					"command": "anno-modding-tools.cfgyamlToCfg"
 				},
 				{
-					"when": "resourceExtname == .xml && (resourceFilename =~ /.+\\.(cfg|fc|include)\\.xml$/ || resourceFilename == export.bin.xml || resourceFilename =~ /assets.*\\.xml$/ || resourcePath =~ /data\\\\.+\\.xml$/)",
+					"when": "resourceExtname == .xml && (resourceFilename =~ /.+\\.(cfg|fc|include)\\.xml$/ || resourceFilename == export.bin.xml || resourceFilename =~ /assets.*\\.xml$/ || resourcePath =~ /data[\\\\/].+\\.xml$/)",
 					"command": "anno-modding-tools.showFileDiff",
 					"group": "anno@1"
 				},
@@ -564,7 +564,9 @@
 		"assets": "tsc -p ./ && node ./out/scripts/compileAssets.js c:/anno/all-rda/data/config/export/main/asset/assets.xml",
 		"height": "tsc -p ./ && node ./out/scripts/heightmap.js ./generated/update.xml",
 		"buildmod:compile": "tsc -p ./",
-		"buildmod:pack": "npm run buildmod:compile && npm pack"
+		"buildmod:pack": "npm run buildmod:compile && npm pack",
+		"tools:build": "python3 tools/build-native.py",
+		"package:native": "python3 tools/package-native.py"
 	},
 	"devDependencies": {
 		"@types/glob": "^7.1.4",

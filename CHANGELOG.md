@@ -1,5 +1,10 @@
 # Change Log
 
+## [Unreleased]
+
+- Added native XML tools and portable FC/RDP/RDA converters for macOS and Linux
+- Fixed game paths and dependency ZIP extraction on Unix
+
 ## 2.4
 
 - Added `assets.xml` auto include feature

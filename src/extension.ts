@@ -5,6 +5,7 @@ import * as dds from './tools/dds';
 import * as rdp from './tools/rdp';
 import * as commands from './features/commands';
 import * as autoIncludes from './features/autoIncludes';
+import * as toolAvailability from './features/toolAvailability';
 import * as cfg from './languages/cfg';
 import * as cf7 from './languages/cf7';
 import * as ifo from './languages/ifo';
@@ -47,6 +48,7 @@ export function activate(context: vscode.ExtensionContext) {
 
 	statusBar.activate(context);
 	autoIncludes.activate(context);
+	toolAvailability.activate(context);
 	commands.registerCommands(context);
 }
 

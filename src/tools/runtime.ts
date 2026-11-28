@@ -41,12 +41,16 @@ export function resolveTool(root: string, tool: Tool, platform = process.platfor
   throw new Error(`${info.native} is not installed for ${platform}-${arch}. See docs/platforms.md for native tool setup.`);
 }
 
+let hasDotnet10: boolean | undefined;
 export function toolAvailable(root: string, tool: Tool): boolean {
   try {
     const command = resolveTool(root, tool);
     if (!command.managed) { return true; }
-    return (process.env.PATH ?? '').split(path.delimiter).some(folder =>
-      executable(path.join(folder, process.platform === 'win32' ? 'dotnet.exe' : 'dotnet'), process.platform));
+    if (hasDotnet10 === undefined) {
+      const runtimes = child.execFileSync('dotnet', ['--list-runtimes'], { encoding: 'utf8', stdio: 'pipe' });
+      hasDotnet10 = /^Microsoft\.NETCore\.App 10\./m.test(runtimes);
+    }
+    return hasDotnet10;
   } catch { return false; }
 }
 

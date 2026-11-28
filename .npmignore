@@ -28,3 +28,9 @@ src/**
 # build results
 **/*.vsix
 **/*.tgz
+
+build/**
+
+# Include native setup instructions, not the tool build sources
+!docs/platforms.md
+tools/**

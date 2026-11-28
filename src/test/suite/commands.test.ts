@@ -6,7 +6,9 @@ import * as xml2js from 'xml2js';
 import * as vscode from 'vscode';
 
 import * as fsutils from '../../utils/fsutils';
+import { toolAvailable } from '../../tools/runtime';
 
+const external = path.resolve(__dirname, '../../../external');
 const sourcePath = path.resolve(__dirname, '../../../src/test/suite/data');
 
 suite('file conversion tests', () => {
@@ -16,8 +18,8 @@ suite('file conversion tests', () => {
   });
   suiteTeardown(() => fs.rmSync(tempPath, { recursive: true, force: true }));
 
-  // These converters are Windows executables.
-  (process.platform === 'win32' ? test : test.skip)('.dds commands', async () => {
+  // Run real converter tests when this platform has the required tools.
+  (toolAvailable(external, 'annotex') && toolAvailable(external, 'texconv') ? test : test.skip)('.dds commands', async () => {
     const fakePng = path.join(tempPath, 'fake.png');
     fsutils.ensureDir(path.dirname(fakePng));
     fs.copyFileSync(path.join(sourcePath, 'fake.png'), fakePng);
@@ -51,7 +53,7 @@ suite('file conversion tests', () => {
     assert.deepStrictEqual(resultContent, expectedContent);
   });
 
-  (process.platform === 'win32' ? suite : suite.skip)('.rdp.xml commands', () => {
+  (toolAvailable(external, 'filedb') ? suite : suite.skip)('.rdp.xml commands', () => {
 
     test('fetch test XML', async () => {
       const originalRdp = path.join(sourcePath, 'sparks.rdp.xml');

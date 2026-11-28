@@ -23,7 +23,7 @@ export class Cf7Converter extends Converter {
       }
       catch (exception: any)
       {
-        this._logger.error(exception);
+        this._logger.error(exception.message ?? String(exception));
         return false;
       }
     }

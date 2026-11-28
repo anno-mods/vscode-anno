@@ -18,3 +18,9 @@ mkdocs.yml
 external/xmltest1800
 external/xmltest117
 external/download.sh
+
+build/**
+
+# Include native setup instructions, not the tool build sources
+!docs/platforms.md
+tools/**

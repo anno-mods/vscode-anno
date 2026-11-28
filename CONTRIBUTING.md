@@ -4,7 +4,8 @@
 
 Run `npm test` to build and run the VS Code extension-host suite.
 Set `VSCODE_EXECUTABLE_PATH` to use an installed VS Code instead of downloading one.
-DDS and RDP conversion tests require Windows and the tools from `npm run download`; they are skipped on other platforms.
+Windows uses the tools from `npm run download`. For macOS/Linux builds and test prerequisites, see [Platform support](docs/platforms.md).
+Conversion tests run when their required tools are installed.
 
 ## Commit Messages
 
