@@ -1,6 +1,6 @@
 # Change Log
 
-## [Unreleased]
+## 2.4
 
 - Added `assets.xml` auto include feature
 - Anno 117: Use modinfo option defaults in patch tests and previews

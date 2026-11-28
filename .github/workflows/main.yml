@@ -1,57 +1,71 @@
+name: Build & Upload
+
 on:
   push:
     tags:
-      - "*"
+      - "v*"
     branches:
-      - main
+      - "**"
   pull_request:
     branches:
       - main
 
-name: Build & Upload
+permissions:
+  contents: read
 
 jobs:
   create-packages:
-    runs-on: windows-latest
+    runs-on: windows-2022
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: bash
     steps:
-      - uses: actions/checkout@v2
-      - uses: actions/setup-node@v2
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
         with:
-          node-version: '16'
-      - name: install dependencies
+          node-version: '22'
+          cache: npm
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '6.0.x'
+      - name: Install dependencies
         run: |
-          npm install . --include=dev
+          npm ci --no-audit --no-fund
           npm run download
-      - name: get package version
+      - name: Get package version
         id: package-version
-        uses: Saionaro/extract-package-version@v1.0.6
-      # - name: build extension
-      #   run: vsce package
-      - name: build command line tool
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            test "$GITHUB_REF_NAME" = "v$VERSION"
+          fi
+      - name: Test
+        run: npm test
+      - name: Build extension prerelease
+        run: npx --no-install vsce package --pre-release
+      - name: Build command line tool
         run: npm run buildmod:pack
-      # - name: test
-      #   run: npm run test
-      # - name: upload extension
-      #   uses: actions/upload-artifact@v4
-      #   with:
-      #     name: anno-modding-tools-${{ steps.package-version.outputs.version }}
-      #     path: anno-modding-tools-${{ steps.package-version.outputs.version }}.vsix
-      #     if-no-files-found: error
-      - name: upload command line tool
-        uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v4
         with:
           name: anno-modding-tools-${{ steps.package-version.outputs.version }}
-          path: anno-modding-tools-${{ steps.package-version.outputs.version }}.tgz
+          path: |
+            anno-modding-tools-${{ steps.package-version.outputs.version }}.vsix
+            anno-modding-tools-${{ steps.package-version.outputs.version }}.tgz
           if-no-files-found: error
-      - name: release
-        uses: softprops/action-gh-release@v1
+      - name: Create draft prerelease
+        uses: softprops/action-gh-release@v2
         if: startsWith(github.ref, 'refs/tags/')
         with:
           draft: true
+          prerelease: true
           body: |
             [Full Changelog](https://github.com/anno-mods/vscode-anno/blob/${{ github.sha }}/CHANGELOG.md)
 
-            Download via [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=JakobHarder.anno-modding-tools) or in VS Code in the extension tab directly.
+            Download the pre-release `.vsix` below and install it with `Extensions: Install from VSIX...`.
           files: |
+            anno-modding-tools-${{ steps.package-version.outputs.version }}.vsix
             anno-modding-tools-${{ steps.package-version.outputs.version }}.tgz
-          # anno-modding-tools-${{ steps.package-version.outputs.version }}.vsix
+          fail_on_unmatched_files: true
