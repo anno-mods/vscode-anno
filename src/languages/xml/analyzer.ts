@@ -130,11 +130,10 @@ export function activate(context: vscode.ExtensionContext) {
   });
 
   const scheduleLiveValidation = (document: vscode.TextDocument) => {
+    // Includes, dependencies and settings can change without changing this document.
+    dynamicAnalyzer.clear(document.uri);
     if (allowLiveValidation(document)) {
       dynamicAnalyzer.schedule(document);
-    }
-    else {
-      dynamicAnalyzer.clear(document.uri);
     }
   };
 
@@ -182,12 +181,16 @@ export function activate(context: vscode.ExtensionContext) {
   }, null, context.subscriptions);
 
   vscode.workspace.onDidChangeConfiguration(event => {
+    const affectsLiveValidation = (document: vscode.TextDocument) => [
+      'anno.liveModopAnalysis', 'anno.rdaFolder', 'anno.modsFolder',
+      'anno.117.gamePath', 'anno.117.modsFolder'
+    ].some(setting => event.affectsConfiguration(setting, document.uri));
     for (const document of vscode.workspace.textDocuments) {
-      if (event.affectsConfiguration('anno.liveModopAnalysis.validate', document.uri)) {
+      if (affectsLiveValidation(document)) {
         dynamicAnalyzer.clear(document.uri);
       }
     }
-    if (activeEditor && event.affectsConfiguration('anno.liveModopAnalysis.validate', activeEditor.document.uri)) {
+    if (activeEditor && affectsLiveValidation(activeEditor.document)) {
       scheduleLiveValidation(activeEditor.document);
     }
   }, null, context.subscriptions);

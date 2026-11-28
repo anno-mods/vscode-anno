@@ -96,14 +96,20 @@ function harness(initial?: { file?: string, language?: string, scheme?: string, 
       await Promise.all(callbacks.map(callback => callback()));
       await Promise.resolve();
     },
+    configurationChanged(setting: string, target = doc) {
+      events.get('configuration')!({ affectsConfiguration: (key: string, uri: any) =>
+        (setting === key || setting.startsWith(key + '.')) && uri.toString() === target.uri.toString() });
+    },
     configure(target: typeof doc, enabled: boolean, notify = true) {
       settings.set(target.uri.toString(), enabled);
       if (notify) {
         events.get('configuration')!({ affectsConfiguration: (key: string, uri: any) =>
-          key === 'anno.liveModopAnalysis.validate' && uri.toString() === target.uri.toString() });
+          ('anno.liveModopAnalysis.validate' === key || 'anno.liveModopAnalysis.validate'.startsWith(key + '.'))
+            && uri.toString() === target.uri.toString() });
       }
     },
     async save() { doc.version++; await events.get('save')!(doc); },
+    async saveWithoutChanges() { await events.get('save')!(doc); },
     async change(target: typeof doc) {
       target.version++;
       await events.get('change')!({ document: target });
@@ -187,6 +193,43 @@ suite('live validation setting', () => {
 });
 
 suite('XML document changes', () => {
+  test('revalidates an unchanged main patch after editing another patch', async () => {
+    const h = harness();
+    await h.flush();
+    const version = h.doc.version;
+    const included = h.document({ file: 'assets_part.xml' });
+    h.activate(included);
+    await h.flush();
+    await h.change(included);
+    await h.flush();
+    h.activate(h.doc);
+    await h.flush();
+
+    assert.strictEqual(h.doc.version, version);
+    assert.deepStrictEqual(h.validated, [h.doc, included, h.doc]);
+  });
+
+  test('revalidates on save even when the document version is unchanged', async () => {
+    const h = harness();
+    await h.flush();
+    await h.saveWithoutChanges();
+    await h.flush();
+    assert.deepStrictEqual(h.validated, [h.doc, h.doc]);
+  });
+
+  for (const setting of ['anno.rdaFolder', 'anno.modsFolder', 'anno.117.gamePath',
+    'anno.117.modsFolder', 'anno.liveModopAnalysis.warningThreshold']) {
+    test(`refreshes live validation when ${setting} changes without editing`, async () => {
+      const h = harness();
+      await h.flush();
+      h.cleared.length = 0;
+      h.configurationChanged(setting);
+      assert.ok(h.cleared.includes(h.doc.uri.toString()));
+      await h.flush();
+      assert.deepStrictEqual(h.validated, [h.doc, h.doc]);
+    });
+  }
+
   test('analyzes a background XML edit without clearing the active XML document', async () => {
     const h = harness();
     await h.flush();
@@ -241,6 +284,7 @@ suite('XML document changes', () => {
     const h = harness();
     await h.flush();
     h.decorated.length = 0;
+    h.cleared.length = 0;
     await h.change(h.doc);
     await h.flush();
 
