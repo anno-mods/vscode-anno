@@ -3,6 +3,7 @@
 ## [Unreleased]
 
 - Added `assets.xml` auto include feature
+- Anno 117: Use modinfo option defaults in patch tests and previews
 - Removed support for `src` in modinfo files
 - Improved responsiveness of diagnostics and outline
 - Outline improvements

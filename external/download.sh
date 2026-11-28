@@ -10,7 +10,7 @@ mkdir dl
 curl -L https://github.com/microsoft/DirectXTex/releases/download/sept2021/texconv.exe > ./texconv.exe
 
 # xmltest1800.exe / xmltest117.exe, MIT
-curl -fL https://github.com/jakobharder/anno-mod-loader/releases/download/v11.1/xmltest.zip > ./dl/xmltest.zip
+curl -fL https://github.com/jakobharder/anno-mod-loader/releases/download/v11.2/xmltest.zip > ./dl/xmltest.zip
 unzip -o ./dl/xmltest.zip xmltest1800.exe xmltest117.exe
 
 # FileDBReader.exe, 2.3+2, informal permission to bundle with the extension
