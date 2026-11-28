@@ -89,6 +89,28 @@ suite('modinfo cache', () => {
     fs.writeFileSync(path.join(folder, 'modinfo.json'), JSON.stringify({ ModID: id, Anno: game }));
   }
 
+  test('returns undefined for missing folders and files', () => {
+    for (const file of [path.join(root, 'missing'), path.join(root, 'modinfo.json')]) {
+      assert.strictEqual(ModInfo.read(file), undefined);
+      assert.strictEqual(ModInfo.read(file, true), undefined);
+    }
+  });
+
+  test('does not invent a metadata path for a fallback mod', () => {
+    const fallback = ModInfo.read(root)!;
+    assert.strictEqual(fallback.filename, undefined);
+    assert.strictEqual(fallback.getModinfoPath(), root);
+    assert.strictEqual(fallback.getModinfoPath(true), undefined);
+  });
+
+  for (const filename of ['modinfo.json', 'modinfo.jsonc']) {
+    test(`returns the existing ${filename} path`, () => {
+      const file = path.join(root, filename);
+      fs.writeFileSync(file, '{"ModID":"test"}');
+      assert.strictEqual(ModInfo.read(root, true)?.getModinfoPath(true), file);
+    });
+  }
+
   test('returns metadata on the first read and reuses it for the same key', () => {
     write(root, 'first');
     const first = ModInfoCache.read(root);

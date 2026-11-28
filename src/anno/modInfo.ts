@@ -63,7 +63,13 @@ export class ModInfo {
     let game: anno.GameVersion = anno.GameVersion.Anno7;
     let isValid = false;
 
-    const fstat = fs.statSync(filePath);
+    let fstat: fs.Stats;
+    try {
+      fstat = fs.statSync(filePath);
+    }
+    catch {
+      return undefined;
+    }
     var modinfoPath: string | undefined;
 
     if (fstat.isFile() && anno.isModinfoFile(filePath)) {
@@ -108,10 +114,11 @@ export class ModInfo {
       id = path.basename(modPath);
     }
 
-    return new ModInfo(id, modPath, modInfo, game, path.basename(modinfoPath), isValid);
+    const filename = fs.existsSync(modinfoPath) ? path.basename(modinfoPath) : undefined;
+    return new ModInfo(id, modPath, modInfo, game, filename, isValid);
   }
 
-  private constructor(id: string, path: string, modInfo: any, game: anno.GameVersion, filename: string, isValid: boolean) {
+  private constructor(id: string, path: string, modInfo: any, game: anno.GameVersion, filename: string | undefined, isValid: boolean) {
     this.id = id;
     this.path = path;
     this.modInfo_ = modInfo;

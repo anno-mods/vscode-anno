@@ -100,6 +100,27 @@ suite('builder configuration', () => {
     assert.ok(!fs.existsSync(path.join(output, 'child')));
   });
 
+  for (const existingFolder of [false, true]) {
+    test(`fails cleanly for a ${existingFolder ? 'bundle without metadata' : 'missing bundle folder'}`, async () => {
+      const file = writeMod(root, { Development: { Bundle: ['./child'] } });
+      if (existingFolder) {
+        fs.mkdirSync(path.join(root, 'child'));
+      }
+      const output = path.join(root, 'output');
+
+      assert.strictEqual(await builder.build(file, output), false);
+      assert.ok(errors.some(message => message.includes('cannot bundle ./child')));
+      assert.ok(!fs.existsSync(path.join(output, 'child')));
+    });
+  }
+
+  test('fails cleanly for a missing metadata file', async () => {
+    const output = path.join(root, 'output');
+    assert.strictEqual(await builder.build(path.join(root, 'modinfo.json'), output), false);
+    assert.ok(errors.some(message => message.includes('Errors in modinfo.json')));
+    assert.ok(!fs.existsSync(output));
+  });
+
   for (const game of [7, 8]) {
     for (const explicitBundle of [false, true]) {
       test(`Anno ${game}: deploys a URL dependency${explicitBundle ? ' also listed as an explicit bundle' : ''}`, async () => {

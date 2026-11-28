@@ -191,7 +191,7 @@ export class ModBuilder {
   private async _buildBundle(bundleTarget: string, bundle: string, cache: string, outFolder: string) {
     const modFolder = path.join(path.dirname(bundleTarget), bundle);
 
-    const modinfo = anno.ModInfo.read(modFolder);
+    const modinfo = anno.ModInfo.read(modFolder, true);
     if (!modinfo) {
       this._logger.error(`  cannot bundle ${bundle}`);
       return false;
