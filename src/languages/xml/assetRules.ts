@@ -1,4 +1,24 @@
 import type { AssetMetadata, FieldDefinition } from '../../data/assetMetadata';
+import type { AssetContext } from './assetContext';
+
+/** Resolve conditional serialized values identically for completion, hover and validation. */
+export function resolvedFieldForContext(metadata: AssetMetadata, context: AssetContext): FieldDefinition | undefined {
+  if (!context.propertyName) {
+    return context.node?.name === 'BaseAssetGUID' && context.node.parent?.name === 'Asset'
+      ? { name: 'BaseAssetGUID', dataType: 'Asset', children: [] } : undefined;
+  }
+  const field = fieldAtPath(metadata, context.propertyName, context.fieldPath);
+  if (field?.variableType && context.node?.name === 'Value') {
+    const owner = fieldAtPath(metadata, context.propertyName, context.fieldPath.slice(0, -1));
+    const isVariable = context.node.parent?.children.find(child => child.name === 'IsVariable')?.text.trim()
+      ?? (owner ? childFields(metadata, owner).find(child => child.name === 'IsVariable')?.defaultValue : undefined);
+    const literalTypes = new Map([['Asset', 'Asset'], ['Int', 'Integer'], ['Integer', 'Integer'], ['Float', 'Float'],
+      ['Bool', 'Boolean'], ['Boolean', 'Boolean'], ['UiText', 'Text'], ['Text', 'Text']]);
+    return isVariable === '1' ? { ...field, dataType: 'String', neededProperty: undefined, allowedTemplates: undefined }
+      : { ...field, dataType: literalTypes.get(field.variableType) ?? 'String' };
+  }
+  return field;
+}
 
 /** Follow serialized XML paths, including the wrappers used by vector and array fields. */
 export function fieldAtPath(metadata: AssetMetadata, property: string, path: string[]): FieldDefinition | undefined {
@@ -56,10 +76,13 @@ export function childFields(metadata: AssetMetadata, field: FieldDefinition): Fi
       { name: 'Values', dataType: 'Struct', children: [...metadata.properties.values()].map(property => ({ name: property.name, dataType: 'Struct', children: property.fields })) }];
   }
   if (field.dataType === 'Vector') {
+    if (!field.children.length) { return [{ name: 'Item', dataType: 'Unknown', children: [], childrenComplete: false }]; }
     return [{ name: 'Item', dataType: 'Struct', children: [{ name: 'VectorElement', dataType: 'Struct', children: [{ name: 'InheritedIndex', dataType: 'Integer', children: [] }, { name: 'InheritanceMapV2', dataType: 'Struct', childrenComplete: false, children: [{ name: 'Entry', dataType: 'Struct', childrenComplete: false, children: [{ name: 'Index', dataType: 'Integer', children: [] }, { name: 'TemplateName', dataType: 'String', children: [] }] }] }] }, ...field.children] }];
   }
   if (field.dataType === 'Array') {
-    return (metadata.datasets.get(field.dataSet ?? '') ?? []).map(name => ({ name, dataType: 'Struct', children: field.children }));
+    return (metadata.datasets.get(field.dataSet ?? '') ?? []).map(name => ({ name,
+      dataType: field.children.length ? 'Struct' : 'Unknown', children: field.children,
+      childrenComplete: field.children.length ? undefined : false }));
   }
   const fallback = specialChildren(metadata, field);
   if (!fallback.length) { return field.children; }

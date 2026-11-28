@@ -2,11 +2,11 @@ import * as vscode from 'vscode';
 import * as path from 'path';
 import * as editor from '../../editor';
 import * as logger from '../../utils/logger';
-import { AssetMetadata, getAssetMetadata, onDidChangeMetadata } from '../../data/assetMetadata';
+import { AssetMetadata, getAssetMetadata, getAssetMetadataUnavailableReason, onDidChangeMetadata } from '../../data/assetMetadata';
 import { getForDocument } from '../../editor/modContext';
 import { GameVersion } from '../../anno';
 import { parseXml, contextForNode, XmlNode, XmlTree } from './assetContext';
-import { childFields, childrenAreComplete, fieldAtPath, fieldsAtPath, isKnownScalar, isRepeatable, valueProblem } from './assetRules';
+import { childFields, childrenAreComplete, fieldAtPath, fieldsAtPath, isKnownScalar, isRepeatable, resolvedFieldForContext, valueProblem } from './assetRules';
 
 export interface AssetProblem {
   start: number;
@@ -18,9 +18,13 @@ export interface AssetProblem {
 
 /** Shared semantic checks for diagnostics and fixture tests. No required-field rules: patches are partial. */
 export function collectAssetProblems(document: vscode.TextDocument, metadata: AssetMetadata | undefined,
-  tree: XmlTree = parseXml(document.getText())): AssetProblem[] {
+  tree: XmlTree = parseXml(document.getText()), unavailableReason?: string): AssetProblem[] {
   const problems: AssetProblem[] = tree.problems.map(problem => ({ ...problem, code: 'xml-syntax' }));
-  if (!metadata) { return problems; }
+  if (!metadata) {
+    problems.push({ start: 0, end: Math.min(1, document.getText().length), code: 'asset-metadata-unavailable', warning: true,
+      message: `Template validation unavailable. ${unavailableReason ?? 'Game template metadata could not be loaded. Check the Anno game path and installed tools.'} XML syntax is still checked.` });
+    return problems;
+  }
   const source = document.getText();
   const add = (node: XmlNode, message: string, code: string, warning = false, value = false) => {
     const start = value ? node.openEnd : node.nameStart;
@@ -30,6 +34,17 @@ export function collectAssetProblems(document: vscode.TextDocument, metadata: As
   const visit = (node: XmlNode) => {
     if (node.name === 'ModValue') { return; }
     const context = contextForNode(document, node, tree);
+    const resolvedField = resolvedFieldForContext(metadata, context);
+    const knownProperty = !!context.propertyName && !context.fieldPath.length && metadata.properties.has(context.propertyName);
+    // These serialized values can retain a legacy scalar alongside structured
+    // children (117 Variable in particular); their mixed text is intentional.
+    const permitsMixedValue = resolvedField && ['Variable', 'FloatOrPercental', 'Upgrade', 'Color', 'Time'].includes(resolvedField.dataType);
+    const structuralField = resolvedField && !permitsMixedValue && (['Struct', 'Vector', 'Array', 'AutoCreateAsset', 'Matrix'].includes(resolvedField.dataType)
+      || resolvedField.dataType !== 'Unknown' && childFields(metadata, resolvedField).length > 0);
+    const assetContainer = node.name === 'Asset' || node.name === 'Values' && (node.parent?.name === 'Asset' || !!context.propertyName);
+    if (!context.pathUncertain && node.text.trim() && (knownProperty || structuralField || assetContainer)) {
+      add(node, `${node.name} expects child elements, not text.`, 'asset-container-text', false, true);
+    }
     if (node.parent?.name === 'Asset' && !['Template', 'BaseAssetGUID', 'Values'].includes(node.name)) {
       add(node, `Unknown Asset header element: ${node.name}.`, 'asset-unknown-header');
     }
@@ -59,7 +74,7 @@ export function collectAssetProblems(document: vscode.TextDocument, metadata: As
       }
     }
     if (context.propertyName && context.fieldPath.length) {
-      const field = fieldAtPath(metadata, context.propertyName, context.fieldPath);
+      const field = resolvedField;
       if (!field && !context.pathUncertain) {
         const parentPath = context.fieldPath.slice(0, -1);
         const siblings = fieldsAtPath(metadata, context.propertyName, parentPath);
@@ -139,7 +154,7 @@ export function activate(context: vscode.ExtensionContext) {
       catch (error) { logger.warn(`Cannot load asset metadata for ${document.fileName}: ${error}`); }
       if (disposed || document.isClosed || document.version !== version || revisions.get(key) !== revision || sourceKey(document) !== source) { return; }
       let problems: AssetProblem[];
-      try { problems = collectAssetProblems(document, metadata); }
+      try { problems = collectAssetProblems(document, metadata, undefined, metadata ? undefined : getAssetMetadataUnavailableReason(document)); }
       catch (error) {
         logger.warn(`Cannot validate asset metadata for ${document.fileName}: ${error}`);
         problems = collectAssetProblems(document, undefined);

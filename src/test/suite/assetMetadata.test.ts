@@ -127,12 +127,14 @@ suite('asset metadata and persistent cache', () => {
       fs.writeFileSync(path.join(root, relative, name), xml);
     }
     fs.writeFileSync(path.join(root, 'data/base/config/game/datasets.xml'), sources.datasets);
-    let fail = true, loads = 0, signatureChecks = 0;
+    let fail = true, loads = 0, signatureChecks = 0, clock = 0, revision = 1;
+    let configuredPath: string | undefined = root;
+    const warnings: string[] = [];
     const filename = require.resolve('../../data/assetMetadata'), localRequire = createRequire(filename);
     const exports = {} as typeof import('../../data/assetMetadata');
     const disposable = () => ({ dispose() {} });
     vm.runInNewContext(fs.readFileSync(filename, 'utf8'), {
-      exports, process, require: (name: string) => ({
+      exports, process, Date: { now: () => clock }, require: (name: string) => ({
         vscode: {
           // eslint-disable-next-line @typescript-eslint/naming-convention
           EventEmitter: class { event = () => disposable(); fire() {} dispose() {} },
@@ -142,11 +144,11 @@ suite('asset metadata and persistent cache', () => {
           }
         },
         '../anno': { GameVersion: { Anno7: 7, Anno8: 8 }, ANNO8_ASSETS_PATH: relative, gameVersionName: () => 'Anno 117' },
-        '../editor': { getGamePath: () => root, isGamePathExtracted: () => true },
+        '../editor': { getGamePath: () => configuredPath, isGamePathExtracted: () => true },
         '../editor/modContext': { getForDocument: () => ({ version: 8 }) },
         './rda': { get: (relativePath: string) => { loads++; if (fail) { throw new Error('Native tool temporarily unavailable'); } return path.join(root, relativePath); } },
-        './rdaIndex': { archiveSignature: (file: string) => { signatureChecks++; return file; } },
-        '../utils/logger': { warn() {} }
+        './rdaIndex': { archiveSignature: (file: string) => { signatureChecks++; return file + revision; } },
+        '../utils/logger': { warn(message: string) { warnings.push(message); } }
       } as Record<string, unknown>)[name] ?? localRequire(name)
     }, { filename });
     const context = { globalStorageUri: { fsPath: path.join(root, 'cache') }, subscriptions: [] } as any;
@@ -154,8 +156,23 @@ suite('asset metadata and persistent cache', () => {
     assert.ok(signatureChecks > 0, 'startup stats sources even without an XML editor');
     assert.strictEqual(loads, 0, 'startup checks do not extract or parse unused XML');
     const document = { uri: { fsPath: '/mod/assets.xml' } } as any;
+    configuredPath = undefined;
     assert.strictEqual(await exports.getAssetMetadata(document), undefined);
+    assert.match(exports.getAssetMetadataUnavailableReason(document)!, /Configure anno\.117\.gamePath/);
+    assert.strictEqual(loads, 0, 'unconfigured sources do not try extraction');
+    configuredPath = root;
+    assert.strictEqual(await exports.getAssetMetadata(document), undefined);
+    assert.match(exports.getAssetMetadataUnavailableReason(document)!, /Native tool temporarily unavailable/);
+    const failedLoads = loads;
+    for (let i = 0; i < 5; i++) { assert.strictEqual(await exports.getAssetMetadata(document), undefined); }
+    assert.strictEqual(loads, failedLoads, 'failed extraction is not repeated on each keystroke');
+    clock = 5000;
+    assert.strictEqual(await exports.getAssetMetadata(document), undefined);
+    assert.strictEqual(warnings.length, 1, 'unchanged failures are logged once per source revision');
     fail = false;
+    clock = 14999;
+    assert.strictEqual(await exports.getAssetMetadata(document), undefined, 'repeated failure backs off for ten seconds');
+    clock = 15000;
     assert.ok((await exports.getAssetMetadata(document))!.templates.has('Building'));
     const afterRecovery = loads;
     await exports.getAssetMetadata(document);
@@ -163,5 +180,20 @@ suite('asset metadata and persistent cache', () => {
     exports.activate(context);
     await exports.getAssetMetadata(document);
     assert.strictEqual(loads, afterRecovery, 'reactivation can reuse the persistent snapshot');
+    fail = true;
+    revision++;
+    assert.strictEqual(await exports.getAssetMetadata(document), undefined);
+    const beforeChangedSource = loads;
+    fail = false;
+    revision++;
+    assert.ok((await exports.getAssetMetadata(document))!.templates.has('Building'));
+    assert.ok(loads > beforeChangedSource, 'source changes bypass the temporary failure backoff');
+    fs.unlinkSync(path.join(root, relative, 'properties.xml'));
+    revision++;
+    assert.strictEqual(await exports.getAssetMetadata(document), undefined, 'defaults participate in metadata completeness');
+    assert.match(exports.getAssetMetadataUnavailableReason(document)!, /properties\.xml/);
+    fs.writeFileSync(path.join(root, relative, 'properties.xml'), sources.defaults);
+    revision++;
+    assert.ok((await exports.getAssetMetadata(document))!.templates.has('Building'), 'restoring the missing source recovers immediately');
   });
 });

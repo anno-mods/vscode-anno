@@ -54,7 +54,8 @@ function harness() {
     vscode, './assetContext': context, '../../editor/modContext': contextModule, '../../anno': { GameVersion: { Auto: 0 } },
     '../../editor': { getGamePath: (options: any) => docs.find(doc => doc.fileName === options.filePath)?.gamePath },
     '../../data/symbols': { SymbolRegistry }, '../../utils/logger': { warn: (message: string) => warnings.push(message) },
-    '../../data/assetMetadata': { getAssetMetadata: (doc: any) => { requests.push(doc.fileName); return loader(doc); }, onDidChangeMetadata: subscribe('metadata') }
+    '../../data/assetMetadata': { getAssetMetadata: (doc: any) => { requests.push(doc.fileName); return loader(doc); },
+      getAssetMetadataUnavailableReason: () => 'Configure anno.117.gamePath or check the metadata files.', onDidChangeMetadata: subscribe('metadata') }
   });
   const extension = { subscriptions: [] as any[] };
   validation.activate(extension);
@@ -131,6 +132,32 @@ suite('asset validation lifecycle', () => {
     await h.flush();
     assert.ok(h.warnings.length > 0);
     assert.ok(h.publications.get(h.docs[0].fileName)!.some(item => item.code === 'xml-syntax'));
+    const diagnostics = h.publications.get(h.docs[0].fileName)!;
+    assert.strictEqual(diagnostics.filter(item => item.code === 'asset-metadata-unavailable').length, 1);
+    assert.ok(diagnostics.some(item => item.code === 'asset-metadata-unavailable' && item.severity === 1));
+    assert.ok(!diagnostics.some(item => item.code === 'asset-invalid-value'));
+    h.setLoader(async () => metadata);
+    h.emit('change', { document: h.docs[0] });
+    await h.flush();
+    assert.ok(!h.publications.get(h.docs[0].fileName)!.some(item => item.code === 'asset-metadata-unavailable'));
+    h.dispose();
+  });
+
+  test('clears unavailable warnings when a source recovers for matching open documents', async () => {
+    const h = harness();
+    h.setLoader(async () => undefined);
+    await h.flush();
+    for (const doc of h.docs) {
+      assert.strictEqual(h.publications.get(doc.fileName)!.filter(item => item.code === 'asset-metadata-unavailable').length, 1);
+    }
+    h.setLoader(async () => metadata);
+    h.emit('metadata', h.docs[0]);
+    await h.flush();
+    for (const doc of h.docs.slice(0, 2)) {
+      assert.ok(!h.publications.get(doc.fileName)!.some(item => item.code === 'asset-metadata-unavailable'));
+      assert.ok(h.publications.get(doc.fileName)!.some(item => item.code === 'asset-invalid-value'));
+    }
+    assert.ok(h.publications.get(h.docs[2].fileName)!.some(item => item.code === 'asset-metadata-unavailable'), 'unrelated source warning remains');
     h.dispose();
   });
 });

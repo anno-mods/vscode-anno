@@ -3,7 +3,7 @@ import * as path from 'path';
 import { AssetMetadata, deserializeMetadata, serializeMetadata } from './assetMetadataModel';
 
 // Bump when normalization changes; game-source revisions are checked separately.
-export const metadataCacheVersion = 3;
+export const metadataCacheVersion = 4;
 
 function strings(value: unknown): value is string[] { return Array.isArray(value) && value.every(item => typeof item === 'string'); }
 

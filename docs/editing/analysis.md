@@ -21,6 +21,10 @@ The live analysis applies your mod on save to the game and provides error and pe
 
 In **Anno ModOps XML** mode, syntax and template checks run while you type. Unknown properties and fields, invalid choices and numeric values, and duplicate singleton fields are errors. A known property added to an asset whose template does not list it is a warning; omitted template properties are allowed because patches and inherited assets are partial.
 
+Text is rejected inside known properties and containers that require child elements. Literal variable values are checked against their declared type when `IsVariable` is `0`; named variables remain valid when it is `1`.
+
+If the required game metadata cannot be loaded, a warning explains that template validation is unavailable. XML syntax checking continues, while semantic checks and asset-value suggestions wait for metadata to recover. Check the configured game path and ensure the required archives are present. The warning clears when metadata becomes available again.
+
 Checks use declared game metadata. Asset references can pass through pools and other indirection, so property hints rank reference suggestions without rejecting otherwise valid GUIDs. Unsupported metadata types remain permissive rather than receiving guessed errors. Existing checks for common modding problems, such as outdated pools, remain active.
 
 The live analysis on save still runs xmltest to verify patch execution and matching; this complements the template checks.

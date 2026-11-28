@@ -25,6 +25,7 @@ suite('template support in the VS Code extension host', () => {
         fs.mkdirSync(base, { recursive: true });
         fs.writeFileSync(path.join(base, 'assets.xml'), '<AssetList/>');
         fs.writeFileSync(path.join(base, 'templates.xml'), '<Templates><Template><Name>Factory</Name><Properties><Standard/><Factory/></Properties></Template></Templates>');
+        fs.writeFileSync(path.join(base, 'properties.xml'), '<Properties/>');
         fs.writeFileSync(path.join(base, game === 8 ? 'properties-meta.xml' : 'properties-toolone.xml'), `<Properties>
           <Property><Name>Standard</Name><ValueDefinition><Name>GUID</Name><DataType>Integer</DataType></ValueDefinition></Property>
           <Property><Name>Factory</Name><ValueDefinition><Name>Enabled</Name><DataType>Boolean</DataType></ValueDefinition></Property>

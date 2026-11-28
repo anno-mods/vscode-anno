@@ -14,9 +14,27 @@ import { loadMetadataCache } from './assetMetadataCache';
 export * from './assetMetadataModel';
 
 let storageFolder: string | undefined;
-const entries = new Map<string, { signature: string; promise: Promise<AssetMetadata | undefined> }>();
+interface MetadataEntry {
+  signature: string;
+  promise: Promise<AssetMetadata | undefined>;
+  failure?: string;
+  retryAfter?: number;
+  failures?: number;
+}
+const entries = new Map<string, MetadataEntry>();
 let changed = new vscode.EventEmitter<vscode.TextDocument>();
 export let onDidChangeMetadata = changed.event;
+
+export function getAssetMetadataUnavailableReason(document: vscode.TextDocument): string | undefined {
+  const version = getForDocument(document).version;
+  const gamePath = editor.getGamePath({ version, filePath: document.uri.fsPath, uri: document.uri });
+  const setting = version === anno.GameVersion.Anno8 ? 'anno.117.gamePath' : 'anno.rdaFolder';
+  if (!gamePath?.trim()) { return `Configure ${setting} with your game installation, archive folder, or extracted game data.`; }
+  const entry = entries.get(JSON.stringify([version, path.resolve(gamePath)]));
+  if (entry && !entry.failure) { return undefined; }
+  return entry?.failure ? `Check ${setting} and the game-data tools. ${entry.failure}`
+    : `Check ${setting} and the game-data tools; the template definitions could not be loaded.`;
+}
 
 function sourcePaths(version: anno.GameVersion) {
   const base = version === anno.GameVersion.Anno8 ? anno.ANNO8_ASSETS_PATH : anno.ANNO7_ASSETS_PATH;
@@ -44,28 +62,27 @@ export async function getAssetMetadata(document: vscode.TextDocument): Promise<A
   if (version !== anno.GameVersion.Anno7 && version !== anno.GameVersion.Anno8) { return undefined; }
   const options = { version, filePath: document.uri.fsPath, uri: document.uri };
   const gamePath = editor.getGamePath(options);
-  if (!gamePath) { return undefined; }
+  if (!gamePath?.trim()) { return undefined; }
   const key = JSON.stringify([version, path.resolve(gamePath)]);
   let signature: string;
   try { signature = metadataSourceSignature(gamePath, version, editor.isGamePathExtracted(options)); }
   catch { return undefined; }
   const previous = entries.get(key);
-  if (previous?.signature === signature) { return previous.promise; }
-  const entry: { signature: string; promise: Promise<AssetMetadata | undefined> } = { signature, promise: Promise.resolve(undefined) };
+  if (previous?.signature === signature && (!previous.retryAfter || Date.now() < previous.retryAfter)) { return previous.promise; }
+  const entry: MetadataEntry = { signature, promise: Promise.resolve(undefined) };
   entries.set(key, entry);
   const promise = (async () => {
     try {
       const load = async () => {
         const paths = sourcePaths(version);
-        const read = async (relative: string, required: boolean) => {
+        const read = async (relative: string) => {
           const filename = rda.get(relative, version, document.uri.fsPath);
-          try { return await fs.promises.readFile(filename, 'utf8'); }
-          catch (error) { if (required) { throw error; } return undefined; }
+          return fs.promises.readFile(filename, 'utf8');
         };
         const [templates, properties, datasets, defaults] = await Promise.all([
-          read(paths.templates, true), read(paths.properties, true), read(paths.datasets, true), read(paths.defaults, false)
+          read(paths.templates), read(paths.properties), read(paths.datasets), read(paths.defaults)
         ]);
-        const metadata = parseAssetMetadata({ templates: templates!, properties: properties!, datasets, defaults });
+        const metadata = parseAssetMetadata({ templates, properties, datasets, defaults });
         if (!metadata.templates.size || !metadata.properties.size) { throw new Error('Game metadata contains no template or property definitions.'); }
         return metadata;
       };
@@ -74,10 +91,15 @@ export async function getAssetMetadata(document: vscode.TextDocument): Promise<A
       if (entries.get(key) === entry) { changed.fire(document); }
       return metadata;
     } catch (error: any) {
-      logger.warn(`Cannot load ${anno.gameVersionName(version)} template metadata: ${error.message}`);
-      // A tool may become available without the game archives changing. Failed
-      // attempts must not poison the source cache for the rest of this session.
-      if (entries.get(key) === entry) { entries.delete(key); }
+      const failure = typeof error?.message === 'string' ? error.message : String(error);
+      if (previous?.signature !== signature || previous.failure !== failure) {
+        logger.warn(`Cannot load ${anno.gameVersionName(version)} template metadata: ${failure}`);
+      }
+      // Tools can recover without archive changes. Retry on demand with bounded
+      // backoff, avoiding extraction attempts on every keypress during a failure.
+      entry.failure = failure;
+      entry.failures = previous?.signature === signature ? (previous.failures ?? 0) + 1 : 1;
+      entry.retryAfter = Date.now() + Math.min(30000, 5000 * Math.pow(2, entry.failures - 1));
       return undefined;
     }
   })();
