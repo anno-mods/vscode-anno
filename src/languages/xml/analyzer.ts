@@ -144,6 +144,10 @@ export function activate(context: vscode.ExtensionContext) {
 
   vscode.window.onDidChangeActiveTextEditor(editor => {
     activeEditor = editor;
+    if (editor) {
+      // Decorations belong to an editor, even when its document analysis is cached.
+      decorations.refresh(editor);
+    }
     if (editor && editorFormats.isPatchXml(editor.document)) {
       staticAnalyzer.ensure(editor.document);
       scheduleLiveValidation(editor.document);

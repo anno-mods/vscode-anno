@@ -193,6 +193,33 @@ suite('live validation setting', () => {
 });
 
 suite('XML document changes', () => {
+  test('refreshes decorations when activating a cached background document without reparsing', async () => {
+    const h = harness();
+    await h.flush();
+    const background = h.document({ file: 'background/assets.xml' });
+    await h.change(background);
+    await h.flush();
+    const scans = h.staticResults.length;
+    h.decorated.length = 0;
+
+    h.activate(background);
+    await h.flush();
+
+    assert.deepStrictEqual(h.decorated, [background]);
+    assert.strictEqual(h.staticResults.length, scans);
+  });
+
+  test('refreshes annotations for a new editor showing an already analyzed document', async () => {
+    const h = harness();
+    await h.flush();
+    const scans = h.staticResults.length;
+    h.decorated.length = 0;
+    h.activate(h.doc);
+    await h.flush();
+    assert.deepStrictEqual(h.decorated, [h.doc]);
+    assert.strictEqual(h.staticResults.length, scans);
+  });
+
   test('revalidates an unchanged main patch after editing another patch', async () => {
     const h = harness();
     await h.flush();
