@@ -17,7 +17,8 @@ async function main() {
 			extensionDevelopmentPath,
 			extensionTestsPath,
 			vscodeExecutablePath: process.env.VSCODE_EXECUTABLE_PATH,
-			launchArgs: ['--disable-extensions']
+			launchArgs: process.platform === 'linux' && process.env.CI
+				? ['--disable-extensions', '--no-sandbox'] : ['--disable-extensions']
 		});
 	} catch (err) {
 		console.error('Failed to run tests', err);
