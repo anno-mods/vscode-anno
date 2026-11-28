@@ -92,6 +92,19 @@ suite('legacy completion stays structural or explicitly GUID-specific', () => {
     assert.ok(inherited.filterText.includes('4'));
     assert.strictEqual(h.symbolRequests, 1);
   });
+  test('does not treat ordinary numeric XPath predicates or unknown GUID attributes as asset selectors', async () => {
+    const h = harness();
+    const scalar = await h.complete('<ModOps><ModOp Merge="/Values/Factory[Amount=\'|\']"/></ModOps>',
+      { path: '/ModOps', tag: 'ModOp', type: 'value', attribute: 'Merge', lastSpecialCharacter: "'" });
+    assert.strictEqual(scalar.length, 0);
+    const unknown = await h.complete('<ModOps><Asset><Values><Factory><Custom GUID="|"/></Factory></Values></Asset></ModOps>',
+      { path: '/Asset/Values/Factory/Custom', tag: 'Custom', type: 'value', attribute: 'GUID' });
+    assert.strictEqual(unknown.length, 0);
+    const explicit = await h.complete('<ModOps><ModOp Merge="/Asset[Values/Standard/GUID=\'|\']"/></ModOps>',
+      { path: '/ModOps', tag: 'ModOp', type: 'value', attribute: 'Merge', lastSpecialCharacter: "'" });
+    assert.strictEqual(explicit[0].insertText, '1');
+    assert.strictEqual(h.symbolRequests, 1);
+  });
   test('keeps ModOp structural snippets available without game metadata', async () => {
     const h = harness();
     const items = await h.complete('<ModOps>|</ModOps>', { path: '/ModOps', isModOpLevel: true });

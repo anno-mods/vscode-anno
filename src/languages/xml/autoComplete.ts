@@ -11,6 +11,7 @@ import { SymbolRegistry } from '../../data/symbols';
 import { getForDocument } from '../../editor/modContext';
 import { completionRange } from './assetCompletion';
 import { resolveAssetContext } from './assetContext';
+import { isGuidSelectorAttribute } from './referenceFields';
 
 function getModOpCompletion(gameVersion: anno.GameVersion, skipOpenBracket: boolean, nextOpenClose?: text.OpenClosePosition) {
   const startingBracket = skipOpenBracket ? '' : '<';
@@ -326,104 +327,107 @@ function getIncludeCompletion(nodeInfo: text.XmlPosition, document: vscode.TextD
   return items;
 }
 
-export function activate() {
-  const provider = vscode.languages.registerCompletionItemProvider(
-    { language: 'anno-xml', scheme: 'file' },
-    {
-      async provideCompletionItems(document, position, token, context) {
-        const nodeInfo = text.getAutoCompletePath(document, position);
+/** Explicit patch/selector completions shared with plain XML mode; never guesses reference values. */
+export async function provideModOpCompletionItems(document: vscode.TextDocument, position: vscode.Position,
+  token?: vscode.CancellationToken, context?: vscode.CompletionContext): Promise<vscode.CompletionItem[]> {
+  const nodeInfo = text.getAutoCompletePath(document, position);
 
-        const gameVersion = getForDocument(document).version;
-        const type = xml.getPatchType(document.uri.fsPath);
+  const gameVersion = getForDocument(document).version;
+  const type = xml.getPatchType(document.uri.fsPath);
 
-        const assetContext = resolveAssetContext(document, document.offsetAt(position));
-        if (assetContext.kind === 'none' || token.isCancellationRequested) { return []; }
-        if (assetContext.kind === 'value' && assetContext.propertyName === 'Standard' && assetContext.fieldPath.join('/') === 'GUID') {
-          GuidCounter.use(document.uri, gameVersion);
-          return GuidCounter.getCompletionItems().map(item => {
-            item.range = completionRange(document, position, assetContext.replaceStart, assetContext.replaceEnd);
-            return item;
-          });
-        }
+  const assetContext = resolveAssetContext(document, document.offsetAt(position));
+  if (assetContext.kind === 'none' || token?.isCancellationRequested) { return []; }
+  if (assetContext.kind === 'value' && assetContext.propertyName === 'Standard' && assetContext.fieldPath.join('/') === 'GUID') {
+    GuidCounter.use(document.uri, gameVersion);
+    return GuidCounter.getCompletionItems().map(item => {
+      item.range = completionRange(document, position, assetContext.replaceStart, assetContext.replaceEnd);
+      return item;
+    });
+  }
 
-        if (!nodeInfo.path && !nodeInfo.tag && nodeInfo.type !== 'freshOpen') {
-          return [];
-        }
+  if (!nodeInfo.path && !nodeInfo.tag && nodeInfo.type !== 'freshOpen') {
+    return [];
+  }
 
-        if (nodeInfo.isModOpLevel) {
-          if (nodeInfo.type === 'freshOpen' || nodeInfo.type === 'freshTagName' || nodeInfo.type === undefined) {
-            return getModOpCompletion(gameVersion, nodeInfo.type === 'freshOpen' || nodeInfo.type === 'freshTagName',
-              nodeInfo.nextOpenClose);
-          }
-          else if (nodeInfo.type === 'attribute') {
-            return getModOpAttributeCompletion(nodeInfo, gameVersion, type);
-          }
-        }
+  if (nodeInfo.isModOpLevel) {
+    if (nodeInfo.type === 'freshOpen' || nodeInfo.type === 'freshTagName' || nodeInfo.type === undefined) {
+      return getModOpCompletion(gameVersion, nodeInfo.type === 'freshOpen' || nodeInfo.type === 'freshTagName',
+        nodeInfo.nextOpenClose);
+    }
+    else if (nodeInfo.type === 'attribute') {
+      return getModOpAttributeCompletion(nodeInfo, gameVersion, type);
+    }
+  }
 
-        var acceptGuids = false;
-        if (nodeInfo.type === 'value') {
-          if (nodeInfo.attribute === 'Type' || nodeInfo.attribute === 'MaxRepeat') {
-            return getModOpAttributeValueCompletion(nodeInfo, gameVersion, document, position);
-          }
-          else if (nodeInfo.tag === 'Include' && nodeInfo.attribute === 'File') {
-            return getIncludeCompletion(nodeInfo, document, position);
-          }
-          else if (nodeInfo.attribute === 'GUID') {
-            acceptGuids = true;
-          }
+  var acceptGuids = false;
+  if (nodeInfo.type === 'value') {
+    if (nodeInfo.attribute === 'Type' || nodeInfo.attribute === 'MaxRepeat') {
+      return getModOpAttributeValueCompletion(nodeInfo, gameVersion, document, position);
+    }
+    else if (nodeInfo.tag === 'Include' && nodeInfo.attribute === 'File') {
+      return getIncludeCompletion(nodeInfo, document, position);
+    }
+    else if (nodeInfo.attribute === 'GUID') {
+      acceptGuids = true;
+    }
 
-          if (nodeInfo.attribute === 'Path' || nodeInfo.attribute === 'Content'
-            || nodeInfo.attribute === 'Add' || nodeInfo.attribute === 'Remove'
-            || nodeInfo.attribute === 'Append' || nodeInfo.attribute === 'Prepend'
-            || nodeInfo.attribute === 'Insert' || nodeInfo.attribute === 'Merge'
-            || nodeInfo.attribute === 'Replace' || nodeInfo.attribute === 'Condition') {
-            if (nodeInfo.lastSpecialCharacter === '@' || nodeInfo.lastSpecialCharacter === '='
-              || nodeInfo.lastSpecialCharacter === '\"' || nodeInfo.lastSpecialCharacter === '\''
-            ) {
-              acceptGuids = true;
-            }
-          }
-        }
-
-        if (!acceptGuids) {
-          return [];
-        }
-
-        if (token.isCancellationRequested) { return []; }
-
-        const items: vscode.CompletionItem[] = [];
-
-        const symbols = SymbolRegistry.all(gameVersion, document.fileName);
-        const templateNames = new Map<string, string | undefined>();
-        const templateOf = (guid: string, visited = new Set<string>()): string | undefined => {
-          if (templateNames.has(guid)) { return templateNames.get(guid); }
-          if (visited.has(guid)) { return undefined; }
-          visited.add(guid);
-          const symbol = symbols.get(guid);
-          const template = symbol?.template ?? (symbol?.baseAsset ? templateOf(symbol.baseAsset, visited) : undefined);
-          templateNames.set(guid, template);
-          return template;
-        };
-        for (const symbol of symbols.values()) {
-          if (token.isCancellationRequested) { return []; }
-          const template = templateOf(symbol.guid);
-          const item = new vscode.CompletionItem({
-            label: symbol.english || symbol.name || symbol.guid,
-            description: `${template ?? 'Asset'}: ${symbol.guid}${symbol.name ? ` (${symbol.name})` : ''}`
-          }, vscode.CompletionItemKind.Snippet);
-          item.insertText = symbol.guid;
-          item.filterText = `${symbol.guid} ${symbol.english ?? ''} ${symbol.name ?? ''}`;
-          item.kind = vscode.CompletionItemKind.Value;
-          items.push(item);
-        }
-
-        return items;
+    if (nodeInfo.attribute === 'Path' || nodeInfo.attribute === 'Content'
+      || nodeInfo.attribute === 'Add' || nodeInfo.attribute === 'Remove'
+      || nodeInfo.attribute === 'Append' || nodeInfo.attribute === 'Prepend'
+      || nodeInfo.attribute === 'Insert' || nodeInfo.attribute === 'Merge'
+      || nodeInfo.attribute === 'Replace' || nodeInfo.attribute === 'Condition') {
+      if (nodeInfo.lastSpecialCharacter === '@' || nodeInfo.lastSpecialCharacter === '='
+        || nodeInfo.lastSpecialCharacter === '\"' || nodeInfo.lastSpecialCharacter === '\''
+      ) {
+        acceptGuids = true;
       }
-    },
-    // TODO disable > trigger until we have proper patch matching.
-    // For now just allow it anywhere.
-    '@', '\"', '=', ',', ' ', '/' // trigger characters
-  );
+    }
+  }
 
-  return provider;
+  if (!acceptGuids || !isGuidSelectorAttribute(assetContext)) {
+    return [];
+  }
+
+  if (assetContext.attributeName !== 'GUID') {
+    const prefix = document.getText().slice(assetContext.replaceStart, document.offsetAt(position));
+    // XPath also contains ordinary numbers; only explicit GUID predicates and
+    // the @GUID shortcut justify offering asset identifiers.
+    if (!/(?:@|\b(?:GUID|Guid)\s*=\s*(?:["']|&quot;|&apos;)?\s*)[+-]?\d*$/.test(prefix)) { return []; }
+  }
+
+  if (token?.isCancellationRequested) { return []; }
+
+  const items: vscode.CompletionItem[] = [];
+
+  const symbols = SymbolRegistry.all(gameVersion, document.fileName);
+  const templateNames = new Map<string, string | undefined>();
+  const templateOf = (guid: string, visited = new Set<string>()): string | undefined => {
+    if (templateNames.has(guid)) { return templateNames.get(guid); }
+    if (visited.has(guid)) { return undefined; }
+    visited.add(guid);
+    const symbol = symbols.get(guid);
+    const template = symbol?.template ?? (symbol?.baseAsset ? templateOf(symbol.baseAsset, visited) : undefined);
+    templateNames.set(guid, template);
+    return template;
+  };
+  for (const symbol of symbols.values()) {
+    if (token?.isCancellationRequested) { return []; }
+    const template = templateOf(symbol.guid);
+    const item = new vscode.CompletionItem({
+      label: symbol.english || symbol.name || symbol.guid,
+      description: `${template ?? 'Asset'}: ${symbol.guid}${symbol.name ? ` (${symbol.name})` : ''}`
+    }, vscode.CompletionItemKind.Snippet);
+    item.insertText = symbol.guid;
+    item.filterText = `${symbol.guid} ${symbol.english ?? ''} ${symbol.name ?? ''}`;
+    item.kind = vscode.CompletionItemKind.Value;
+    items.push(item);
+  }
+
+  return items;
+}
+
+export function activate() {
+  return vscode.languages.registerCompletionItemProvider(
+    { language: 'anno-xml', scheme: 'file' }, { provideCompletionItems: provideModOpCompletionItems },
+    '@', '\"', '=', ',', ' ', '/');
 }

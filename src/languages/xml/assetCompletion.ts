@@ -1,9 +1,12 @@
 import * as vscode from 'vscode';
 import { AssetMetadata, FieldDefinition, getAssetMetadata } from '../../data/assetMetadata';
 import { SymbolRegistry } from '../../data/symbols';
+import { getReferenceCandidates } from '../../data/referenceIndex';
+import { referenceFieldForContext } from './referenceFields';
+import { createSearchAllCompletionItem, registerSearchAllAssets } from './searchAllAssets';
 import { getForDocument } from '../../editor/modContext';
 import { resolveAssetContext, contextForNode, parseXml, XmlNode } from './assetContext';
-import { acceptsReference, allowedTemplateNames, childFields, choicesForField, fieldAtPath, fieldsAtPath, isReference, isRepeatable, resolvedFieldForContext } from './assetRules';
+import { allowedTemplateNames, childFields, choicesForField, fieldAtPath, fieldsAtPath, isRepeatable, resolvedFieldForContext } from './assetRules';
 
 /** VS Code requires replacement ranges to stay on one line and contain the cursor. */
 export function completionRange(document: vscode.TextDocument, position: vscode.Position, start: number, end: number): vscode.Range {
@@ -55,7 +58,19 @@ export async function provideAssetCompletionItems(document: vscode.TextDocument,
   }
   if (context.kind === 'value' && context.node?.name === 'Template') {
     const names = field ? allowedTemplateNames(metadata, field) : [...metadata.templates.keys()];
-    return names.map(name => valueItem(name, range));
+    const items = names.map(name => valueItem(name, range));
+    // Vanilla nominal lists cannot anticipate templates introduced by mods.
+    // Keep their known definitions available, while labelling the uncertainty.
+    if (field?.allowedTemplates?.length) {
+      const needed = field.neededProperty?.split(';').map(name => name.trim()).filter(Boolean) ?? [];
+      for (const template of metadata.templates.values()) {
+        if (!template.modded || names.includes(template.name) || needed.length && !needed.some(property => template.properties.includes(property))) { continue; }
+        const item = valueItem(template.name, range);
+        item.detail = 'Mod-template compatibility cannot be proven for this restriction';
+        items.push(item);
+      }
+    }
+    return items;
   }
   if (context.attributeName) { return []; }
   const structuralField = field && (childFields(metadata, field).length > 0 || ['Vector', 'Array', 'Struct', 'AutoCreateAsset'].includes(field.dataType));
@@ -76,7 +91,8 @@ export async function provideAssetCompletionItems(document: vscode.TextDocument,
     }
     const contents = documentation(field);
     const items = choices.map(choice => valueItem(choice, range, contents));
-    if (isReference(field)) {
+    const reference = referenceFieldForContext(metadata, context);
+    if (reference) {
       const version = getForDocument(document).version;
       const symbols = SymbolRegistry.all(version, document.fileName);
       const templateNames = new Map<string, string | undefined>();
@@ -89,26 +105,38 @@ export async function provideAssetCompletionItems(document: vscode.TextDocument,
         templateNames.set(guid, name);
         return name;
       };
-      for (const symbol of symbols.values()) {
-        if (token?.isCancellationRequested) { return []; }
+      const candidates = getReferenceCandidates(metadata, symbols, reference);
+      const append = (symbol: typeof candidates.compatible[number], reason?: string) => {
+        if (token?.isCancellationRequested) { return; }
         const templateName = templateOf(symbol.guid);
-        const compatible = !(field.allowedTemplates?.length || field.neededProperty) || !!templateName && acceptsReference(metadata, field, templateName);
         const item = valueItem(symbol.guid, range, contents);
         item.label = { label: symbol.english || symbol.name || symbol.guid, description: `${symbol.guid}${templateName ? ` (${templateName})` : ''}` };
         item.filterText = `${symbol.guid} ${symbol.english ?? ''} ${symbol.name ?? ''}`;
-        item.sortText = `${compatible ? '0' : '1'}${symbol.english || symbol.name || symbol.guid}`;
-        if (!compatible) { item.detail = 'Other asset (may be a pool or indirect reference)'; }
+        item.sortText = `${reason ? '1' : '0'}${symbol.english || symbol.name || symbol.guid}`;
+        if (reason) { item.detail = reason; }
         items.push(item);
+      };
+      candidates.compatible.forEach(symbol => append(symbol));
+      candidates.uncertain.forEach(candidate => append(candidate.asset, candidate.reason));
+      const typedGuid = source.slice(document.offsetAt(range.start), document.offsetAt(range.end)).trim();
+      const exact = symbols.get(typedGuid);
+      if (exact && !candidates.compatible.some(asset => asset.guid === exact.guid)
+          && !candidates.uncertain.some(candidate => candidate.asset.guid === exact.guid)) {
+        append(exact, 'Exact GUID outside the field’s declared suggestions.');
       }
+      if (token?.isCancellationRequested) { return []; }
+      if (candidates.excludedCount > 0) { items.push(createSearchAllCompletionItem(document, position, range, candidates.excludedCount)); }
     }
     return items;
   }
 
   let fields: FieldDefinition[] | undefined;
+  let inferredProperties = false;
   if (context.propertyName) {
     fields = fieldsAtPath(metadata, context.propertyName, context.fieldPath);
   } else if (context.containerName === 'Values') {
-    const names = context.templateNames.length
+    inferredProperties = !!metadata.templatesUncertain && context.templateNames.some(name => !metadata.templates.has(name));
+    const names = context.templateNames.length && !inferredProperties
       ? [...new Set(context.templateNames.flatMap(name => metadata.templates.get(name)?.properties ?? []))]
       : [...metadata.properties.keys()];
     fields = names.map(name => ({ name, dataType: 'Property', children: metadata.properties.get(name)?.fields ?? [] }));
@@ -135,7 +163,7 @@ export async function provideAssetCompletionItems(document: vscode.TextDocument,
     const item = new vscode.CompletionItem(candidate.name, vscode.CompletionItemKind.Property);
     item.range = range;
     item.documentation = documentation(candidate);
-    item.detail = context.uncertain ? `${candidate.dataType} (context inferred)` : candidate.dataType;
+    item.detail = context.uncertain || inferredProperties ? `${candidate.dataType} (context inferred)` : candidate.dataType;
     const suffix = source.slice(context.replaceEnd);
     if (context.kind === 'tag' && /^\s*(?:\/?\>|[A-Za-z_:][\w:.-]*\s*=)/.test(suffix)) {
       item.insertText = candidate.name;
@@ -175,6 +203,7 @@ export async function provideAssetHover(document: vscode.TextDocument, position:
 }
 
 export function activate(context: vscode.ExtensionContext) {
+  registerSearchAllAssets(context);
   context.subscriptions.push(
     vscode.languages.registerCompletionItemProvider(
       { language: 'anno-xml', scheme: 'file' }, { provideCompletionItems: provideAssetCompletionItems }, '<', '>', ';'),

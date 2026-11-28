@@ -48,13 +48,14 @@ function harness(game = 7, registry: AssetMetadata | null = metadata) {
   const context = load('../../languages/xml/assetContext', {
     '../../editor/modContext': { getForDocument: () => ({ version: game }) }, '../../data/symbols': { SymbolRegistry }
   });
-  const vscode = { Position, Range, CompletionItem, CompletionItemKind: { Value: 12, Property: 9 },
+  const vscode = { Position, Range, CompletionItem, CompletionItemKind: { Value: 12, Property: 9, Event: 23 },
     Hover: class { constructor(public contents: any, public range: any) {} },
     MarkdownString: class { constructor(public value: string) {} }, SnippetString: class { constructor(public value: string) {} } };
-  const overrides = { vscode, './assetContext': context, '../../editor': {}, '../../utils/logger': { warn() {} }, '../../anno': { GameVersion: { Auto: 0 } },
+  const overrides = { vscode, './assetContext': context, '../../editor': { getGamePath: () => '/game' }, '../../utils/logger': { warn() {} }, '../../anno': { GameVersion: { Auto: 0 } },
     '../../data/assetMetadata': { getAssetMetadata: async () => registry ?? undefined }, '../../data/symbols': { SymbolRegistry },
     '../../editor/modContext': { getForDocument: () => ({ version: game }) } };
-  const completion = load('../../languages/xml/assetCompletion', overrides);
+  const search = load('../../languages/xml/searchAllAssets', overrides);
+  const completion = load('../../languages/xml/assetCompletion', { ...overrides, './searchAllAssets': search });
   const validation = load('../../languages/xml/assetValidation', overrides);
   function document(source: string) {
     const cursor = source.indexOf('|');
@@ -65,7 +66,7 @@ function harness(game = 7, registry: AssetMetadata | null = metadata) {
       while (line > 0 && lineStarts[line] > offset) { line--; }
       return new Position(line, offset - lineStarts[line]);
     };
-    const doc = { getText: () => source, fileName: `/fixture/game-${game}/assets.xml`,
+    const doc = { getText: (range?: Range) => range ? source.slice(lineStarts[range.start.line] + range.start.character, lineStarts[range.end.line] + range.end.character) : source, fileName: `/fixture/game-${game}/assets.xml`,
       offsetAt: (position: Position) => lineStarts[position.line] + position.character, positionAt };
     return { doc, position: positionAt(cursor < 0 ? source.length : cursor) };
   }
@@ -98,9 +99,8 @@ suite('template-aware asset completion and validation', () => {
       assert.deepStrictEqual(labels(flags), ['Slow']);
       assert.strictEqual(flags[0].range.start.character, asset('<Factory><Modes>Fast;').length - '</Values></Asset></ModOps>'.length);
       const references = await h.complete(asset('<Factory><Input>|</Input></Factory>'));
-      assert.deepStrictEqual(labels(references), ['Bread', 'Bakery']);
-      assert.ok(references[0].sortText < references[1].sortText);
-      assert.ok(references[1].detail.includes('indirect'));
+      assert.deepStrictEqual(labels(references), ['Bread', 'Search all assets…']);
+      assert.ok(references[1].command, 'unrelated assets remain reachable through explicit search');
     });
     test(`completes vector and array structure in game ${game}`, async () => {
       const h = harness(game);
@@ -138,15 +138,47 @@ suite('template-aware asset completion and validation', () => {
       assert.strictEqual(h.validate(asset('<Factory><Input>1</Input></Factory>')).length, 0);
     });
   }
+  test('retains known custom templates as labelled nominal fallback for auto-created assets', async () => {
+    const registry = { ...metadata, templates: new Map(metadata.templates) };
+    registry.templates.set('CustomProduct', { name: 'CustomProduct', properties: ['Standard', 'Product'], modded: true });
+    const h = harness(7, registry);
+    const items = await h.complete(asset('<Factory><Nested><Template>|</Template></Nested></Factory>'));
+    assert.deepStrictEqual(labels(items), ['Product', 'CustomProduct']);
+    assert.ok(items.find((item: any) => item.label === 'CustomProduct').detail.includes('Mod-template'));
+  });
+
   test('resolves inherited reference templates from one snapshot and shares field documentation', async () => {
     const h = harness();
     h.symbols.set('3', { guid: '3', name: 'InheritedBread', baseAsset: '1' } as any);
     const references = await h.complete(asset('<Factory><Input>|</Input></Factory>'));
-    assert.strictEqual(references.length, 3);
+    assert.deepStrictEqual(labels(references), ['Bread', 'InheritedBread', 'Search all assets…']);
     assert.strictEqual(references[0].documentation, references[1].documentation);
-    assert.strictEqual(references[0].documentation, references[2].documentation);
-    assert.ok(references[2].sortText < references[1].sortText, 'inherited Product is preferred over an unrelated Factory');
+    assert.ok(!labels(references).includes('Bakery'), 'known unrelated vanilla assets are excluded');
     assert.strictEqual(h.symbolResolutions, 0, 'do not re-query the source for each completion candidate');
+  });
+  test('keeps custom templates and indirect pools while hiding known unrelated assets', async () => {
+    const h = harness();
+    h.symbols.set('3', { guid: '3', name: 'CustomGoods', template: 'ModdedProduct', modName: 'CustomMod' } as any);
+    h.symbols.set('4', { guid: '4', name: 'GoodsPool', template: 'ProductPool', poolTargets: ['1'] } as any);
+    const items = await h.complete(asset('<Factory><Input>|</Input></Factory>'));
+    assert.ok(labels(items).includes('Bread'));
+    assert.ok(labels(items).includes('GoodsPool'));
+    assert.ok(labels(items).includes('CustomGoods'));
+    assert.ok(!labels(items).includes('Bakery'));
+    assert.ok(items.find((item: any) => item.insertText === '3').detail, 'uncertain custom templates need a reason');
+    assert.ok(items.find((item: any) => item.label === 'Search all assets…').command);
+  });
+  test('retains an explicitly typed GUID even when its asset is outside the field suggestions', async () => {
+    const items = await harness().complete(asset('<Factory><Input>2|</Input></Factory>'));
+    const exact = items.find((item: any) => item.insertText === '2');
+    assert.ok(exact);
+    assert.ok(exact.detail.includes('Exact GUID'));
+  });
+  test('offers inferred property names when a mod-template snapshot is unresolved', async () => {
+    const h = harness(8, { ...metadata, templatesUncertain: true });
+    const items = await h.complete('<ModOps><Asset><Template>FreshCustom</Template><Values>|</Values></Asset></ModOps>');
+    assert.deepStrictEqual(labels(items), ['Standard', 'Factory', 'Product']);
+    assert.ok(items.every((item: any) => item.detail.includes('inferred')));
   });
   test('keeps plain scalar content empty and puts its type/default/bounds in hover', async () => {
     const h = harness();
@@ -227,7 +259,7 @@ suite('template-aware asset completion and validation', () => {
     assert.deepStrictEqual(labels(await h.complete(asset('<Factory><Upgrade>|</Upgrade></Factory>'))), ['Value', 'Percental']);
     assert.deepStrictEqual(labels(await h.complete(asset('<Factory><Fraction>|</Fraction></Factory>'))), ['Value', 'Percental']);
     assert.deepStrictEqual(labels(await h.complete(asset('<Factory><Participant>|</Participant></Factory>'))), ['Value', 'IsVariable']);
-    assert.deepStrictEqual(labels(await h.complete(asset('<Factory><Participant><Value>|</Value><IsVariable>0</IsVariable></Participant></Factory>'))), ['Bread', 'Bakery']);
+    assert.deepStrictEqual(labels(await h.complete(asset('<Factory><Participant><Value>|</Value><IsVariable>0</IsVariable></Participant></Factory>'))), ['Bread', 'Search all assets…']);
     assert.deepStrictEqual(labels(await h.complete(asset('<Factory><Participant><Value>|</Value><IsVariable>1</IsVariable></Participant></Factory>'))), []);
     assert.ok(labels(await h.complete(asset('<Factory><ColorWithoutDefault>|</ColorWithoutDefault></Factory>'))).includes('HighContrast'));
     assert.deepStrictEqual(labels(await h.complete(asset('<Factory><Grid>|</Grid></Factory>'))), ['Fast', 'Slow']);
