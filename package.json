@@ -533,6 +533,7 @@
 				"editor.wordSeparators": "`~!@#$%^&*()=+[{]}\\|;:'\",.<>/?"
 			},
 			"[anno-xml]": {
+				"editor.wordBasedSuggestions": "off",
 				"editor.wordSeparators": "`~!@#$%^&*()=+[{]}\\|;:'\",.<>/?"
 			}
 		}

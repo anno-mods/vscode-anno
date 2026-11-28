@@ -2,33 +2,8 @@ import * as vscode from 'vscode';
 import { AssetMetadata, FieldDefinition, getAssetMetadata } from '../../data/assetMetadata';
 import { SymbolRegistry } from '../../data/symbols';
 import { getForDocument } from '../../editor/modContext';
-import { resolveAssetContext, AssetContext } from './assetContext';
-import { acceptsReference, allowedTemplateNames, childFields, choicesForField, fieldAtPath, fieldsAtPath, isReference, isRepeatable } from './assetRules';
-
-function currentField(metadata: AssetMetadata, context: AssetContext): FieldDefinition | undefined {
-  if (!context.propertyName) {
-    return context.node?.name === 'BaseAssetGUID' && context.node.parent?.name === 'Asset'
-      ? { name: 'BaseAssetGUID', dataType: 'Asset', children: [] } : undefined;
-  }
-  const field = fieldAtPath(metadata, context.propertyName, context.fieldPath);
-  if (field?.variableType && context.node?.name === 'Value') {
-    const owner = fieldAtPath(metadata, context.propertyName, context.fieldPath.slice(0, -1));
-    const isVariable = context.node.parent?.children.find(child => child.name === 'IsVariable')?.text.trim()
-      ?? (owner ? childFields(metadata, owner).find(child => child.name === 'IsVariable')?.defaultValue : undefined);
-    const literalTypes = new Map([['Asset', 'Asset'], ['Int', 'Integer'], ['Float', 'Float'], ['Bool', 'Boolean'], ['Boolean', 'Boolean'], ['UiText', 'Text']]);
-    return isVariable === '1' ? { ...field, dataType: 'String', neededProperty: undefined, allowedTemplates: undefined }
-      : { ...field, dataType: literalTypes.get(field.variableType) ?? 'String' };
-  }
-  return field;
-}
-
-export async function ownsCompletion(document: vscode.TextDocument, position: vscode.Position): Promise<boolean> {
-  const context = resolveAssetContext(document, document.offsetAt(position));
-  if (context.kind === 'none' || context.kind === 'attribute' || context.attributeName || (context.propertyName === 'Standard' && context.fieldPath.join('/') === 'GUID')) { return false; }
-  const metadata = await getAssetMetadata(document).catch(() => undefined);
-  return !!metadata && (context.node?.name === 'Template' || !!currentField(metadata, context)
-    || (!!context.propertyName && metadata.properties.has(context.propertyName)) || ['Values', 'Asset'].includes(context.containerName ?? ''));
-}
+import { resolveAssetContext, contextForNode, parseXml, XmlNode } from './assetContext';
+import { acceptsReference, allowedTemplateNames, childFields, choicesForField, fieldAtPath, fieldsAtPath, isReference, isRepeatable, resolvedFieldForContext } from './assetRules';
 
 /** VS Code requires replacement ranges to stay on one line and contain the cursor. */
 export function completionRange(document: vscode.TextDocument, position: vscode.Position, start: number, end: number): vscode.Range {
@@ -52,11 +27,11 @@ function documentation(field: FieldDefinition): vscode.MarkdownString {
   return new vscode.MarkdownString(lines.join('\n\n'));
 }
 
-function valueItem(label: string, range: vscode.Range, field?: FieldDefinition): vscode.CompletionItem {
+function valueItem(label: string, range: vscode.Range, contents?: vscode.MarkdownString): vscode.CompletionItem {
   const item = new vscode.CompletionItem(label, vscode.CompletionItemKind.Value);
   item.insertText = label;
   item.range = range;
-  if (field) { item.documentation = documentation(field); }
+  if (contents) { item.documentation = contents; }
   return item;
 }
 
@@ -70,7 +45,7 @@ export async function provideAssetCompletionItems(document: vscode.TextDocument,
   let range = context.kind === 'value' || context.kind === 'attribute'
     ? completionRange(document, position, context.replaceStart, context.replaceEnd)
     : new vscode.Range(document.positionAt(context.replaceStart), document.positionAt(context.replaceEnd));
-  const field = currentField(metadata, context);
+  const field = resolvedFieldForContext(metadata, context);
   if (context.kind === 'attribute') {
     const inValue = ['\"', "'"].includes(source[context.replaceStart - 1]);
     if (!inValue) { return []; }
@@ -99,27 +74,32 @@ export async function provideAssetCompletionItems(document: vscode.TextDocument,
       const end = next < 0 ? context.replaceEnd : document.offsetAt(position) + next;
       range = completionRange(document, position, begin, end);
     }
-    const items = choices.map(choice => valueItem(choice, range, field));
+    const contents = documentation(field);
+    const items = choices.map(choice => valueItem(choice, range, contents));
     if (isReference(field)) {
       const version = getForDocument(document).version;
-      for (const symbol of SymbolRegistry.all(version, document.fileName).values()) {
-        const templateName = symbol.template ?? SymbolRegistry.resolve(symbol.guid, version, document.fileName)?.template;
+      const symbols = SymbolRegistry.all(version, document.fileName);
+      const templateNames = new Map<string, string | undefined>();
+      const templateOf = (guid: string, visited = new Set<string>()): string | undefined => {
+        if (templateNames.has(guid)) { return templateNames.get(guid); }
+        if (visited.has(guid)) { return undefined; }
+        visited.add(guid);
+        const symbol = symbols.get(guid);
+        const name = symbol?.template ?? (symbol?.baseAsset ? templateOf(symbol.baseAsset, visited) : undefined);
+        templateNames.set(guid, name);
+        return name;
+      };
+      for (const symbol of symbols.values()) {
+        if (token?.isCancellationRequested) { return []; }
+        const templateName = templateOf(symbol.guid);
         const compatible = !(field.allowedTemplates?.length || field.neededProperty) || !!templateName && acceptsReference(metadata, field, templateName);
-        const item = valueItem(symbol.guid, range, field);
+        const item = valueItem(symbol.guid, range, contents);
         item.label = { label: symbol.english || symbol.name || symbol.guid, description: `${symbol.guid}${templateName ? ` (${templateName})` : ''}` };
         item.filterText = `${symbol.guid} ${symbol.english ?? ''} ${symbol.name ?? ''}`;
         item.sortText = `${compatible ? '0' : '1'}${symbol.english || symbol.name || symbol.guid}`;
         if (!compatible) { item.detail = 'Other asset (may be a pool or indirect reference)'; }
         items.push(item);
       }
-    }
-    if (!items.length) {
-      const existing = source.slice(document.offsetAt(range.start), document.offsetAt(range.end));
-      const fallback = field.defaultValue ?? existing.trim();
-      const item = valueItem(fallback || ' ', range, field);
-      item.label = { label: fallback || field.dataType, description: field.description ?? `Enter ${field.dataType}` };
-      item.insertText = fallback;
-      items.push(item);
     }
     return items;
   }
@@ -167,7 +147,37 @@ export async function provideAssetCompletionItems(document: vscode.TextDocument,
   });
 }
 
+/** Scalar type/default help belongs in hover, not as a completion that inserts nothing. */
+export async function provideAssetHover(document: vscode.TextDocument, position: vscode.Position,
+  token?: vscode.CancellationToken): Promise<vscode.Hover | undefined> {
+  const offset = document.offsetAt(position);
+  const tree = parseXml(document.getText());
+  if (tree.excluded.some(range => range.start <= offset && offset < range.end)) { return undefined; }
+  const find = (nodes: XmlNode[]): XmlNode | undefined => {
+    for (const node of nodes) {
+      if (node.start <= offset && offset < node.end) { return find(node.children) ?? node; }
+    }
+    return undefined;
+  };
+  const node = find(tree.roots);
+  if (!node) { return undefined; }
+  const metadata = await getAssetMetadata(document).catch(() => undefined);
+  if (!metadata || token?.isCancellationRequested) { return undefined; }
+  const context = contextForNode(document, node, tree);
+  const field = resolvedFieldForContext(metadata, context);
+  if (!field) { return undefined; }
+  const range = node.nameStart <= offset && offset <= node.nameStart + node.name.length
+    ? new vscode.Range(document.positionAt(node.nameStart), document.positionAt(node.nameStart + node.name.length))
+    : node.openEnd <= offset && offset <= (node.closeStart ?? node.end)
+      ? completionRange(document, position, node.openEnd, node.closeStart ?? node.end)
+      : new vscode.Range(position, position);
+  return new vscode.Hover(documentation(field), range);
+}
+
 export function activate(context: vscode.ExtensionContext) {
-  context.subscriptions.push(vscode.languages.registerCompletionItemProvider(
-    { language: 'anno-xml', scheme: 'file' }, { provideCompletionItems: provideAssetCompletionItems }, '<', '>', ';'));
+  context.subscriptions.push(
+    vscode.languages.registerCompletionItemProvider(
+      { language: 'anno-xml', scheme: 'file' }, { provideCompletionItems: provideAssetCompletionItems }, '<', '>', ';'),
+    vscode.languages.registerHoverProvider(
+      { language: 'anno-xml', scheme: 'file' }, { provideHover: provideAssetHover }));
 }

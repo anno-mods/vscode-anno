@@ -6,11 +6,10 @@ import * as modops from './modops';
 import * as anno from '../../anno';
 import * as xml from '../../anno/xml';
 import { GuidCounter } from '../../features/guidCounter';
-import * as editor from '../../editor';
 import * as text from '../../editor/text';
 import { SymbolRegistry } from '../../data/symbols';
 import { getForDocument } from '../../editor/modContext';
-import { completionRange, ownsCompletion } from './assetCompletion';
+import { completionRange } from './assetCompletion';
 import { resolveAssetContext } from './assetContext';
 
 function getModOpCompletion(gameVersion: anno.GameVersion, skipOpenBracket: boolean, nextOpenClose?: text.OpenClosePosition) {
@@ -263,7 +262,7 @@ function getIncludeCompletion(nodeInfo: text.XmlPosition, document: vscode.TextD
     currentPath = path.join(modRoot, pathLeftOfCursor?.valuePrefix.substring(1));
   }
   else if (pathLeftOfCursor?.valuePrefix && pathLeftOfCursor?.valuePrefix.length > 0) {
-    currentPath = path.join(currentPath, pathLeftOfCursor?.valuePrefix)
+    currentPath = path.join(currentPath, pathLeftOfCursor?.valuePrefix);
   }
 
   const oneUp = path.basename(path.dirname(currentPath));
@@ -338,6 +337,7 @@ export function activate() {
         const type = xml.getPatchType(document.uri.fsPath);
 
         const assetContext = resolveAssetContext(document, document.offsetAt(position));
+        if (assetContext.kind === 'none' || token.isCancellationRequested) { return []; }
         if (assetContext.kind === 'value' && assetContext.propertyName === 'Standard' && assetContext.fieldPath.join('/') === 'GUID') {
           GuidCounter.use(document.uri, gameVersion);
           return GuidCounter.getCompletionItems().map(item => {
@@ -384,60 +384,35 @@ export function activate() {
             }
           }
         }
-        else if (nodeInfo.type === 'afterClose') {
-          acceptGuids = true;
-        }
 
         if (!acceptGuids) {
           return [];
         }
 
-        if (await ownsCompletion(document, position) || token.isCancellationRequested) { return []; }
-
-        // TODO for now allow any tag
-        // if (!nodePath.endsWith('.GUID')) {
-        //   return [];
-        // }
-
-        GuidCounter.use(document.uri, gameVersion);
+        if (token.isCancellationRequested) { return []; }
 
         const items: vscode.CompletionItem[] = [];
 
-        items.push(...GuidCounter.getCompletionItems());
-
         const symbols = SymbolRegistry.all(gameVersion, document.fileName);
+        const templateNames = new Map<string, string | undefined>();
+        const templateOf = (guid: string, visited = new Set<string>()): string | undefined => {
+          if (templateNames.has(guid)) { return templateNames.get(guid); }
+          if (visited.has(guid)) { return undefined; }
+          visited.add(guid);
+          const symbol = symbols.get(guid);
+          const template = symbol?.template ?? (symbol?.baseAsset ? templateOf(symbol.baseAsset, visited) : undefined);
+          templateNames.set(guid, template);
+          return template;
+        };
         for (const symbol of symbols.values()) {
-          SymbolRegistry.resolveTemplate(symbol, gameVersion, document.fileName);
-
-          if (symbol.template === 'Sequence' ||
-            symbol.template === 'Objective' ||
-            symbol.template === 'Function' ||
-            symbol.template === 'FunctionImmidiate' ||
-            symbol.template === 'Decision' ||
-            symbol.template === 'SelectObjectiveComponent' ||
-            symbol.template === 'FunctionImmediate' ||
-            symbol.template === 'SequenceCharNotif' ||
-            symbol.template === 'QuestInteractionWindow' ||
-            symbol.template === 'PositionMarker' ||
-            symbol.template === 'CampaignQuestObject' ||
-            symbol.template === 'VisualQuestObject' ||
-            symbol.template === 'QuestLine' ||
-            symbol.template === 'ProvinceStoryObject' ||
-            symbol.template === 'Matcher' ||
-            symbol.template === 'StateChecker' ||
-            symbol.template === 'TextPool' ||
-            symbol.template === 'VisualObject' ||
-            symbol.template === 'Prop' ||
-            symbol.template === 'Achievement'
-          ) {
-            continue;
-          }
-
+          if (token.isCancellationRequested) { return []; }
+          const template = templateOf(symbol.guid);
           const item = new vscode.CompletionItem({
-            label: `${symbol.english||symbol.name}`,
-            description: `${symbol.template}: ${symbol.guid} (${symbol.name})`
+            label: symbol.english || symbol.name || symbol.guid,
+            description: `${template ?? 'Asset'}: ${symbol.guid}${symbol.name ? ` (${symbol.name})` : ''}`
           }, vscode.CompletionItemKind.Snippet);
           item.insertText = symbol.guid;
+          item.filterText = `${symbol.guid} ${symbol.english ?? ''} ${symbol.name ?? ''}`;
           item.kind = vscode.CompletionItemKind.Value;
           items.push(item);
         }

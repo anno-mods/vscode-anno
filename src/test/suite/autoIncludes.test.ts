@@ -115,6 +115,19 @@ suite('auto include blocks', () => {
     }
   });
 
+  test('offers the helper only where Include is a valid patch child', () => {
+    const atCursor = (text: string) => canOfferAutoInclude('assets.xml', text.replace('|', ''), text.indexOf('|'));
+    for (const text of ['<ModOps>\n  |\n</ModOps>', '<ModOps><Group><Group>\n  |\n</Group></Group></ModOps>',
+      '<ModOps>\n  <aut|\n</ModOps>']) {
+      assert.ok(atCursor(text), text);
+    }
+    for (const text of ['<ModOps><Asset><Values><Standard><Name>\n  |\n</Name></Standard></Values></Asset></ModOps>',
+      '<ModOps><Asset>\n  |\n</Asset></ModOps>', '<ModOps><ModOp>\n  |\n</ModOp></ModOps>',
+      '<ModOps><ModOp><Group>\n  |\n</Group></ModOp></ModOps>', '<ModOps><!--\n  |\n--></ModOps>',
+      '<ModOps><![CDATA[\n  |\n]]></ModOps>', '|<ModOps/>', '<ModOps/>\n|']) {
+      assert.ok(!atCursor(text), text);
+    }
+  });
   test('offers the snippet only in the two entry files without a marker', () => {
     assert.ok(canOfferAutoInclude('/mod/assets.xml', '<ModOps/>'));
     assert.ok(canOfferAutoInclude('/mod/assets_.xml', '<ModOps/>'));

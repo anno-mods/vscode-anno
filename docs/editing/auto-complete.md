@@ -17,11 +17,15 @@ Trigger the list manually with `Ctrl` + `Space`.
 
 Use the **Anno ModOps XML** language mode for both Anno 117 and Anno 1800. Red Hat XML and XSD files are not required. Workspace setup assigns this mode to both games’ configuration paths and include files. Explicit user language overrides are preserved.
 
-Press `Ctrl` + `Space` inside an asset or property, including blank lines, partial tags and empty values. Suggestions include template names, template properties, nested fields, vector entries, dataset choices, flags and compatible GUIDs. Open-ended values show their type and available defaults or bounds. Existing singleton fields are omitted from child suggestions.
+Press `Ctrl` + `Space` inside an asset or property, including blank lines, partial tags and empty values. Suggestions include template names, template properties, nested fields, vector entries, dataset choices, flags and compatible GUIDs. Existing singleton fields are omitted from child suggestions.
+
+Ordinary text and numeric fields return no suggestions. Hover over a field or value to see its type, description, default and available bounds. Boolean and enum fields still offer their valid values. Generic word-based suggestions are disabled by default for Anno ModOps XML; an explicit user setting can override this.
 
 Context comes from explicit templates, base assets, and supported ModOp selectors and paths. Ambiguous XPath contexts use conservative suggestions and validation.
 
-Template metadata is read from the configured game installation or extracted data. Parsed metadata and Anno 117 GUID indexes are cached in VS Code extension storage. Source signatures are checked on startup/use; new, replaced or removed Anno 117 patch RDAs invalidate the metadata cache. An unchanged startup reuses cached data without reparsing the XML. The first load after an update rebuilds the affected caches.
+Template metadata and GUIDs are read from the configured game installation or extracted data for both games, including text and audio assets. Parsed metadata and GUID indexes are cached in VS Code extension storage. Source signatures are checked on startup/use; new, replaced or removed Anno 117 patch RDAs invalidate the metadata cache. An unchanged startup reuses cached data without reparsing the XML. The first load after an update rebuilds the affected caches.
+
+Mod GUID suggestions track each source file. Editing, renaming or deleting an asset removes its old entry; removing an override reveals the underlying dependency or vanilla definition. Incomplete XML keeps the last valid snapshot until the document is parseable. Closing an unsaved document restores the on-disk definitions.
 
 Definitions currently come from vanilla game metadata; edits to template definitions made by mods are not applied to this metadata registry.
 

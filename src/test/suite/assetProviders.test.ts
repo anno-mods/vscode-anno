@@ -33,24 +33,26 @@ function load(relative: string, overrides: Record<string, unknown>) {
   return exports as any;
 }
 
-function harness(game = 7, registry = metadata) {
+function harness(game = 7, registry: AssetMetadata | null = metadata) {
   class Position { constructor(public line: number, public character: number) {} }
   class Range { constructor(public start: Position, public end: Position) {} }
   class CompletionItem { constructor(public label: any, public kind: any) {} }
+  let symbolResolutions = 0;
   const symbols = new Map([
     ['1', { guid: '1', name: 'Bread', template: 'Product' }],
     ['2', { guid: '2', name: 'Bakery', template: 'Factory' }]
   ]);
   const SymbolRegistry = { all: (version: number) => { assert.strictEqual(version, game); return symbols; }, resolve: (guid: string, version: number) => {
-    assert.strictEqual(version, game); return symbols.get(guid);
+    symbolResolutions++; assert.strictEqual(version, game); return symbols.get(guid);
   } };
   const context = load('../../languages/xml/assetContext', {
     '../../editor/modContext': { getForDocument: () => ({ version: game }) }, '../../data/symbols': { SymbolRegistry }
   });
   const vscode = { Position, Range, CompletionItem, CompletionItemKind: { Value: 12, Property: 9 },
+    Hover: class { constructor(public contents: any, public range: any) {} },
     MarkdownString: class { constructor(public value: string) {} }, SnippetString: class { constructor(public value: string) {} } };
   const overrides = { vscode, './assetContext': context, '../../editor': {}, '../../utils/logger': { warn() {} }, '../../anno': { GameVersion: { Auto: 0 } },
-    '../../data/assetMetadata': { getAssetMetadata: async () => registry }, '../../data/symbols': { SymbolRegistry },
+    '../../data/assetMetadata': { getAssetMetadata: async () => registry ?? undefined }, '../../data/symbols': { SymbolRegistry },
     '../../editor/modContext': { getForDocument: () => ({ version: game }) } };
   const completion = load('../../languages/xml/assetCompletion', overrides);
   const validation = load('../../languages/xml/assetValidation', overrides);
@@ -68,8 +70,11 @@ function harness(game = 7, registry = metadata) {
     return { doc, position: positionAt(cursor < 0 ? source.length : cursor) };
   }
   return {
+    symbols, get symbolResolutions() { return symbolResolutions; },
     async complete(source: string) { const { doc, position } = document(source); return completion.provideAssetCompletionItems(doc, position); },
-    validate(source: string) { const { doc } = document(source); return validation.collectAssetProblems(doc, registry); },
+    validate(source: string) { const { doc } = document(source); return validation.collectAssetProblems(doc, registry ?? undefined); },
+    async hover(source: string) { const { doc, position } = document(source); return completion.provideAssetHover(doc, position); },
+    async cancelled(source: string) { const { doc, position } = document(source); return completion.provideAssetCompletionItems(doc, position, { isCancellationRequested: true }); },
     range(source: string, start: number, end: number) { const { doc, position } = document(source); return completion.completionRange(doc, position, start, end); }
   };
 }
@@ -133,6 +138,53 @@ suite('template-aware asset completion and validation', () => {
       assert.strictEqual(h.validate(asset('<Factory><Input>1</Input></Factory>')).length, 0);
     });
   }
+  test('resolves inherited reference templates from one snapshot and shares field documentation', async () => {
+    const h = harness();
+    h.symbols.set('3', { guid: '3', name: 'InheritedBread', baseAsset: '1' } as any);
+    const references = await h.complete(asset('<Factory><Input>|</Input></Factory>'));
+    assert.strictEqual(references.length, 3);
+    assert.strictEqual(references[0].documentation, references[1].documentation);
+    assert.strictEqual(references[0].documentation, references[2].documentation);
+    assert.ok(references[2].sortText < references[1].sortText, 'inherited Product is preferred over an unrelated Factory');
+    assert.strictEqual(h.symbolResolutions, 0, 'do not re-query the source for each completion candidate');
+  });
+  test('keeps plain scalar content empty and puts its type/default/bounds in hover', async () => {
+    const h = harness();
+    for (const body of ['<Standard><Name>|</Name></Standard>', '<Standard><Name>existing|</Name></Standard>',
+      '<Factory><Amount>|</Amount></Factory>', '<Factory><Amount>2|</Amount></Factory>']) {
+      assert.deepStrictEqual(labels(await h.complete(asset(body))), []);
+    }
+    const hover = await h.hover(asset('<Factory><Amount>|</Amount></Factory>'));
+    assert.ok(hover.contents.value.includes('Type: `Integer`'));
+    assert.ok(hover.contents.value.includes('Default: `10`'));
+    assert.ok(hover.contents.value.includes('Minimum: 0'));
+    assert.ok(hover.contents.value.includes('Maximum: 100'));
+    const value = await h.hover(asset('<Factory><Amount>2|</Amount></Factory>'));
+    assert.strictEqual(value.range.end.character, asset('<Factory><Amount>2').length - '</Values></Asset></ModOps>'.length);
+    assert.ok(value.range.start.character <= value.range.end.character);
+    const name = await h.hover(asset('<Standard><Na|me>example</Name></Standard>'));
+    assert.ok(name.contents.value.includes('Type: `String`'));
+  });
+  test('offers neither child tags nor content completions inside leaf scalars or comments', async () => {
+    const h = harness();
+    assert.deepStrictEqual(labels(await h.complete(asset('<Standard><Name><|</Name></Standard>'))), []);
+    assert.deepStrictEqual(labels(await h.complete(asset('<Factory><Amount><|</Amount></Factory>'))), []);
+    assert.deepStrictEqual(labels(await h.complete(asset('<!-- <Factory><Amount>| -->'))), []);
+    assert.strictEqual(await h.hover(asset('<!-- <Factory><Amount>| -->')), undefined);
+  });
+  test('missing metadata and cancelled requests cannot produce fallback content', async () => {
+    const h = harness(7, null);
+    assert.deepStrictEqual(labels(await h.complete(asset('<Factory><Amount>|</Amount></Factory>'))), []);
+    assert.strictEqual(await h.hover(asset('<Factory><Amount>|</Amount></Factory>')), undefined);
+    assert.deepStrictEqual(labels(await harness().cancelled(asset('<Factory><Input>|</Input></Factory>'))), []);
+  });
+  test('disables word suggestions only through the Anno language default', () => {
+    const manifest = require('../../../package.json');
+    const defaults = manifest.contributes.configurationDefaults;
+    assert.strictEqual(defaults['[anno-xml]']['editor.wordBasedSuggestions'], 'off');
+    assert.strictEqual(defaults['[xml]']['editor.wordBasedSuggestions'], undefined);
+    assert.strictEqual(defaults['editor.wordBasedSuggestions'], undefined);
+  });
   test('renames existing XML tags without duplicating brackets or closing tags', async () => {
     const h = harness();
     const items = await h.complete(asset('<Factory><En|abled /></Factory>'));
@@ -176,11 +228,11 @@ suite('template-aware asset completion and validation', () => {
     assert.deepStrictEqual(labels(await h.complete(asset('<Factory><Fraction>|</Fraction></Factory>'))), ['Value', 'Percental']);
     assert.deepStrictEqual(labels(await h.complete(asset('<Factory><Participant>|</Participant></Factory>'))), ['Value', 'IsVariable']);
     assert.deepStrictEqual(labels(await h.complete(asset('<Factory><Participant><Value>|</Value><IsVariable>0</IsVariable></Participant></Factory>'))), ['Bread', 'Bakery']);
-    assert.deepStrictEqual(labels(await h.complete(asset('<Factory><Participant><Value>|</Value><IsVariable>1</IsVariable></Participant></Factory>'))), ['String']);
+    assert.deepStrictEqual(labels(await h.complete(asset('<Factory><Participant><Value>|</Value><IsVariable>1</IsVariable></Participant></Factory>'))), []);
     assert.ok(labels(await h.complete(asset('<Factory><ColorWithoutDefault>|</ColorWithoutDefault></Factory>'))).includes('HighContrast'));
     assert.deepStrictEqual(labels(await h.complete(asset('<Factory><Grid>|</Grid></Factory>'))), ['Fast', 'Slow']);
     assert.deepStrictEqual(labels(await h.complete(asset('<Factory><Grid><Fast>|</Fast></Grid></Factory>'))), ['Fast', 'Slow']);
-    assert.deepStrictEqual(labels(await h.complete(asset('<Factory><Delay>|</Delay></Factory>'))), ['5000']);
+    assert.deepStrictEqual(labels(await h.complete(asset('<Factory><Delay>|</Delay></Factory>'))), []);
     assert.strictEqual(h.validate(asset('<Factory><Participant><Value>ActiveEmperor</Value><IsVariable>1</IsVariable></Participant><Upgrade><ExtraEngineField>1</ExtraEngineField></Upgrade></Factory>')).length, 0);
     assert.strictEqual(h.validate('<ModOps><Asset><Template>Factory</Template><Bogus/></Asset></ModOps>').filter((p: any) => p.code === 'asset-unknown-header').length, 1);
   });

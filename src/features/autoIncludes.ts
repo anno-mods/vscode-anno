@@ -5,6 +5,7 @@ import * as vscode from 'vscode';
 
 import { findModRoot } from '../anno';
 import * as logger from '../utils/logger';
+import { parseXml, XmlNode } from '../languages/xml/assetContext';
 
 export interface AutoIncludeBlock {
   start: number;
@@ -29,8 +30,23 @@ export function hasAutoInclude(text: string): boolean {
   return comments(text).some(match => /^<!--\s*auto include\s*:/i.test(match[0]));
 }
 
-export function canOfferAutoInclude(file: string, text: string): boolean {
-  return ['assets.xml', 'assets_.xml'].includes(path.basename(file)) && !hasAutoInclude(text);
+export function canOfferAutoInclude(file: string, text: string, offset?: number): boolean {
+  if (!['assets.xml', 'assets_.xml'].includes(path.basename(file)) || hasAutoInclude(text)) { return false; }
+  if (offset === undefined) { return true; }
+  const tree = parseXml(text);
+  if (tree.excluded.some(range => range.start <= offset && offset < range.end)) { return false; }
+  const containing = (nodes: XmlNode[]): XmlNode | undefined => {
+    for (const node of nodes) {
+      if (!node.selfClosing && node.openEnd <= offset && offset <= (node.closeStart ?? node.end)) {
+        return containing(node.children) ?? node;
+      }
+    }
+    return undefined;
+  };
+  let parent = containing(tree.roots);
+  // Includes belong only to the patch root or arbitrarily nested Groups.
+  while (parent?.name === 'Group') { parent = parent.parent; }
+  return parent?.name === 'ModOps' && parent.parent === undefined;
 }
 
 export function getAutoIncludeBlocks(text: string): AutoIncludeBlock[] {
@@ -288,7 +304,7 @@ export function activate(context: vscode.ExtensionContext) {
         { language: 'xml', scheme: 'file', pattern: '**/{assets,assets_}.xml' }],
       {
         provideCompletionItems(document, position) {
-          if (!canOfferAutoInclude(document.uri.fsPath, document.getText())) {
+          if (!canOfferAutoInclude(document.uri.fsPath, document.getText(), document.offsetAt(position))) {
             return [];
           }
           const prefix = document.lineAt(position).text.slice(0, position.character);
