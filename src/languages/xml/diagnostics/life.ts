@@ -9,6 +9,7 @@ import * as xmltest from '../../../tools/xmltest';
 import * as editorFormats from '../../../editor/formats';
 
 export const GAME_PATH_117 = 'anno.117.gamePath';
+export const GAME_PATH_1800 = 'anno.rdaFolder';
 
 const performanceDecorationType = vscode.window.createTextEditorDecorationType({});
 export const diagnosticsCollection = vscode.languages.createDiagnosticCollection('anno-life');
@@ -54,7 +55,7 @@ function runXmlTest(context: vscode.ExtensionContext, doc: vscode.TextDocument,
     const diagnostic = new vscode.Diagnostic(doc.lineAt(0).range,
       `Path \`anno.${editor.getGamePathSetting({ uri: doc.uri, version })}\` is not configured. Please check your settings.`,
       vscode.DiagnosticSeverity.Warning);
-    diagnostic.code = GAME_PATH_117;
+    diagnostic.code = version === anno.GameVersion.Anno8 ? GAME_PATH_117 : GAME_PATH_1800;
     diagnostic.source = 'anno';
     result.push(diagnostic);
     return [];
@@ -65,7 +66,7 @@ function runXmlTest(context: vscode.ExtensionContext, doc: vscode.TextDocument,
     const diagnostic = new vscode.Diagnostic(doc.lineAt(0).range,
       `Patch target not found. Please check your gamePath / rdaFolder settings and content.\n${vanillaXml}`,
       vscode.DiagnosticSeverity.Warning);
-    diagnostic.code = GAME_PATH_117;
+    diagnostic.code = version === anno.GameVersion.Anno8 ? GAME_PATH_117 : GAME_PATH_1800;
     diagnostic.source = 'anno';
     result.push(diagnostic);
     return [];

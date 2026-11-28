@@ -1,5 +1,6 @@
 import * as fs from 'fs';
 import * as path from 'path';
+import { createHash } from 'crypto';
 import * as vscode from 'vscode';
 
 import * as anno from '../anno';
@@ -15,12 +16,12 @@ export function init(context: vscode.ExtensionContext) {
   _asAbsolutePath = context.asAbsolutePath;
 }
 
-export function get(relativePath: string, version: anno.GameVersion): string {
-  if (version === anno.GameVersion.Anno8 && !editor.isGamePathExtracted({ version })) {
-    return extractFromRda(relativePath, version);
+export function get(relativePath: string, version: anno.GameVersion, sourceFilePath?: string): string {
+  if (version === anno.GameVersion.Anno8 && !editor.isGamePathExtracted({ version, filePath: sourceFilePath })) {
+    return extractFromRda(relativePath, version, sourceFilePath);
   }
   else {
-    return selectFromFolder(relativePath, version);
+    return selectFromFolder(relativePath, version, sourceFilePath);
   }
 
   logger.error(`Couldn't find '${relativePath}'`);
@@ -33,23 +34,23 @@ export function getPatchTarget(filePath: string, version: anno.GameVersion, modR
   const basename = path.basename(filePath, path.extname(filePath));
 
   if (filePath.endsWith('export.bin.xml') || path.dirname(filePath).endsWith("infotips")) {
-    return get('data/infotips/export.bin', version);
+    return get('data/infotips/export.bin', version, filePath);
   }
   else if (basename.indexOf("templates") >= 0) {
     // TODO
-    return get(path.join(basePath, 'templates.xml'), version);
+    return get(path.join(basePath, 'templates.xml'), version, filePath);
   }
   else if (basename.indexOf("texts_") >= 0) {
     // TODO
-    return get(path.join((anno8 ? 'data/base/config/gui/' : 'data/config/gui/') + basename + '.xml'), version);
+    return get(path.join((anno8 ? 'data/base/config/gui/' : 'data/config/gui/') + basename + '.xml'), version, filePath);
   }
   else if (modRoot && (filePath.endsWith('.cfg.xml') || filePath.endsWith('.fc.xml'))) {
     // TODO
     const relative = path.relative(modRoot, filePath);
-    return get(relative.substring(0, relative.length - 4), version);
+    return get(relative.substring(0, relative.length - 4), version, filePath);
   }
 
-  return get(path.join(basePath, 'assets.xml'), version);
+  return get(path.join(basePath, 'assets.xml'), version, filePath);
 }
 
 export function getAssetsXml(version: anno.GameVersion) {
@@ -58,17 +59,14 @@ export function getAssetsXml(version: anno.GameVersion) {
   return get(path.join(basePath, 'assets.xml'), version);
 }
 
-function extractFromRda(relativePath: string, version: anno.GameVersion) {
-  const rdaCachePath = path.join(_storageFolder, 'rda' + version.toString());
+function extractFromRda(relativePath: string, version: anno.GameVersion, sourceFilePath?: string) {
+  const options = { version, filePath: sourceFilePath };
+  const gamePath = editor.getGamePath(options);
+  const rdaName = path.basename(path.dirname(relativePath)) === 'infotips' ? 'infotips.rda' : 'config.rda';
+  if (!gamePath) { return `<anno.${editor.getGamePathSetting(options)}>/maindata/${rdaName}:${relativePath}`; }
+  const identity = createHash('sha256').update(path.resolve(gamePath)).digest('hex').slice(0, 16);
+  const rdaCachePath = path.join(_storageFolder, 'rda' + version.toString(), identity);
   const absolutePath = path.join(rdaCachePath, relativePath);
-
-  const rdaName = path.basename(path.dirname(relativePath)) == 'infotips' ? 'infotips.rda' : 'config.rda';
-
-  const gamePath = ensureGamePath();
-  if (!gamePath) {
-    // error case
-    return `<anno.${getGamePathSetting()}>/maindata/${rdaName}:${relativePath}`;
-  }
 
   const rdaPath = path.join(gamePath, 'maindata', rdaName);
 
@@ -87,30 +85,12 @@ function extractFromRda(relativePath: string, version: anno.GameVersion) {
   const success = rdaConsole.extract(rdaPath, rdaCachePath, relativePath, _asAbsolutePath)
   if (!success) {
     logger.error(`Couldn't extract '${relativePath}' from 'maindata/${rdaName}'`);
-    return `<anno.${getGamePathSetting()}>/maindata/${rdaName}:${relativePath}`;
+    return `<anno.${editor.getGamePathSetting(options)}>/maindata/${rdaName}:${relativePath}`;
   }
 
   return absolutePath;
 }
 
-function selectFromFolder(relativePath: string, version: anno.GameVersion) {
-  const config = vscode.workspace.getConfiguration('anno');
-
-  if (version === anno.GameVersion.Anno7) {
-    const annoRda: string = config.get('rdaFolder') ?? "";
-    return path.join(annoRda, relativePath);
-  }
-  else {
-    const annoRda: string = config.get('117.gamePath') ?? "";
-    return path.join(annoRda, relativePath);
-  }
-}
-
-function ensureGamePath(): string | undefined {
-  // TODO checks
-  return vscode.workspace.getConfiguration('anno').get<string>('117.gamePath');
-}
-
-function getGamePathSetting(): string {
-  return `117.gamePath`;
+function selectFromFolder(relativePath: string, version: anno.GameVersion, sourceFilePath?: string) {
+  return path.join(editor.getGamePath({ version, filePath: sourceFilePath }) ?? '', relativePath);
 }

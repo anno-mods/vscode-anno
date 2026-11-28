@@ -13,6 +13,7 @@ export const isGamePathExtracted = GamePaths.isGamePathExtracted;
 
 export const hasGamePath = GamePaths.hasGamePath;
 export const getGamePathSetting = GamePaths.getGamePathSetting;
+export const getGamePath = GamePaths.getGamePath;
 export const onDidChangeGamePath = GamePaths.onDidChangeGamePath;
 
 export function activate(context: vscode.ExtensionContext): vscode.Disposable[] {

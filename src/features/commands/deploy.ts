@@ -13,10 +13,6 @@ export class DeployCommand {
 	public static register(context: vscode.ExtensionContext): vscode.Disposable[] {
     const disposable = [
       vscode.commands.registerCommand('anno-modding-tools.buildMod', async (fileUri) => {
-        if (!editor.ensureModsFolder(fileUri)) {
-          return;
-        }
-
         await DeployCommand._commandCompileMod(fileUri?.fsPath, context);
       }),
     ];
@@ -69,14 +65,15 @@ export class DeployCommand {
         continue;
       }
 
-      const annoMods = editor.getModsFolder({ filePath: mod.detail, version: anno.ModInfo.readVersion(mod.detail) });
+      const options = { filePath: mod.detail, version: anno.ModInfo.readVersion(mod.detail) };
+      if (!editor.ensureModsFolder(options)) { break; }
+      const annoMods = editor.getModsFolder(options);
       if (!annoMods) {
         // shouldn't happen, we ensured before
         continue;
       }
-      // TODO gamePath doesn't support this (yet), we need errors later on
-      const config = vscode.workspace.getConfiguration('anno');
-      const annoRda: string = config.get('rdaFolder') || "";
+      // Conversion sources require extracted game data.
+      const annoRda = editor.isGamePathExtracted(options) ? editor.getGamePath(options) ?? '' : '';
 
       const builder = new ModBuilder(channel, context.asAbsolutePath, { annoMods, annoRda });
 
