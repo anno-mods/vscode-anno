@@ -5,6 +5,8 @@ import * as logger from '../../utils/logger';
 import { AssetMetadata, getAssetMetadata, getAssetMetadataUnavailableReason, onDidChangeMetadata } from '../../data/assetMetadata';
 import { getForDocument } from '../../editor/modContext';
 import { GameVersion } from '../../anno';
+import { resolveSelectorContexts } from './selectorPaths';
+import type { AssetContext } from './assetContext';
 import { parseXml, contextForNode, XmlNode, XmlTree } from './assetContext';
 import { childFields, childrenAreComplete, fieldAtPath, fieldsAtPath, isKnownScalar, isRepeatable, resolvedFieldForContext, valueProblem } from './assetRules';
 
@@ -37,7 +39,23 @@ export function collectAssetProblems(document: vscode.TextDocument, metadata: As
   };
   const visit = (node: XmlNode) => {
     if (node.name === 'ModValue') { return; }
-    const context = contextForNode(document, node, tree);
+    const context = contextForNode(document, node, tree, { source });
+    if (context.selectorPath) {
+      const resolved = resolveSelectorContexts(metadata, context);
+      if (resolved.complete && resolved.contexts.length) {
+        const alternatives = resolved.contexts.map(candidate => {
+          const before = problems.length;
+          check(node, candidate);
+          return problems.splice(before);
+        });
+        for (const problem of alternatives[0]) {
+          if (alternatives.every(items => items.some(other => other.code === problem.code && other.start === problem.start))) { problems.push(problem); }
+        }
+      }
+    } else { check(node, context); }
+    node.children.forEach(visit);
+  };
+  const check = (node: XmlNode, context: AssetContext) => {
     const resolvedField = resolvedFieldForContext(metadata, context);
     const knownProperty = !!context.propertyName && !context.fieldPath.length && metadata.properties.has(context.propertyName);
     // These serialized values can retain a legacy scalar alongside structured
@@ -116,7 +134,6 @@ export function collectAssetProblems(document: vscode.TextDocument, metadata: As
         seen.add(child.name);
       }
     }
-    node.children.forEach(visit);
   };
   tree.roots.forEach(visit);
   // Parser recovery and semantic checks may point at the same node; never publish duplicate diagnostics.

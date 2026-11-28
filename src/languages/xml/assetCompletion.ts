@@ -5,6 +5,8 @@ import { getReferenceCandidates } from '../../data/referenceIndex';
 import { referenceFieldForContext } from './referenceFields';
 import { createSearchAllCompletionItem, registerSearchAllAssets } from './searchAllAssets';
 import { getForDocument } from '../../editor/modContext';
+import { resolveSelectorContexts } from './selectorPaths';
+import type { AssetContext } from './assetContext';
 import { resolveAssetContext, contextForNode, parseXml, XmlNode } from './assetContext';
 import { allowedTemplateNames, childFields, choicesForField, fieldAtPath, fieldsAtPath, isRepeatable, resolvedFieldForContext } from './assetRules';
 
@@ -44,6 +46,27 @@ export async function provideAssetCompletionItems(document: vscode.TextDocument,
   if (context.kind === 'none' || (context.propertyName === 'Standard' && context.fieldPath.join('/') === 'GUID' && context.kind === 'value')) { return []; }
   const metadata = await getAssetMetadata(document).catch(() => undefined);
   if (!metadata || token?.isCancellationRequested) { return []; }
+  if (context.selectorPath) {
+    const resolved = resolveSelectorContexts(metadata, context);
+    if (!resolved.complete || !resolved.contexts.length) { return []; }
+    const references = resolved.contexts.map(candidate => referenceFieldForContext(metadata, candidate));
+    const allowReferences = references.every(Boolean);
+    const definitions = resolved.contexts.map(candidate => resolvedFieldForContext(metadata, candidate));
+    const allowChoices = definitions.every(field => !!field && choicesForField(metadata, field).length > 0);
+    const items = (await Promise.all(resolved.contexts.map((candidate, index) => completionForContext(document, position, metadata, candidate, token, allowReferences && index === 0, allowChoices, allowReferences ? references as FieldDefinition[] : undefined)))).flat();
+    const unique = new Map<string, vscode.CompletionItem>();
+    for (const item of items) {
+      const label = typeof item.label === 'string' ? item.label : item.label.label;
+      const key = typeof item.insertText === 'string' && /^[+-]?\d+$/.test(item.insertText) ? `guid:${item.insertText}` : `label:${label}`;
+      if (!unique.has(key)) { unique.set(key, item); }
+    }
+    return [...unique.values()];
+  }
+  return completionForContext(document, position, metadata, context, token);
+}
+
+async function completionForContext(document: vscode.TextDocument, position: vscode.Position, metadata: AssetMetadata,
+  context: AssetContext, token?: vscode.CancellationToken, allowReferences = true, allowChoices = true, referenceAlternatives?: FieldDefinition[]): Promise<vscode.CompletionItem[]> {
   const source = document.getText();
   let range = context.kind === 'value' || context.kind === 'attribute'
     ? completionRange(document, position, context.replaceStart, context.replaceEnd)
@@ -76,7 +99,7 @@ export async function provideAssetCompletionItems(document: vscode.TextDocument,
   const structuralField = field && (childFields(metadata, field).length > 0 || ['Vector', 'Array', 'Struct', 'AutoCreateAsset'].includes(field.dataType));
   if (context.kind === 'value' && !structuralField) {
     if (!field) { return []; }
-    let choices = choicesForField(metadata, field);
+    let choices = allowChoices ? choicesForField(metadata, field) : [];
     if (field.dataType === 'Flags') {
       const valueStart = context.replaceStart;
       const prefix = source.slice(valueStart, document.offsetAt(position));
@@ -91,7 +114,7 @@ export async function provideAssetCompletionItems(document: vscode.TextDocument,
     }
     const contents = documentation(field);
     const items = choices.map(choice => valueItem(choice, range, contents));
-    const reference = referenceFieldForContext(metadata, context);
+    const reference = allowReferences ? referenceFieldForContext(metadata, context) : undefined;
     if (reference) {
       const version = getForDocument(document).version;
       const symbols = SymbolRegistry.all(version, document.fileName);
@@ -105,7 +128,21 @@ export async function provideAssetCompletionItems(document: vscode.TextDocument,
         templateNames.set(guid, name);
         return name;
       };
-      const candidates = getReferenceCandidates(metadata, symbols, reference);
+      // Union lightweight symbol references before allocating CompletionItems.
+      // A wildcard may resolve dozens of equivalent schema branches.
+      let candidates = getReferenceCandidates(metadata, symbols, reference);
+      const alternatives = [...new Set(referenceAlternatives ?? [])];
+      if (alternatives.length > 1) {
+        const compatible = new Map(candidates.compatible.map(asset => [asset.guid, asset]));
+        const uncertain = new Map(candidates.uncertain.map(candidate => [candidate.asset.guid, candidate]));
+        for (const alternative of alternatives.slice(1)) {
+          const next = getReferenceCandidates(metadata, symbols, alternative);
+          next.compatible.forEach(asset => compatible.set(asset.guid, asset));
+          next.uncertain.forEach(candidate => uncertain.set(candidate.asset.guid, candidate));
+        }
+        compatible.forEach(asset => uncertain.delete(asset.guid));
+        candidates = { compatible: [...compatible.values()], uncertain: [...uncertain.values()], excludedCount: symbols.size - compatible.size - uncertain.size };
+      }
       const append = (symbol: typeof candidates.compatible[number], reason?: string) => {
         if (token?.isCancellationRequested) { return; }
         const templateName = templateOf(symbol.guid);
@@ -192,14 +229,17 @@ export async function provideAssetHover(document: vscode.TextDocument, position:
   const metadata = await getAssetMetadata(document).catch(() => undefined);
   if (!metadata || token?.isCancellationRequested) { return undefined; }
   const context = contextForNode(document, node, tree);
-  const field = resolvedFieldForContext(metadata, context);
-  if (!field) { return undefined; }
+  const resolved = resolveSelectorContexts(metadata, context);
+  if (!resolved.complete) { return undefined; }
+  const fields = resolved.contexts.map(candidate => resolvedFieldForContext(metadata, candidate));
+  if (!fields.length || fields.some(field => !field)) { return undefined; }
+  const descriptions = [...new Set(fields.map(field => documentation(field!).value))];
   const range = node.nameStart <= offset && offset <= node.nameStart + node.name.length
     ? new vscode.Range(document.positionAt(node.nameStart), document.positionAt(node.nameStart + node.name.length))
     : node.openEnd <= offset && offset <= (node.closeStart ?? node.end)
       ? completionRange(document, position, node.openEnd, node.closeStart ?? node.end)
       : new vscode.Range(position, position);
-  return new vscode.Hover(documentation(field), range);
+  return new vscode.Hover(new vscode.MarkdownString(descriptions.join('\n\n---\n\n')), range);
 }
 
 export function activate(context: vscode.ExtensionContext) {

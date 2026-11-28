@@ -1,6 +1,7 @@
 import type * as vscode from 'vscode';
 import type { AssetMetadata, FieldDefinition } from '../../data/assetMetadata';
 import type { AssetContext } from './assetContext';
+import { resolveSelectorContexts } from './selectorPaths';
 import { isReference, resolvedFieldForContext } from './assetRules';
 
 /** Identifiers are distinct from references; only identifiers offer GUID generation. */
@@ -10,6 +11,15 @@ export function isOwnGuidContext(context: AssetContext): boolean {
 
 /** Shared reference classification for completion, hover and inline annotation. */
 export function referenceFieldForContext(metadata: AssetMetadata | undefined, context: AssetContext): FieldDefinition | undefined {
+  if (metadata && context.selectorPath) {
+    const resolved = resolveSelectorContexts(metadata, context);
+    if (!resolved.complete || !resolved.contexts.length) { return undefined; }
+    const fields = resolved.contexts.map(candidate => referenceFieldForContext(metadata, candidate));
+    if (fields.some(field => !field)) { return undefined; }
+    // Reference identity is certain; differing restrictions are handled as a
+    // union by completion rather than narrowing to an arbitrary branch.
+    return { name: fields[0]!.name, dataType: 'Asset', children: [] };
+  }
   if (context.pathUncertain || isOwnGuidContext(context)) { return undefined; }
   if (!context.propertyName && context.node?.name === 'BaseAssetGUID' && context.node.parent?.name === 'Asset') {
     return { name: 'BaseAssetGUID', dataType: 'Asset', children: [] };
