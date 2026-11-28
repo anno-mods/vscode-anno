@@ -58,14 +58,14 @@ export class GamePaths {
 
     if (version === anno.GameVersion.Anno8) {
       const gamePath = config.get<string>('117.gamePath');
-      let modsFolder = config.get<string>('117.modsFolder');
+      const modsFolder = config.get<string>('117.modsFolder')?.trim() || undefined;
       if (!modsFolder && gamePath && GamePaths.isValidGamePath(gamePath, true)) {
         return path.join(gamePath, 'mods');
       }
       return modsFolder;
     }
     else {
-      return config.get<string>('modsFolder');
+      return config.get<string>('modsFolder')?.trim() || undefined;
     }
   }
 

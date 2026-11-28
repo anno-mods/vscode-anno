@@ -1,4 +1,4 @@
-import { glob } from 'glob';
+import * as fs from 'fs';
 import * as path from 'path';
 
 import { ModInfo, searchModPath } from '../anno';
@@ -7,10 +7,29 @@ import * as logger from '../utils/logger';
 export namespace ModRegistry {
   let mods_: { [index: string]: ModInfo } = {};
   let folders_: Set<string> = new Set<string>();
+  const warnedFolders_ = new Set<string>();
+
+  function scanWarning(folder: string, error: unknown) {
+    if (warnedFolders_.has(folder)) { return; }
+    warnedFolders_.add(folder);
+    logger.warn(`Cannot scan mods folder '${folder}': ${error instanceof Error ? error.message : String(error)}`);
+  }
 
   /** add mod folder to scan */
   export function use(folder?: string, prioritize: boolean = false) {
-    if (folder === undefined) {
+    if (!folder?.trim()) {
+      return;
+    }
+
+    folder = path.resolve(folder.trim());
+    // A blank configuration must never fall back to the extension host's cwd,
+    // and neither explicit roots nor symlink aliases may scan the entire disk.
+    if (folder === path.parse(folder).root) { return; }
+    try {
+      folder = fs.realpathSync(folder);
+      if (folder === path.parse(folder).root || !fs.statSync(folder).isDirectory()) { return; }
+    } catch (error: any) {
+      if (error.code !== 'ENOENT' && error.code !== 'ENOTDIR') { scanWarning(folder, error); }
       return;
     }
 
@@ -20,15 +39,47 @@ export namespace ModRegistry {
     }
 
     logger.log('add to mod registry: ' + folder);
-    folders_.add(folder);
-    scan(folder, prioritize);
+    if (scan(folder, prioritize)) {
+      folders_.add(folder);
+      warnedFolders_.delete(folder);
+    }
   }
 
   function scan(folder: string, prioritize: boolean) {
-    const modinfos = glob.sync('{,*/,*/*/,*/*/*/}modinfo.{json,jsonc}', { cwd: folder, nodir: true });
+    // Match the former glob's root + three directory levels, isolating unreadable
+    // subfolders so one optional dependency cannot abort extension activation.
+    const modinfos: string[] = [];
+    const visited = new Set<string>();
+    let complete = true;
+    const visit = (directory: string, depth: number) => {
+      try {
+        const real = fs.realpathSync(directory);
+        if (real === path.parse(real).root || visited.has(real)) { return; }
+        visited.add(real);
+        const entries = fs.readdirSync(directory, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name));
+        for (const entry of entries) {
+          const filename = path.join(directory, entry.name);
+          try {
+            if (entry.name === 'modinfo.json' || entry.name === 'modinfo.jsonc') {
+              if (entry.isFile() || entry.isSymbolicLink() && fs.statSync(filename).isFile()) { modinfos.push(filename); }
+            }
+            else if (depth < 3 && (entry.isDirectory() || entry.isSymbolicLink() && fs.statSync(filename).isDirectory())) {
+              visit(filename, depth + 1);
+            }
+          } catch (error) {
+            complete = false;
+            scanWarning(filename, error);
+          }
+        }
+      } catch (error) {
+        complete = false;
+        scanWarning(directory, error);
+      }
+    };
+    visit(folder, 0);
 
     for (const modinfoPath of modinfos) {
-      const metaInfo = ModInfo.read(path.join(folder, modinfoPath));
+      const metaInfo = ModInfo.read(modinfoPath);
       if (metaInfo) {
         const existingEntry = mods_[metaInfo.id];
         if (!existingEntry
@@ -38,6 +89,7 @@ export namespace ModRegistry {
         }
       }
     }
+    return complete;
   }
 
   /** (re-)scan for GUIDs */
@@ -54,7 +106,7 @@ export namespace ModRegistry {
   /** Deprecated. Use `use` and `get` instead. */
   export function getModFolder(modsFolder: string, modId: string): string | undefined {
     use(modsFolder);
-    return mods_[modId].path;
+    return mods_[modId]?.path;
   }
 
   /** get mod path */
