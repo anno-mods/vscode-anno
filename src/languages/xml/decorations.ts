@@ -1,122 +1,131 @@
-import * as fs from 'fs';
-import * as path from 'path';
 import * as vscode from 'vscode';
-
 import * as anno from '../../anno';
-import { englishWithTemplate } from '../../anno/xml/assets';
+import { englishWithTemplate, IAsset } from '../../anno/xml/assets';
 import { SymbolRegistry } from '../../data/symbols';
+import { AssetMetadata, getAssetMetadata, onDidChangeMetadata } from '../../data/assetMetadata';
+import { getForDocument } from '../../editor/modContext';
 import * as editorFormats from '../../editor/formats';
+import * as editor from '../../editor';
+import * as logger from '../../utils/logger';
+import { contextForNode, parseXml, XmlNode, XmlTree } from './assetContext';
+import { referenceFieldForContext } from './referenceFields';
 
-var allowedTags: any;
+export interface GuidAnnotationTarget {
+  start: number;
+  end: number;
+  guid: string;
+  kind: 'reference' | 'selector' | 'asset';
+  name?: string;
+  template?: string;
+  baseAsset?: string;
+}
 
-const guidDecorationType = vscode.window.createTextEditorDecorationType({});
-const assetDecorationType = vscode.window.createTextEditorDecorationType({});
+const integer = /^[+-]?\d+$/;
+const child = (node: XmlNode, name: string) => node.children.find(candidate => candidate.name === name);
+const value = (node: XmlNode | undefined) => node?.children.length ? undefined : node?.text.trim();
+
+/** Collect semantic targets once per parsed document; tag names alone never identify references. */
+export function collectGuidAnnotationTargets(document: vscode.TextDocument, metadata: AssetMetadata | undefined,
+  tree: XmlTree = parseXml(document.getText())): GuidAnnotationTarget[] {
+  const targets: GuidAnnotationTarget[] = [];
+  const source = document.getText();
+  const visit = (node: XmlNode, insideAsset = false) => {
+    if (node.name === 'ModValue') { return; }
+    const text = value(node);
+    if (text && integer.test(text)) {
+      const context = contextForNode(document, node, tree, { source });
+      if (referenceFieldForContext(metadata, context)) {
+        targets.push({ start: node.start, end: node.end, guid: text, kind: 'reference' });
+      }
+    }
+    if (node.name === 'ModOp' && integer.test(node.attributes.GUID ?? '')) {
+      targets.push({ start: node.start, end: node.openEnd, guid: node.attributes.GUID, kind: 'selector' });
+    }
+    if (node.name === 'Asset' && !insideAsset) {
+      const standard = child(child(node, 'Values') ?? node, 'Standard');
+      const guid = standard && value(child(standard, 'GUID'));
+      if (guid && integer.test(guid)) {
+        targets.push({ start: node.start, end: node.openEnd, guid, kind: 'asset', name: value(child(standard!, 'Name')),
+          template: value(child(node, 'Template')), baseAsset: value(child(node, 'BaseAssetGUID')) });
+      }
+    }
+    for (const nested of node.children) { visit(nested, insideAsset || node.name === 'Asset'); }
+  };
+  tree.roots.forEach(node => visit(node));
+  return targets;
+}
+
+let guidDecorationType: vscode.TextEditorDecorationType | undefined;
+let assetDecorationType: vscode.TextEditorDecorationType | undefined;
+let disposed = false;
+let revisions = new WeakMap<vscode.TextEditor, number>();
+const trees = new WeakMap<vscode.TextDocument, { version: number; tree: XmlTree }>();
+const sourceKey = (document: vscode.TextDocument) => {
+  const version = getForDocument(document).version;
+  return JSON.stringify([version, editor.getGamePath({ version, filePath: document.uri.fsPath, uri: document.uri })]);
+};
 
 export function activate(context: vscode.ExtensionContext) {
-  const assetPath = context.asAbsolutePath('./generated/');
-  allowedTags = JSON.parse(
-      fs.readFileSync(assetPath + 'guids.json', { encoding: 'utf8' })) as { [index: string]: any };
+  disposed = false;
+  revisions = new WeakMap();
+  guidDecorationType = vscode.window.createTextEditorDecorationType({});
+  assetDecorationType = vscode.window.createTextEditorDecorationType({});
+  const current = () => { for (const visible of vscode.window.visibleTextEditors) { refresh(visible); } };
+  let timer: NodeJS.Timeout | undefined;
+  const schedule = () => { clearTimeout(timer!); timer = setTimeout(current, 100); };
+  context.subscriptions.push(guidDecorationType, assetDecorationType,
+    onDidChangeMetadata(current),
+    SymbolRegistry.onDidChangeSymbols(schedule),
+    vscode.workspace.onDidChangeConfiguration(event => {
+      if (['anno.rdaFolder', 'anno.117.gamePath', 'anno.modsFolder', 'anno.117.modsFolder'].some(setting => event.affectsConfiguration(setting))) { current(); }
+    }),
+    { dispose() { disposed = true; clearTimeout(timer!); revisions = new WeakMap(); } });
 }
 
-function decorationText(tag: string, guid: string, mod?: string) {
-  const tagInfo = allowedTags[tag];
-  if (tag !== 'BaseAssetGUID'
-    && tag !== 'BonusNeed'
-    && (!tagInfo
-      || tagInfo.templates.length === 0
-      || tag.endsWith('Amount')
-      || tag === 'BuildModeRandomRotation')
-      || tag === 'MissingConnectionInfolayer') {
-    return '';
-  }
-
-  if (guid === '0') {
-    return '(no target)';
-  }
-  else if (guid === '-1') {
-    return '(not set)';
-  }
-
-  return englishWithTemplate(SymbolRegistry.resolve(guid), mod);
-}
-
-export function refresh(activeEditor: vscode.TextEditor) {
-  if (!activeEditor || !editorFormats.isAnnoXml(activeEditor.document)) {
-    return;
-  }
-
-  const modName = path.basename(anno.findModRoot(activeEditor.document.uri.fsPath));
-
-  const traverse = (activeEditor: vscode.TextEditor, color: string,
-    regex: RegExp, onMatch: (match: RegExpExecArray) => string,
-    type: vscode.TextEditorDecorationType) => {
-
-    if (!editorFormats.isAnnoXml(activeEditor.document)) {
-      return;
+/** Async metadata must never apply stale annotations after an edit or source change. */
+export function refresh(editor: vscode.TextEditor): void {
+  if (disposed || !guidDecorationType || !assetDecorationType || !editorFormats.isAnnoXml(editor.document)) { return; }
+  const revision = (revisions.get(editor) ?? 0) + 1;
+  revisions.set(editor, revision);
+  const document = editor.document, version = document.version, source = sourceKey(document);
+  void (async () => {
+    const metadata = await getAssetMetadata(document);
+    if (disposed || document.isClosed || version !== document.version || revisions.get(editor) !== revision || sourceKey(document) !== source) { return; }
+    let cached = trees.get(document);
+    if (cached?.version !== version) { cached = { version, tree: parseXml(document.getText()) }; trees.set(document, cached); }
+    const targets = collectGuidAnnotationTargets(document, metadata, cached.tree);
+    const context = getForDocument(document), game = context.version;
+    if (game === anno.GameVersion.Auto) {
+      editor.setDecorations(guidDecorationType!, []); editor.setDecorations(assetDecorationType!, []); return;
     }
-
-    const text = activeEditor.document.getText();
-    const guids: vscode.DecorationOptions[] = [];
-    let match;
-    while ((match = regex.exec(text))) {
-      const startPos = activeEditor.document.positionAt(match.index);
-      const endPos = activeEditor.document.positionAt(match.index + match[0].length);
-
-      const text = onMatch(match);
-      if (!text) {
-        continue;
-      }
-
-      const decoration: vscode.DecorationOptions = {
-        range: new vscode.Range(startPos, endPos),
-        renderOptions: {
-          after: {
-            contentText: text,
-            color: new vscode.ThemeColor(color),
-            margin: '15px'
+    const ownMod = context.modinfo?.id;
+    const references: vscode.DecorationOptions[] = [], assets: vscode.DecorationOptions[] = [];
+    for (const target of targets) {
+      let text: string;
+      if (target.kind !== 'asset' && target.guid === '0') { text = '(no target)'; }
+      else if (target.kind !== 'asset' && target.guid === '-1') { text = '(not set)'; }
+      else {
+        let symbol: IAsset | undefined;
+        if (target.kind === 'asset' && target.name && target.template) {
+          symbol = { guid: target.guid, name: target.name, template: target.template, modName: ownMod };
+        } else {
+          symbol = SymbolRegistry.resolve(target.guid, game, document.fileName);
+          if (target.kind === 'asset') {
+            symbol = { ...symbol, guid: target.guid, name: target.name ?? symbol?.name,
+              template: target.template ?? symbol?.template ?? (target.baseAsset ? SymbolRegistry.resolve(target.baseAsset, game, document.fileName)?.template : undefined) };
           }
         }
+        text = symbol ? englishWithTemplate(symbol, ownMod) : '(unknown GUID)';
+      }
+      if (!text) { continue; }
+      const decoration: vscode.DecorationOptions = {
+        range: new vscode.Range(document.positionAt(target.start), document.positionAt(target.end)),
+        renderOptions: { after: { contentText: text, color: new vscode.ThemeColor('editorCodeLens.foreground'), margin: '15px' } }
       };
-      guids.push(decoration);
+      (target.kind === 'asset' ? assets : references).push(decoration);
     }
-
-    activeEditor.setDecorations(type, guids);
-  };
-
-  // Decorate GUID numbers with name, template and origin (if applicable)
-  let withinStandard = false;
-  traverse(activeEditor, 'editorCodeLens.foreground', /(<\/?Standard>)|<(\w+)>(\d+)<\/\2>/g, (match) => {
-    if (match[1] === '<Standard>') {
-      withinStandard = true;
-    }
-    else if (match[1] === '</Standard>') {
-      withinStandard = false;
-    }
-    else if (!withinStandard || (match[2] !== 'GUID' && match[2] !== 'Name')) {
-      return decorationText(match[2], match[3], modName);
-    }
-
-    return '';
-  }, guidDecorationType);
-
-  // Decorate top-level <Asset>s with name and template
-  traverse(activeEditor, 'editorCodeLens.foreground', /<Asset>/g, (match) => {
-    const doc = activeEditor?.document;
-    if (!doc) {
-      return '';
-    }
-
-    const startPos = doc.positionAt(match.index);
-    let standard = doc.getText(new vscode.Range(startPos.line, startPos.character, startPos.line + 20, 0));
-    const endPos = standard.indexOf('</Asset>');
-    if (endPos >= 0) {
-      standard = standard.substring(0, endPos);
-    }
-    const guidRegex = /<GUID>(\d+)<\/GUID>/g;
-    let guidMatch = guidRegex.exec(standard);
-    if (!guidMatch) {
-      return '';
-    }
-    return decorationText('GUID', guidMatch[1]);
-  }, assetDecorationType);
+    if (disposed || document.isClosed || version !== document.version || revisions.get(editor) !== revision || sourceKey(document) !== source) { return; }
+    editor.setDecorations(guidDecorationType!, references);
+    editor.setDecorations(assetDecorationType!, assets);
+  })().catch(error => logger.warn(`Cannot update GUID annotations for ${document.fileName}: ${error}`));
 }

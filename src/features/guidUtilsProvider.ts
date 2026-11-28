@@ -2,19 +2,18 @@ import * as vscode from 'vscode';
 import * as fs from 'fs';
 import * as path from 'path';
 
-import { GuidCounter } from './guidCounter';
 import * as xml from '../anno/xml';
 import { ModRegistry } from '../data/modRegistry';
 import { SymbolRegistry } from '../data/symbols';
 import { getAssetMetadata } from '../data/assetMetadata';
-import { contextForNode, resolveAssetContext } from '../languages/xml/assetContext';
-import { isReference, resolvedFieldForContext } from '../languages/xml/assetRules';
+import { resolveAssetContext } from '../languages/xml/assetContext';
+import { isOwnGuidContext, referenceFieldForContext, selectorGuidAtPosition } from '../languages/xml/referenceFields';
 import * as editor from '../editor';
 import * as editorFormats from '../editor/formats';
-import * as text from '../editor/text';
 import { AssetsTocProvider } from '../languages/xml/outline';
 import * as analyzer from '../languages/xml/analyzer';
-import { AllGuidCompletionItems, GuidCompletionItems } from './guidCompletionItems';
+import { provideAssetCompletionItems } from '../languages/xml/assetCompletion';
+import { provideModOpCompletionItems } from '../languages/xml/autoComplete';
 
 function resolveGuidRange(guid: string) {
   const vanilla = _guidRanges || {};
@@ -95,20 +94,6 @@ function _findLastKeywordInLine(line: string, position?: number): IKeyword | und
   return undefined;
 }
 
-function findKeywordBeforePosition(document: vscode.TextDocument, position: vscode.Position) {
-  const result = text.getAutoCompletePath(document, position);
-
-  if (!result.tag) {
-    return undefined;
-  }
-
-  return {
-    name: result?.tag,
-    path: result?.path,
-    type: result.path?.startsWith('XPath') ? 'xpath' : 'tag'
-  };
-}
-
 function findKeywordAtPosition(document: vscode.TextDocument, position: vscode.Position, assetsDocument?: xml.AssetsDocument) {
   const word = document.getWordRangeAtPosition(position);
   if (!word) {
@@ -125,39 +110,6 @@ function findKeywordAtPosition(document: vscode.TextDocument, position: vscode.P
   return {
     name: document.lineAt(word.start.line).text.substr(word.start.character, word.end.character - word.start.character),
     parent
-  };
-}
-
-function getGuidAt(line: string, position: number) {
-  let valueEnd = line.length;
-  for (let i = position; i < line.length; i++) {
-    const codeValue = line.charCodeAt(i);
-    if (codeValue < 48 || codeValue > 57) {
-      valueEnd = i;
-      break;
-    }
-  }
-  let valueBegin = 0;
-  for (let i = position; i >= 0; i--) {
-    const codeValue = line.charCodeAt(i);
-    if (codeValue < 48 || codeValue > 57) {
-      valueBegin = i + 1;
-      break;
-    }
-  }
-  if (valueBegin >= valueEnd) {
-    return undefined;
-  }
-
-  const linePrefix = line.substr(0, valueBegin);
-  const match = linePrefix.match(/[\s'"<\[](\w+)\s*(=\s*['"]!?@?(\s*\d+\s*,\s*)*|>\s*)$/);
-  if (!match) {
-    return undefined;
-  }
-
-  return {
-    name: match[1],
-    text: line.substr(valueBegin, valueEnd - valueBegin)
   };
 }
 
@@ -192,18 +144,12 @@ async function loadKeywordHelp(context: vscode.ExtensionContext) {
   return _keywordHelp;
 }
 
-let _customCompletionItems: GuidCompletionItems | undefined = undefined;
 export function refreshCustomAssets(document: vscode.TextDocument | undefined): void {
   if (!document || !editorFormats.isAnnoXml(document)
     || document.uri.scheme === 'annoasset'
     || document.uri.scheme === 'annodiff') {
-    // _customAssets = undefined;
-    // _customCompletionItems = undefined;
     return;
   }
-
-  // Don't clear completion items anymore
-  // _customCompletionItems = new GuidCompletionItems();
 
   const mod = ModRegistry.findMod(document.fileName);
   if (!mod) {
@@ -212,11 +158,6 @@ export function refreshCustomAssets(document: vscode.TextDocument | undefined): 
 
   ModRegistry.use(vscode.workspace.getWorkspaceFolder(document.uri)?.uri?.fsPath, true);
   ModRegistry.use(editor.getModsFolder({ filePath: document.uri.fsPath, version: mod.game }));
-
-  if (!_customCompletionItems) {
-    _customCompletionItems = new GuidCompletionItems();
-  }
-  // SymbolRegistry.setCompletionItems(_customCompletionItems);
 
   const dependencies = mod.getAllDependencies();
   const dependencyMods = [];
@@ -278,7 +219,6 @@ function subscribeToDocumentChanges(context: vscode.ExtensionContext): void {
 }
 
 export function registerGuidUtilsProvider(context: vscode.ExtensionContext): vscode.Disposable[] {
-  AllGuidCompletionItems.load(context);
   loadGuidRanges(context);
   loadKeywordHelp(context);
   subscribeToDocumentChanges(context);
@@ -290,55 +230,9 @@ export function registerGuidUtilsProvider(context: vscode.ExtensionContext): vsc
   ];
 }
 
-function provideCompletionItems(document: vscode.TextDocument, position: vscode.Position) {
-  const keyword = findKeywordBeforePosition(document, position);
-  if (!keyword) {
-    return undefined;
-  }
-
-  const isXpath = keyword.type === 'xpath';
-
-  if (isXpath && keyword.name !== 'Path' && keyword.name !== 'GUID' && keyword.name !== 'Content') {
-    // only show for Path, GUID and Content attributes
-    return undefined;
-  }
-  else if (!isXpath && (keyword.name === 'ModOp' || keyword.name === 'ModOps' || keyword.name === 'Include' || keyword.name === 'Group')) {
-    return undefined;
-  }
-
-  // <New GUID>
-  GuidCounter.use(document.uri);
-  const items: vscode.CompletionItem[] = [];
-  if (!isXpath) {
-    // show <New GUID> only in tag scenarios
-    items.push(...GuidCounter.getCompletionItems());
-  }
-
-  // ignore path in case of xpath checks and allow all templates instead
-  const path = isXpath ? undefined : keyword.path;
-  const useAnyTemplate = isXpath;
-  const templates = useAnyTemplate ? undefined : AllGuidCompletionItems.getAllowedTemplates(keyword.name, path?.replace(/\./g, '/'));
-
-  const version = editor.ModContext.getForDocument(document).version;
-  const symbols = SymbolRegistry.all(version, document.fileName);
-  for (const symbol of symbols.values()) {
-    SymbolRegistry.resolveTemplate(symbol, version, document.fileName);
-
-    if (templates && symbol.template && !templates?.has(symbol.template) &&
-      !(symbol.template.indexOf('Building') >= 0 && templates.has('OrnamentalBuilding'))) {
-      continue;
-    }
-
-    const item = new vscode.CompletionItem({
-      label: `${symbol.english ?? symbol.name}`,
-      description: `${symbol.template}: ${symbol.guid} (${symbol.name})`
-    }, vscode.CompletionItemKind.Snippet);
-    item.insertText = symbol.guid;
-    item.kind = vscode.CompletionItemKind.Value;
-    items.push(item);
-  }
-
-  return items;
+async function provideCompletionItems(document: vscode.TextDocument, position: vscode.Position, token: vscode.CancellationToken) {
+  const assetItems = await provideAssetCompletionItems(document, position, token);
+  return assetItems.length || token.isCancellationRequested ? assetItems : provideModOpCompletionItems(document, position, token);
 }
 
 async function provideHover(document: vscode.TextDocument, position: vscode.Position, token: vscode.CancellationToken) {
@@ -356,27 +250,20 @@ async function provideHover(document: vscode.TextDocument, position: vscode.Posi
     }
   }
 
-  if (document.languageId === 'anno-xml') {
-    const context = resolveAssetContext(document, document.offsetAt(position));
-    if (context.kind === 'none') { return undefined; }
-    if (context.kind === 'attribute' && !['GUID', 'Path', 'Add', 'Remove', 'Merge', 'Replace', 'Append', 'Prepend', 'Content', 'Condition'].includes(context.attributeName ?? '')) { return undefined; }
-    if (context.kind !== 'attribute') {
-      const metadata = await getAssetMetadata(document);
-      const semantic = context.kind === 'tag' && context.node
-        ? contextForNode(document, context.node, context.tree) : context;
-      const field = metadata ? resolvedFieldForContext(metadata, semantic) : undefined;
-      const ownGuid = semantic.propertyName === 'Standard' && semantic.fieldPath.join('/') === 'GUID';
-      if (!ownGuid && (!field || !isReference(field))) { return undefined; }
-    }
+  const context = resolveAssetContext(document, document.offsetAt(position));
+  if (context.kind === 'none' || token.isCancellationRequested) { return undefined; }
+  let guid: string | undefined;
+  if (context.kind === 'attribute') {
+    guid = selectorGuidAtPosition(document, position, context);
+  } else if (context.kind === 'value' && context.node && !context.node.children.length) {
+    const metadata = await getAssetMetadata(document);
+    if (token.isCancellationRequested || (!isOwnGuidContext(context) && !referenceFieldForContext(metadata, context))) { return undefined; }
+    const candidate = context.node.text.trim();
+    if (/^[+-]?\d+$/.test(candidate)) { guid = candidate; }
   }
-
-  const value = getGuidAt(document.lineAt(position).text, position.character);
-  if (!value) {
-    return undefined;
-  }
-
-  const guid = value.text;
   if (guid) {
+    if (!isOwnGuidContext(context) && guid === '0') { return { contents: ['No target (0).'] }; }
+    if (!isOwnGuidContext(context) && guid === '-1') { return { contents: ['Not set (-1).'] }; }
     const namedGuid = SymbolRegistry.resolve(guid, editor.ModContext.getForDocument(document).version, document.fileName);
     const templateText = namedGuid?.template ? `${namedGuid.template}: ` : '';
     let name = [ ];
@@ -385,7 +272,7 @@ async function provideHover(document: vscode.TextDocument, position: vscode.Posi
         name = [ `${templateText}${namedGuid.english} (${namedGuid.name})` ];
       }
       else {
-        name = [ `${templateText}${namedGuid.name}` ];
+        name = [ `${templateText}${namedGuid.name ?? namedGuid.guid}` ];
       }
     }
     else {
