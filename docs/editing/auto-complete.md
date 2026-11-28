@@ -7,7 +7,7 @@
 
 ![](./images/guid-utils.gif)
 
-Fields that reference assets offer GUIDs matching the properties or templates declared in the game metadata. Potentially compatible mod templates and unresolved changes appear afterwards with an explanation. Pools follow the same rules as other assets: their own template and properties must match, rather than the properties of their contents. Known unrelated assets are omitted from the normal list. Choose **Search all assets…** to search every indexed GUID by number, name, template or mod; an explicitly typed GUID remains available even when it falls outside the suggested restrictions. ModOp GUID selectors also offer asset suggestions. `Standard/GUID` offers the next GUID from your configured range.
+Fields that reference assets offer GUIDs matching the properties or templates declared in the game metadata. Matching properties come from effective template definitions, serialized asset properties and base assets. Unknown or mod-defined templates do not bypass a missing required property. For template-name restrictions, a custom template can appear as a labelled fallback when its known properties include the meaningful properties of an allowed template; a shared `Standard` property alone is insufficient. Evidence-backed candidates affected by unresolved changes appear afterwards with an explanation. Pools follow the same rules as other assets: their own template and properties must match, rather than the properties of their contents. Known unrelated assets are omitted from the normal list. Choose **Search all assets…** to search every indexed GUID by number, name, template or mod; an explicitly typed GUID remains available even when it falls outside the suggested restrictions. ModOp GUID selectors also offer asset suggestions. `Standard/GUID` offers the next GUID from your configured range.
 
 Trigger the list manually with `Ctrl` + `Space`.
 
@@ -33,7 +33,7 @@ Template metadata and GUIDs are read from the configured game installation or ex
 
 Mod GUID suggestions track each source file. Editing, renaming or deleting an asset removes its old entry; removing an override reveals the underlying dependency or vanilla definition. Incomplete XML keeps the last valid snapshot until the document is parseable. Closing an unsaved document restores the on-disk definitions.
 
-Template definitions include the relevant mod and dependency patches evaluated by the native mod loader, including conditions, includes, replacements and removals. These effective template views are cached. If the changes cannot be evaluated reliably, the extension reports the uncertainty and retains potentially compatible mod references instead of assuming the vanilla template list is complete. Template restrictions guide suggestions; they do not make other numeric GUIDs invalid.
+Template definitions include the relevant mod and dependency patches evaluated by the native mod loader, including conditions, includes, replacements and removals. These effective template views are cached. If the changes cannot be evaluated reliably, the extension reports the uncertainty and retains candidates supported by available property or template evidence. It does not expand the normal list to every asset; unproven candidates remain accessible through **Search all assets…**. Scalar edits do not make an asset's property capabilities uncertain. Template restrictions guide suggestions; they do not make other numeric GUIDs invalid.
 
 ## Auto Include
 
