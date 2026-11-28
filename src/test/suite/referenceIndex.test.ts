@@ -29,8 +29,8 @@ suite('indexed GUID reference compatibility', () => {
     ]);
     const result = getReferenceCandidates(metadata, symbols, field({ neededProperty: 'Product' }));
     assert.deepStrictEqual(guids(result.compatible), ['1', '3', '4', '6']);
-    assert.deepStrictEqual(result.uncertain.map(entry => entry.asset.guid), ['5']);
-    assert.strictEqual(result.excludedCount, 1);
+    assert.deepStrictEqual(result.uncertain, [], 'unknown templates without matching property evidence stay hidden');
+    assert.strictEqual(result.excludedCount, 2);
     assert.strictEqual(getReferenceCandidates(metadata, symbols, field({ neededProperty: 'Product' })), result, 'query is cached');
   });
 
@@ -41,8 +41,9 @@ suite('indexed GUID reference compatibility', () => {
     ]);
     const result = getReferenceCandidates(metadata, symbols, field({ allowedTemplates: ['Product'] }));
     assert.deepStrictEqual(guids(result.compatible), ['1']);
-    assert.deepStrictEqual(result.uncertain.map(entry => entry.asset.guid).sort(), ['3', '4']);
-    assert.strictEqual(result.excludedCount, 1);
+    assert.deepStrictEqual(result.uncertain.map(entry => entry.asset.guid).sort(), ['3']);
+    assert.ok(result.uncertain[0].reason.includes('Mod-template'));
+    assert.strictEqual(result.excludedCount, 2);
     assert.strictEqual(getReferenceCandidates(metadata, symbols, field(), { all: true }).compatible.length, 4);
   });
 
@@ -88,7 +89,7 @@ suite('indexed GUID reference compatibility', () => {
   });
 
 
-  test('base-template capabilities and exact mod patch targets stay discoverable', () => {
+  test('capability uncertainty retains evidence-backed matches without broadening to unrelated targets', () => {
     const symbols = new Map<string, IAsset>([
       ['1', { guid: '1', template: 'Product' }],
       ['2', { guid: '2', template: 'Factory', baseAsset: '1' }],
@@ -98,7 +99,8 @@ suite('indexed GUID reference compatibility', () => {
     ]);
     const result = getReferenceCandidates(metadata, symbols, field({ neededProperty: 'Product' }));
     assert.deepStrictEqual(guids(result.compatible), ['1', '2']);
-    assert.deepStrictEqual(result.uncertain.map(entry => entry.asset.guid).sort(), ['3', '4', '5']);
+    assert.deepStrictEqual(result.uncertain.map(entry => entry.asset.guid).sort(), ['4']);
+    assert.strictEqual(result.excludedCount, 2);
   });
 
   test('new source or metadata snapshots invalidate indexes and do not leak custom templates', () => {
@@ -108,24 +110,85 @@ suite('indexed GUID reference compatibility', () => {
     assert.strictEqual(getReferenceCandidates(other, symbols, field({ neededProperty: 'Product' })).compatible.length, 0);
   });
 
-  test('an incomplete effective template schema retains otherwise excluded vanilla as uncertain', () => {
+  test('incomplete template evaluation retains only positive evidence rather than every asset', () => {
     const symbols = new Map<string, IAsset>([
       ['1', { guid: '1', template: 'Product' }],
       ['2', { guid: '2', template: 'Factory' }],
-      ['3', { guid: '3', template: 'UnknownMod', modName: 'my-mod' }]
+      ['3', { guid: '3', template: 'UnknownMod', modName: 'my-mod' }],
+      ['4', { guid: '4', template: 'UnknownMod', modName: 'my-mod', properties: ['Product'] }],
+      ['5', { guid: '5', baseAsset: '4', modName: 'my-mod' }]
     ]);
     const incomplete = { ...metadata, templatesUncertain: true };
-    for (const restriction of [field({ neededProperty: 'Product' }), field({ allowedTemplates: ['Product'] })]) {
-      const result = getReferenceCandidates(incomplete, symbols, restriction);
-      assert.deepStrictEqual(result.compatible, [], 'the unavailable overlay may also remove formerly matching properties');
-      assert.deepStrictEqual(result.uncertain.map(entry => entry.asset.guid).sort(), ['1', '2', '3']);
-      assert.strictEqual(result.excludedCount, 0);
-      assert.strictEqual(getReferenceCandidates(incomplete, symbols, restriction), result, 'fallback result is cached');
+    const result = getReferenceCandidates(incomplete, symbols, field({ neededProperty: 'Product' }));
+    assert.deepStrictEqual(guids(result.compatible), ['4', '5'], 'serialized and inherited properties remain evidence-backed');
+    assert.deepStrictEqual(result.uncertain.map(entry => entry.asset.guid), ['1'], 'a stale template match is labelled uncertain');
+    assert.strictEqual(result.excludedCount, 2);
+    assert.strictEqual(getReferenceCandidates(incomplete, symbols, field({ neededProperty: 'Product' })), result, 'fallback result is cached');
+    const nominal = getReferenceCandidates(incomplete, symbols, field({ allowedTemplates: ['Product'] }));
+    assert.deepStrictEqual(guids(nominal.compatible), ['1'], 'an explicit template name is still known');
+    assert.deepStrictEqual(nominal.uncertain.map(entry => entry.asset.guid).sort(), ['4', '5'], 'unknown custom names need positive properties even for nominal fallback');
+    assert.strictEqual(nominal.excludedCount, 2);
+    assert.strictEqual(getReferenceCandidates(incomplete, symbols, field(), { all: true }).compatible.length, symbols.size);
+  });
+
+  test('mod-template status never rescues a definite property mismatch', () => {
+    const registry = { ...metadata, templates: new Map(metadata.templates) };
+    registry.templates.set('CustomFactory', { name: 'CustomFactory', properties: ['Standard', 'Factory'], modded: true });
+    const symbols = new Map<string, IAsset>([
+      ['1', { guid: '1', template: 'CustomFactory', modName: 'my-mod' }],
+      ['2', { guid: '2', template: 'CustomProduct', modName: 'my-mod' }]
+    ]);
+    for (const restriction of [field({ allowedProperties: ['InfoTip'] }),
+      field({ neededProperty: 'InfoTip', allowedTemplates: ['Product'] }),
+      field({ neededProperty: 'InfoTip', allowedProperties: ['Product'] })]) {
+      const result = getReferenceCandidates(registry, symbols, restriction);
+      assert.deepStrictEqual(result.compatible, []);
+      assert.deepStrictEqual(result.uncertain, []);
+      assert.strictEqual(result.excludedCount, 2);
     }
-    const complete = getReferenceCandidates(metadata, symbols, field({ neededProperty: 'Product' }));
-    assert.deepStrictEqual(guids(complete.compatible), ['1']);
-    assert.deepStrictEqual(complete.uncertain.map(entry => entry.asset.guid), ['3']);
-    assert.strictEqual(complete.excludedCount, 1, 'an individual unknown mod template does not broaden vanilla selection');
+    const result = getReferenceCandidates(registry, symbols, field({ neededProperty: 'Product', allowedTemplates: ['Product'] }));
+    assert.deepStrictEqual(result.compatible, []);
+    assert.deepStrictEqual(result.uncertain.map(entry => entry.asset.guid), ['2'], 'matching required properties permit only the property-informed nominal fallback');
+  });
+
+  test('unknown template names use explicit properties and inherited evidence rather than blanket uncertainty', () => {
+    const symbols = new Map<string, IAsset>([
+      ['1', { guid: '1', template: 'MissingCustom', modName: 'my-mod', properties: ['InfoTip'] }],
+      ['2', { guid: '2', template: 'MissingCustom', modName: 'my-mod', properties: ['Factory'] }],
+      ['3', { guid: '3', baseAsset: '1', modName: 'my-mod' }],
+      ['4', { guid: '4', template: 'MissingCustom', modName: 'my-mod' }]
+    ]);
+    for (const restriction of [field({ neededProperty: 'InfoTip' }), field({ allowedProperties: ['InfoTip'] })]) {
+      const result = getReferenceCandidates(metadata, symbols, restriction);
+      assert.deepStrictEqual(guids(result.compatible), ['1', '3']);
+      assert.deepStrictEqual(result.uncertain, []);
+      assert.strictEqual(result.excludedCount, 2);
+    }
+    const nominal = getReferenceCandidates(metadata, symbols, field({ allowedTemplates: ['InfoTip'] }));
+    assert.deepStrictEqual(nominal.compatible, []);
+    assert.deepStrictEqual(nominal.uncertain.map(entry => entry.asset.guid).sort(), ['1', '3'], 'serialized properties can justify a labelled nominal fallback for an unknown custom name');
+    assert.strictEqual(nominal.excludedCount, 2);
+  });
+
+  test('nominal fallback needs the allowed template properties, not just modded status or Standard', () => {
+    const registry = { ...metadata, templates: new Map(metadata.templates) };
+    registry.templates.set('CustomFactory', { name: 'CustomFactory', properties: ['Standard', 'Factory'], modded: true });
+    registry.templates.set('CustomPartial', { name: 'CustomPartial', properties: ['Standard'], modded: true });
+    registry.templates.set('StandardOnly', { name: 'StandardOnly', properties: ['Standard'] });
+    const symbols = new Map<string, IAsset>([
+      ['1', { guid: '1', template: 'CustomProduct', modName: 'my-mod' }],
+      ['2', { guid: '2', template: 'CustomFactory', modName: 'my-mod' }],
+      ['3', { guid: '3', template: 'CustomPartial', modName: 'my-mod' }]
+    ]);
+    const result = getReferenceCandidates(registry, symbols, field({ allowedTemplates: ['Product'] }));
+    assert.deepStrictEqual(result.compatible, []);
+    assert.deepStrictEqual(result.uncertain.map(entry => entry.asset.guid), ['1']);
+    assert.strictEqual(result.excludedCount, 2);
+    for (const name of ['StandardOnly', 'MissingAllowedTemplate']) {
+      const none = getReferenceCandidates(registry, symbols, field({ allowedTemplates: [name] }));
+      assert.deepStrictEqual(none.compatible, []);
+      assert.deepStrictEqual(none.uncertain, []);
+    }
   });
 
   test('streaming headers retain own properties without indexing pool contents', () => {

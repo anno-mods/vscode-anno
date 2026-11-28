@@ -11,7 +11,7 @@ interface Index {
   templatesByProperty: Map<string, string[]>;
   extrasByProperty: Map<string, IAsset[]>;
   templateOf: Map<string, string | undefined>;
-  uncertain: IAsset[];
+  modded: IAsset[];
   query: Map<string, ReferenceCandidates>;
   uncertainCapabilities: Set<string>;
 }
@@ -23,7 +23,7 @@ function indexFor(metadata: AssetMetadata, symbols: Map<string, IAsset>): Index 
   if (!sources) { sources = new WeakMap(); indexes.set(symbols, sources); }
   const known = sources.get(metadata);
   if (known) { return known; }
-  const index: Index = { byTemplate: new Map(), templatesByProperty: new Map(), extrasByProperty: new Map(), templateOf: new Map(), uncertain: [], query: new Map(), uncertainCapabilities: new Set() };
+  const index: Index = { byTemplate: new Map(), templatesByProperty: new Map(), extrasByProperty: new Map(), templateOf: new Map(), modded: [], query: new Map(), uncertainCapabilities: new Set() };
   for (const template of metadata.templates.values()) { for (const property of template.properties) { add(index.templatesByProperty, property, template.name); } }
   const resolveTemplate = (guid: string, seen = new Set<string>()): string | undefined => {
     if (index.templateOf.has(guid)) { return index.templateOf.get(guid); }
@@ -44,12 +44,11 @@ function indexFor(metadata: AssetMetadata, symbols: Map<string, IAsset>): Index 
     const seen = new Set<string>();
     for (let current: IAsset | undefined = asset; current && !seen.has(current.guid); current = current.baseAsset ? symbols.get(current.baseAsset) : undefined) {
       seen.add(current.guid);
-      if (current.capabilitiesUncertain || !!current.baseAsset && (!symbols.has(current.baseAsset) || seen.has(current.baseAsset))
-        || !metadata.templates.has(resolveTemplate(current.guid) ?? '')) { index.uncertainCapabilities.add(asset.guid); }
+      if (current.capabilitiesUncertain) { index.uncertainCapabilities.add(asset.guid); }
       const inherited = current === asset ? [] : metadata.templates.get(resolveTemplate(current.guid) ?? '')?.properties ?? [];
       for (const property of [...(current.properties ?? []), ...inherited]) { if (!template?.properties.includes(property)) { add(index.extrasByProperty, property, asset); } }
     }
-    if (!template || template.modded || index.uncertainCapabilities.has(asset.guid)) { index.uncertain.push(asset); }
+    if (template?.modded || !template && !!(name || asset.modName)) { index.modded.push(asset); }
   }
   sources.set(metadata, index);
   return index;
@@ -76,34 +75,45 @@ export function getReferenceCandidates(metadata: AssetMetadata, symbols: Map<str
   };
   if (needed.length) { needed.forEach(addProperty); }
   else { allowedProperties.forEach(addProperty); for (const template of allowed) { for (const asset of index.byTemplate.get(template) ?? []) { candidates.add(asset); } } }
-  // Pools qualify through their own capabilities, never those of their entries.
-  index.uncertain.forEach(asset => candidates.add(asset));
-  // An unevaluated template patch can add capabilities to any existing vanilla
-  // template. Its former inverted memberships are not sufficient to exclude
-  // assets. This broad fallback is only for an incomplete effective schema;
-  // an individual unknown mod template still leaves unrelated vanilla hidden.
-  if (metadata.templatesUncertain) { for (const asset of symbols.values()) { candidates.add(asset); } }
+  // Nominal lists cannot name new mod templates. Only known custom definitions
+  // with a compatible property shape are eligible for the labelled fallback.
+  if (allowed.length) { index.modded.forEach(asset => candidates.add(asset)); }
   type Match = { state: 'compatible' | 'uncertain' | 'excluded'; reason?: string };
-  const capability = (asset: IAsset, property: string, seen = new Set<string>()): boolean => {
+  const capability = (asset: IAsset, property: string, serializedOnly = false, seen = new Set<string>()): boolean => {
     if (seen.has(asset.guid)) { return false; }
     seen.add(asset.guid);
     const template = metadata.templates.get(index.templateOf.get(asset.guid) ?? '');
-    return !!metadata.templates.get(asset.template ?? '')?.properties.includes(property) || !!template?.properties.includes(property) || !!asset.properties?.includes(property)
-      || !!asset.baseAsset && !!symbols.get(asset.baseAsset) && capability(symbols.get(asset.baseAsset)!, property, seen);
+    return !serializedOnly && (!!metadata.templates.get(asset.template ?? '')?.properties.includes(property) || !!template?.properties.includes(property))
+      || !!asset.properties?.includes(property)
+      || !!asset.baseAsset && !!symbols.get(asset.baseAsset) && capability(symbols.get(asset.baseAsset)!, property, serializedOnly, seen);
   };
   const match = (asset: IAsset): Match => {
     const template = metadata.templates.get(index.templateOf.get(asset.guid) ?? '');
     const propertyMatch = !needed.length || needed.some(property => capability(asset, property));
-    const nominalMatch = !allowed.length && !allowedProperties.length || allowed.includes(template?.name ?? '')
+    const nominalMatch = !allowed.length && !allowedProperties.length || allowed.includes(index.templateOf.get(asset.guid) ?? '')
       || allowedProperties.some(property => capability(asset, property));
-    let result: Match;
-    if (index.uncertainCapabilities.has(asset.guid)) { result = { state: 'uncertain', reason: 'A mod patch or unresolved base may change this asset’s properties' }; }
-    else if (metadata.templatesUncertain) { result = { state: 'uncertain', reason: 'Effective mod-template properties could not be evaluated' }; }
-    else if (propertyMatch && nominalMatch) { result = { state: 'compatible' }; }
-    else if (!template || template.modded && !nominalMatch) {
-      result = { state: 'uncertain', reason: !template ? 'Unknown or mod-defined template' : 'Mod-template compatibility cannot be proven for this restriction' };
-    } else { result = { state: 'excluded' }; }
-    return result;
+    // A missing capability never becomes a match just because its source is
+    // uncertain. Explicit all-assets search remains available for those assets.
+    if (!propertyMatch) { return { state: 'excluded' }; }
+    const customTemplate = !!template?.modded || !template && !!(index.templateOf.get(asset.guid) || asset.modName);
+    const nominalFallback = !nominalMatch && customTemplate && allowed.some(name => {
+      const properties = metadata.templates.get(name)?.properties.filter(property => property !== 'Standard') ?? [];
+      return properties.length > 0 && properties.every(property => capability(asset, property));
+    });
+    if (!nominalMatch && !nominalFallback) { return { state: 'excluded' }; }
+    if (index.uncertainCapabilities.has(asset.guid)) {
+      return { state: 'uncertain', reason: 'A mod patch may change this asset’s properties, template, or base' };
+    }
+    const stablePropertyMatch = !needed.length || needed.some(property => capability(asset, property, true));
+    const stableNominalMatch = !allowed.length && !allowedProperties.length || allowed.includes(index.templateOf.get(asset.guid) ?? '')
+      || allowedProperties.some(property => capability(asset, property, true));
+    if (metadata.templatesUncertain && (!stablePropertyMatch || !stableNominalMatch || nominalFallback)) {
+      return { state: 'uncertain', reason: 'Matching template properties are provisional because mod-template changes could not be evaluated' };
+    }
+    if (nominalFallback) {
+      return { state: 'uncertain', reason: 'Mod-template properties match an allowed template; nominal compatibility cannot be proven' };
+    }
+    return { state: 'compatible' };
   };
   const result: ReferenceCandidates = { compatible: [], uncertain: [], excludedCount: 0 };
   for (const asset of candidates) {

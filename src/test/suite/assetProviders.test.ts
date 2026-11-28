@@ -5,6 +5,7 @@ import * as vm from 'vm';
 import { createRequire } from 'module';
 import type { AssetMetadata, FieldDefinition } from '../../data/assetMetadata';
 import { childFields, fieldAtPath, valueProblem } from '../../languages/xml/assetRules';
+import { parseAssetPatchTargets } from '../../data/symbolIndex';
 
 function definition(name: string, dataType: string, extra: Partial<FieldDefinition> = {}): FieldDefinition {
   return { name, dataType, children: [], ...extra };
@@ -156,18 +157,20 @@ suite('template-aware asset completion and validation', () => {
     assert.ok(!labels(references).includes('Bakery'), 'known unrelated vanilla assets are excluded');
     assert.strictEqual(h.symbolResolutions, 0, 'do not re-query the source for each completion candidate');
   });
-  test('keeps custom-template fallback but excludes pools whose contents alone match', async () => {
+  test('uses explicit custom properties while excluding pools and unknown templates without evidence', async () => {
     const registry = { ...metadata, templates: new Map(metadata.templates) };
     registry.templates.set('AssetPool', { name: 'AssetPool', properties: ['Standard', 'AssetPool'] });
     const h = harness(7, registry);
-    h.symbols.set('3', { guid: '3', name: 'CustomGoods', template: 'ModdedProduct', modName: 'CustomMod' } as any);
+    h.symbols.set('3', { guid: '3', name: 'CustomGoods', template: 'ModdedProduct', modName: 'CustomMod', properties: ['Product'] } as any);
     h.symbols.set('4', { guid: '4', name: 'GoodsPool', template: 'AssetPool', poolTargets: ['1'] } as any);
+    h.symbols.set('5', { guid: '5', name: 'UnknownGoods', template: 'UnknownProduct', modName: 'CustomMod' } as any);
     const items = await h.complete(asset('<Factory><Input>|</Input></Factory>'));
     assert.ok(labels(items).includes('Bread'));
     assert.ok(!labels(items).includes('GoodsPool'));
     assert.ok(labels(items).includes('CustomGoods'));
     assert.ok(!labels(items).includes('Bakery'));
-    assert.ok(items.find((item: any) => item.insertText === '3').detail, 'uncertain custom templates need a reason');
+    assert.ok(!labels(items).includes('UnknownGoods'));
+    assert.strictEqual(items.find((item: any) => item.insertText === '3').detail, undefined, 'explicit matching properties are confirmed');
     assert.ok(items.find((item: any) => item.label === 'Search all assets…').command);
   });
   test('retains an explicitly typed GUID even when its asset is outside the field suggestions', async () => {
@@ -175,6 +178,26 @@ suite('template-aware asset completion and validation', () => {
     const exact = items.find((item: any) => item.insertText === '2');
     assert.ok(exact);
     assert.ok(exact.detail.includes('Exact GUID'));
+  });
+  test('incomplete template evaluation keeps evidence-backed GUIDs without exposing unrelated assets', async () => {
+    const h = harness(7, { ...metadata, templatesUncertain: true });
+    h.symbols.set('3', { guid: '3', name: 'CustomGoods', template: 'MissingCustom', properties: ['Product'], modName: 'my-mod' } as any);
+    h.symbols.set('4', { guid: '4', name: 'UnknownGoods', template: 'MissingOther', modName: 'my-mod' } as any);
+    const items = await h.complete(asset('<Factory><Input>|</Input></Factory>'));
+    assert.deepStrictEqual(labels(items), ['CustomGoods', 'Bread', 'Search all assets…']);
+    assert.ok(items.find((item: any) => item.insertText === '1').detail, 'stale template membership has an explanation');
+    assert.ok(!labels(items).includes('Bakery') && !labels(items).includes('UnknownGoods'));
+    const exact = await h.complete(asset('<Factory><Input>2|</Input></Factory>'));
+    assert.ok(exact.find((item: any) => item.insertText === '2').detail.includes('Exact GUID'));
+  });
+  test('scalar ModOps do not broaden completion or downgrade matching assets', async () => {
+    const h = harness();
+    const affected = parseAssetPatchTargets('<ModOps><ModOp GUID="2" Type="merge" Path="/Values/Factory"><Amount>3</Amount></ModOp><ModOp GUID="1" Type="replace" Path="/Values/Standard/Name"><Name>RenamedBread</Name></ModOp></ModOps>');
+    for (const guid of affected) { const symbol = h.symbols.get(guid); if (symbol) { h.symbols.set(guid, { ...symbol, capabilitiesUncertain: true } as any); } }
+    assert.deepStrictEqual(affected, [], 'only capability-changing patches should mark symbols uncertain');
+    const items = await h.complete(asset('<Factory><Input>|</Input></Factory>'));
+    assert.deepStrictEqual(labels(items), ['Bread', 'Search all assets…']);
+    assert.strictEqual(items[0].detail, undefined, 'a scalar edit does not downgrade a known property match');
   });
   test('offers inferred property names when a mod-template snapshot is unresolved', async () => {
     const h = harness(8, { ...metadata, templatesUncertain: true });
