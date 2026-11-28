@@ -6,6 +6,7 @@ uses https://github.com/anno-mods/FileDBReader
 /* naming convention is disabled because most objects are used for direct export to XML */
 import * as fs from 'fs';
 import * as path from 'path';
+import * as os from 'os';
 import * as child from 'child_process';
 import * as xml2js from 'xml2js';
 
@@ -65,22 +66,23 @@ export class Rdp {
       return undefined;
     }
 
+    const tempFolder = fs.mkdtempSync(path.join(os.tmpdir(), 'anno-rdp-'));
     try {
-      const dirname = path.dirname(sourceFile);
-      const basename = path.basename(sourceFile, '.rdp');
+      const basename = path.parse(sourceFile).name;
   
       const res = child.execFileSync(_converterPath, [
         'fctohex',
-        '-f', sourceFile, 
+        '-f', path.resolve(sourceFile),
         '-i', _interpreterPath as string
       ], {
-        cwd: path.dirname(sourceFile)
+        cwd: tempFolder
       });
       if (res.toString()) {
         logger.log(res.toString());
       }
   
-      const expectedReaderFile = path.join(dirname, basename) + '_fcimport.xml';
+      // FileDBReader 2.3 writes <basename>.xml into its working directory.
+      const expectedReaderFile = path.join(tempFolder, basename + '.xml');
       const xmlString = fs.readFileSync(expectedReaderFile, 'utf8').toString();
       fs.rmSync(expectedReaderFile);
       const content = (await xml2js.parseStringPromise(xmlString, { explicitArray : false })).Content;
@@ -90,6 +92,9 @@ export class Rdp {
     catch (exception: any) {
       logger.log(exception.message);
       return undefined;
+    }
+    finally {
+      fs.rmSync(tempFolder, { recursive: true, force: true });
     }
   }
 

@@ -17,6 +17,7 @@
   - Quickfix to remove `/Values` in short ModOps and after `@GUID`
 - Show tooltip when hovering over `@GUID` in paths
 - Fixed show diff troubles with empty ModOps
+- Fixed RDP to XML conversion
 
 ## 2.3
 
