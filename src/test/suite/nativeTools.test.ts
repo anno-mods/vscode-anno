@@ -4,6 +4,8 @@ import * as os from 'os';
 import * as path from 'path';
 import * as xml2js from 'xml2js';
 import { runToolSync, toolAvailable, resolveTool } from '../../tools/runtime';
+import { readRdaDirectory } from '../../data/rdaIndex';
+import * as rdaConsole from '../../tools/rdaConsole';
 
 const external = path.resolve(__dirname, '../../../external');
 const fixtures = path.resolve(__dirname, '../../../src/test/suite/data');
@@ -77,20 +79,24 @@ suite('native tool integration', () => {
     });
   }
 
-  (toolAvailable(external, 'rda') ? test : test.skip)('RDA converter packs and extracts a real archive', () => {
-    const input = path.join(root, 'input'), output = path.join(root, 'output'), archive = path.join(root, 'test.rda');
-    fs.mkdirSync(path.join(input, 'nested'), { recursive: true });
-    fs.writeFileSync(path.join(input, 'nested/example.txt'), 'RDA round trip');
-    runToolSync(external, 'rda', ['pack', '-v', '2', '-f', 'nested', '-r', '-y', '-o', archive, '-n'], { cwd: input, timeout: 30000 });
-    assert.ok(fs.existsSync(archive));
-    runToolSync(external, 'rda', ['extract', '-f', archive, '-y', '-o', output, '--filter', 'example\\.txt$', '-n'], { timeout: 30000 });
-    const files: string[] = [];
-    const walk = (folder: string) => { for (const entry of fs.readdirSync(folder, { withFileTypes: true })) {
-      const file = path.join(folder, entry.name);
-      if (entry.isDirectory()) { walk(file); } else { files.push(file); }
-    } };
-    walk(output);
-    assert.strictEqual(files.length, 1);
-    assert.strictEqual(fs.readFileSync(files[0], 'utf8'), 'RDA round trip');
-  });
+  for (const version of [1, 2]) {
+    (toolAvailable(external, 'rda') ? test : test.skip)(`RDA converter and index read real version ${version} archives`, () => {
+      const input = path.join(root, 'input'), output = path.join(root, 'output'), archive = path.join(root, 'test.rda');
+      fs.mkdirSync(path.join(input, 'nested'), { recursive: true });
+      fs.writeFileSync(path.join(input, 'nested/example.txt'), 'RDA round trip');
+      fs.writeFileSync(path.join(input, 'nested/exampleXtxt'), 'Should not match a literal path');
+      runToolSync(external, 'rda', ['pack', '-v', String(version), '-f', 'nested', '-r', '-y', '-o', archive, '-n'], { cwd: input, timeout: 30000 });
+      assert.ok(fs.existsSync(archive));
+      assert.deepStrictEqual(readRdaDirectory(archive).sort(), ['nested/example.txt', 'nested/exampleXtxt']);
+      assert.ok(rdaConsole.extract(archive, output, 'nested/example.txt', () => external));
+      const files: string[] = [];
+      const walk = (folder: string) => { for (const entry of fs.readdirSync(folder, { withFileTypes: true })) {
+        const file = path.join(folder, entry.name);
+        if (entry.isDirectory()) { walk(file); } else { files.push(file); }
+      } };
+      walk(output);
+      assert.strictEqual(files.length, 1);
+      assert.strictEqual(fs.readFileSync(files[0], 'utf8'), 'RDA round trip');
+    });
+  }
 });

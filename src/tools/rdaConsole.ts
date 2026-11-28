@@ -28,7 +28,7 @@ export function extract(rdaFilePath: string, outputPath: string, filter: string,
   try {
     output = runToolSync(asAbsolutePath('./external'), 'rda', [
       'extract', '-f', rdaFilePath,
-      '--filter', `^${filter}$`,
+      '--filter', `^${filter.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`,
       '-y', '-o', outputPath,
       '-n'
     ]);
