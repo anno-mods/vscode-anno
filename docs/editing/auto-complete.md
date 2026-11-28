@@ -7,9 +7,11 @@
 
 ![](./images/guid-utils.gif)
 
-Fields that reference assets prioritize GUIDs matching the properties or templates declared in the game metadata. Other assets remain available because pools and indirection can also be valid references. ModOp GUID selectors also offer asset suggestions. `Standard/GUID` offers the next GUID from your configured range.
+Fields that reference assets offer GUIDs matching the properties or templates declared in the game metadata. Potentially compatible mod templates, unresolved changes and pool references appear afterwards with an explanation. Known unrelated assets are omitted from the normal list. Choose **Search all assets…** to search every indexed GUID by number, name, template or mod; an explicitly typed GUID remains available even when it falls outside the suggested restrictions. ModOp GUID selectors also offer asset suggestions. `Standard/GUID` offers the next GUID from your configured range.
 
 Trigger the list manually with `Ctrl` + `Space`.
+
+For an explicit lookup outside the normal suggestions, run **Anno: Insert GUID from All Assets** from the Command Palette. This searches the complete current game and loaded mod index and inserts the selected GUID at your selection.
 
 ## Auto Completion
 
@@ -27,7 +29,7 @@ Template metadata and GUIDs are read from the configured game installation or ex
 
 Mod GUID suggestions track each source file. Editing, renaming or deleting an asset removes its old entry; removing an override reveals the underlying dependency or vanilla definition. Incomplete XML keeps the last valid snapshot until the document is parseable. Closing an unsaved document restores the on-disk definitions.
 
-Definitions currently come from vanilla game metadata; edits to template definitions made by mods are not applied to this metadata registry.
+Template definitions include the relevant mod and dependency patches evaluated by the native mod loader, including conditions, includes, replacements and removals. These effective template views are cached. If the changes cannot be evaluated reliably, the extension reports the uncertainty and retains potentially compatible mod references instead of assuming the vanilla template list is complete. Template restrictions guide suggestions; they do not make other numeric GUIDs invalid.
 
 ## Auto Include
 

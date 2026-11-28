@@ -9,6 +9,8 @@
 
 Displays name and template name of GUIDs.
 
+Reference annotations use the same property metadata as completion and hover, including literal reference-valued variables. A numeric value or familiar tag name alone does not make a field a reference. Asset identity labels and explicit ModOp GUID selectors are handled separately. Unknown fields and unavailable metadata do not produce guessed reference annotations.
+
 This feature will also consider Mod GUIDs, if they are either:
 - part of your own mod
 - part of a dependency mentioned in `modinfo.json` and installed into the game's `mods/` folder
@@ -25,7 +27,9 @@ Text is rejected inside known properties and containers that require child eleme
 
 If the required game metadata cannot be loaded, a warning explains that template validation is unavailable. XML syntax checking continues, while semantic checks and asset-value suggestions wait for metadata to recover. Check the configured game path and ensure the required archives are present. The warning clears when metadata becomes available again.
 
-Checks use declared game metadata. Asset references can pass through pools and other indirection, so property hints rank reference suggestions without rejecting otherwise valid GUIDs. Unsupported metadata types remain permissive rather than receiving guessed errors. Existing checks for common modding problems, such as outdated pools, remain active.
+Checks use declared game metadata. Asset references can pass through pools and other indirection, so property hints filter suggestions while retaining uncertain candidates and an explicit all-assets search. These hints do not reject otherwise valid GUIDs. Unsupported metadata types remain permissive rather than receiving guessed errors. Existing checks for common modding problems, such as outdated pools, remain active.
+
+When mod-template evaluation is unresolved, a warning explains that the effective template context is incomplete. Unknown-template and property-membership checks remain conservative until it can be evaluated, while unrelated field and XML checks continue.
 
 The live analysis on save still runs xmltest to verify patch execution and matching; this complements the template checks.
 

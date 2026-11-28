@@ -23,16 +23,20 @@ suite('template support in the VS Code extension host', () => {
         const install = path.join(root, `game-${game}`);
         const base = path.join(install, game === 8 ? 'data/base/config/export' : 'data/config/export/main/asset');
         fs.mkdirSync(base, { recursive: true });
-        fs.writeFileSync(path.join(base, 'assets.xml'), '<AssetList><Assets><Asset><Template>Text</Template><Values><Standard><GUID>15</GUID><Name>FixtureText</Name></Standard></Values></Asset></Assets></AssetList>');
-        fs.writeFileSync(path.join(base, 'templates.xml'), '<Templates><Template><Name>Factory</Name><Properties><Standard/><Factory/></Properties></Template></Templates>');
+        fs.writeFileSync(path.join(base, 'assets.xml'), '<AssetList><Assets><Asset><Template>Text</Template><Values><Standard><GUID>15</GUID><Name>FixtureText</Name></Standard><Text/></Values></Asset><Asset><Template>Product</Template><Values><Standard><GUID>16</GUID><Name>FixtureProduct</Name></Standard><Product/></Values></Asset><Asset><Template>Factory</Template><Values><Standard><GUID>17</GUID><Name>FixtureFactory</Name></Standard><Factory/></Values></Asset></Assets></AssetList>');
+        fs.writeFileSync(path.join(base, 'templates.xml'), '<Templates><Template><Name>Factory</Name><Properties><Standard/><Factory/></Properties></Template><Template><Name>Product</Name><Properties><Standard/><Product/></Properties></Template><Template><Name>Text</Name><Properties><Standard/><Text/></Properties></Template></Templates>');
         fs.writeFileSync(path.join(base, 'properties.xml'), '<Properties/>');
         fs.writeFileSync(path.join(base, game === 8 ? 'properties-meta.xml' : 'properties-toolone.xml'), `<Properties>
           <Property><Name>Standard</Name><ValueDefinition><Name>GUID</Name><DataType>Integer</DataType></ValueDefinition>
             <ValueDefinition><Name>Name</Name><DataType>String</DataType><Description>Asset label</Description></ValueDefinition></Property>
           <Property><Name>Factory</Name><ValueDefinition><Name>Enabled</Name><DataType>Boolean</DataType></ValueDefinition>
             <ValueDefinition><Name>Target</Name><DataType>Asset</DataType></ValueDefinition>
+            <ValueDefinition><Name>ProductTarget</Name><DataType>Asset</DataType><NeededProperty>Product</NeededProperty></ValueDefinition>
+            <ValueDefinition><Name>ProductTemplateTarget</Name><DataType>Asset</DataType><AllowedTemplates>Product</AllowedTemplates></ValueDefinition>
             <ValueDefinition><Name>Inputs</Name><DataType>Vector</DataType><Items><ValueDefinition><Name>Amount</Name><DataType>Integer</DataType></ValueDefinition></Items></ValueDefinition></Property>
           <Property><Name>Extra</Name><ValueDefinition><Name>Value</Name><DataType>String</DataType></ValueDefinition></Property>
+          <Property><Name>Product</Name><ValueDefinition><Name>Price</Name><DataType>Integer</DataType></ValueDefinition></Property>
+          <Property><Name>Text</Name><ValueDefinition><Name>LocaText</Name><DataType>String</DataType></ValueDefinition></Property>
         </Properties>`);
         const datasets = game === 8 ? path.join(install, 'data/base/config/game/datasets.xml') : path.join(base, 'datasets.xml');
         fs.mkdirSync(path.dirname(datasets), { recursive: true });
@@ -42,13 +46,16 @@ suite('template support in the VS Code extension host', () => {
         const filename = path.join(mod, game === 8 ? 'data/base/config/export/assets.xml' : 'data/config/export/main/asset/assets.xml');
         fs.mkdirSync(path.dirname(filename), { recursive: true });
         fs.writeFileSync(path.join(mod, 'modinfo.json'), JSON.stringify({ ModID: `asset-integration-${game}`, Anno: game }));
-        const source = '<ModOps><Asset><Template>Factory</Template><Values><Standard><Name>\n  plain_words\n</Name></Standard><Factory><Enabled>\n  bad\n</Enabled><Target></Target><Inputs>garbage</Inputs></Factory><Extra/></Values></Asset></ModOps>';
+        fs.writeFileSync(path.join(path.dirname(filename), 'templates.xml'), '<ModOps><ModOp Type="add" Path="/Templates"><Template><Name>CustomProduct</Name><Properties><Standard/><Product/></Properties></Template></ModOp></ModOps>');
+        const source = '<ModOps><Asset><Template>Factory</Template><Values><Standard><Name>\n  plain_words\n</Name></Standard><Factory><Enabled>\n  bad\n</Enabled><Target></Target><ProductTarget></ProductTarget><ProductTemplateTarget></ProductTemplateTarget><Inputs>garbage</Inputs></Factory><Extra/></Values></Asset></ModOps>';
         fs.writeFileSync(filename, source);
         let document = await vscode.workspace.openTextDocument(filename);
         document = await vscode.languages.setTextDocumentLanguage(document, 'anno-xml');
         await vscode.window.showTextDocument(document);
         await extension!.activate();
         assert.ok(extension!.isActive, 'extension must activate with an active mod and empty mods folder settings');
+        const templateItems = await vscode.commands.executeCommand<vscode.CompletionList>('vscode.executeCompletionItemProvider', document.uri, document.positionAt(source.indexOf('Factory')));
+        assert.ok(templateItems?.items.some(item => (typeof item.label === 'string' ? item.label : item.label.label) === 'CustomProduct'), 'mod template patches must be evaluated into template suggestions');
         const cursor = document.positionAt(source.indexOf('bad'));
         const items = await vscode.commands.executeCommand<vscode.CompletionList>('vscode.executeCompletionItemProvider', document.uri, cursor);
         const labels = items!.items.map(item => typeof item.label === 'string' ? item.label : item.label.label);
@@ -60,6 +67,14 @@ suite('template support in the VS Code extension host', () => {
         const targetCursor = document.positionAt(source.indexOf('<Target>') + '<Target>'.length);
         const targetItems = await vscode.commands.executeCommand<vscode.CompletionList>('vscode.executeCompletionItemProvider', document.uri, targetCursor);
         assert.ok(targetItems?.items.some(item => (typeof item.label === 'string' ? item.label : item.label.label) === 'FixtureText'), 'GUID completion must use the configured export for both games, including Text assets');
+        const completeTag = (tag: string) => vscode.commands.executeCommand<vscode.CompletionList>('vscode.executeCompletionItemProvider', document.uri,
+          document.positionAt(source.indexOf(`<${tag}>`) + tag.length + 2));
+        for (const tag of ['ProductTarget', 'ProductTemplateTarget']) {
+          const filtered = (await completeTag(tag))!.items;
+          assert.ok(filtered.some(item => item.insertText === '16'), 'compatible products must be suggested');
+          assert.ok(!filtered.some(item => item.insertText === '15' || item.insertText === '17'), 'unrelated vanilla assets must be omitted from restricted fields');
+          assert.ok(filtered.some(item => item.command?.command === 'anno-modding-tools.searchAllAssets'), 'restricted references must retain the search-all escape hatch');
+        }
         assert.strictEqual(vscode.workspace.getConfiguration('editor', { uri: document.uri, languageId: 'anno-xml' }).get('wordBasedSuggestions'), 'off');
         const textCursor = document.positionAt(source.indexOf('plain_words'));
         const textItems = await vscode.commands.executeCommand<vscode.CompletionList>('vscode.executeCompletionItemProvider', document.uri, textCursor);
@@ -83,6 +98,14 @@ suite('template support in the VS Code extension host', () => {
         assert.ok(renamed.includes('RenamedID') && !renamed.includes('TransientID'), 'renamed GUIDs must replace old suggestions');
         await replaceDocument(source);
         assert.ok(!(await targetLabels()).includes('RenamedID'), 'removed buffer GUIDs must disappear');
+        const customAsset = '<Asset><Template>CustomProduct</Template><Values><Standard><GUID>125</GUID><Name>FixtureCustomProduct</Name></Standard><Product/></Values></Asset>';
+        await replaceDocument(source.replace('</ModOps>', customAsset + '</ModOps>'));
+        for (const tag of ['ProductTarget', 'ProductTemplateTarget']) {
+          const custom = (await completeTag(tag))!.items.find(item => item.insertText === '125');
+          assert.ok(custom, 'mod-template assets must remain discoverable');
+          if (tag === 'ProductTemplateTarget') { assert.ok(/mod-template|uncertain|cannot be proven/i.test(custom!.detail ?? ''), 'nominal mod-template fallback must be labelled'); }
+        }
+        await replaceDocument(source);
         let diagnostics: readonly vscode.Diagnostic[] = [];
         for (let attempt = 0; attempt < 30; attempt++) {
           diagnostics = vscode.languages.getDiagnostics(document.uri);

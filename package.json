@@ -2,7 +2,7 @@
 	"name": "anno-modding-tools",
 	"displayName": "Anno Modding Tools",
 	"description": "Tools to create mods for Anno 1800 and Anno 117: Pax Romana.",
-	"version": "2.4.1",
+	"version": "2.4.2",
 	"publisher": "JakobHarder",
 	"repository": {
 		"type": "git",
@@ -212,6 +212,10 @@
 			{
 				"command": "anno-modding-tools.incrementAutoGuid",
 				"title": "Anno: Increment Auto GUID"
+			},
+			{
+				"command": "anno-modding-tools.searchAllAssets",
+				"title": "Anno: Insert GUID from All Assets"
 			},
 			{
 				"command": "anno-modding-tools.importLoca",

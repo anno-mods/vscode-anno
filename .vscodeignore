@@ -24,3 +24,7 @@ build/**
 # Include native setup instructions, not the tool build sources
 !docs/platforms.md
 tools/**
+
+# Runtime GUID indexes come from the configured game exports.
+generated/assets.json
+generated/guids.json
