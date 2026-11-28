@@ -516,7 +516,7 @@
 							"uri",
 							null
 						],
-						"markdownDescription": "Path to extracted Anno 1800 data, a folder containing `.rda` files, or the game installation. Used for comparison and live validation.\n\nFor extracted data, use `c:\\anno\\all-rda` if it contains `data\\config\\export\\main\\asset\\assets.xml`.",
+						"markdownDescription": "Path to your Anno 1800 installation. E.g. *'C:\\Program Files (x86)\\Ubisoft\\Ubisoft Game Launcher\\games\\Anno 1800'*.\n\nAlternatively, use extracted RDA data or a folder containing selected `.rda` files.",
 						"scope": "window"
 					}
 				}

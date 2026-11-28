@@ -48,12 +48,12 @@ by .NET 10. Linux builds target the distribution they are built on; the prepared
 CI build uses Ubuntu 22.04 as its baseline. Build on the host architecture (x64 or
 arm64); the script does not cross-compile.
 
-Set `anno.rdaFolder` (1800) to extracted data, an RDA folder or the game installation.
-Partial RDA selections work: each file comes from the newest available archive
+Set `anno.rdaFolder` (1800) or `anno.117.gamePath` (117) to the game installation
+or extracted data. Both read RDA files from `maindata/` on demand.
+For 117, a Steam/Proton installation must contain `Bin/Win64/Anno117.exe` and
+`maindata/config.rda`. For 1800, you can also select a folder of `.rda` files.
+Partial selections work: each file comes from the highest-numbered archive
 containing it. Files absent from that selection remain unavailable.
-For 117, set `anno.117.gamePath` to extracted data or the game installation.
-For 117, a Steam/Proton installation folder also works: choose the folder containing
-`Bin/Win64/Anno117.exe` and `maindata/config.rda`. RDA files are extracted on demand.
 Folder-specific settings are supported, including workspaces with both games.
 
 ## Checks

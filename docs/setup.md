@@ -8,7 +8,7 @@ Go into `File` > `Preferences` > `Settings` and search for `anno` to configure t
 
 - `Anno.117: Game Path`: Path to your Anno installation.
 
-  This can be either your normal game installation, with 'bin\win64\Anno117.exe'.
+  This can be your normal game installation, with `Bin/Win64/Anno117.exe` and `maindata/config.rda`.
 
   E.g. *'C:\Program Files (x86)\Ubisoft\Ubisoft Game Launcher\games\Anno 117'*.
 
@@ -23,14 +23,18 @@ Go into `File` > `Preferences` > `Settings` and search for `anno` to configure t
 
 ### Anno 1800
 
-- `Anno: Rda Folder`: Path to your game data.
+- `Anno: Rda Folder`: Path to your Anno installation.
 
-  Use your Anno 1800 installation, its `maindata/` folder, or a folder containing selected `.rda` files.
-  Files are extracted on demand. The highest-numbered archive containing each file wins.
-  You can keep only the archives you need; unavailable files cannot be validated or compared.
+  This can be your normal game installation, with `maindata/data*.rda`.
 
-  Existing extracted folders still work. E.g. *`c:\anno\all-rda`* if you have
+  E.g. *'C:\Program Files (x86)\Ubisoft\Ubisoft Game Launcher\games\Anno 1800'*.
+
+  Alternatively, it can be where you extracted all RDA files using the [RDAExplorer](https://github.com/lysannschlegel/RDAExplorer).
+
+  E.g. *`c:\anno\all-rda`* if you have
   *`c:\anno\all-rda\data\config\export\main\asset\assets.xml`* in that location.
+
+  You can also use a folder of selected `.rda` files. Each file is read from the highest-numbered archive containing it.
 
 - `Anno: Mods Folder`: Path to your `mods/` folder to deploy and resolve dependencies.
 
