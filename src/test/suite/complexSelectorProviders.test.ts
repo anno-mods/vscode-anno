@@ -106,6 +106,20 @@ suite('complex selector metadata providers', () => {
     const targets = h.targets(patch(influencePath, '<SubCategoryInfotip>1</SubCategoryInfotip><FreeAmount>2</FreeAmount>', '140797'));
     assert.deepStrictEqual(Array.from(targets.filter((target: any) => target.kind === 'reference'), (target: any) => target.guid), ['1']);
   });
+  test('SubCategoryInfotip excludes pools containing infotips unless their own properties match', async () => {
+    const registry = { ...metadata, templates: new Map(metadata.templates) };
+    registry.templates.set('AssetPool', { name: 'AssetPool', properties: ['Standard', 'AssetPool'] });
+    registry.templates.set('CustomInfoPool', { name: 'CustomInfoPool', properties: ['Standard', 'AssetPool', 'InfoTip'], modded: true });
+    const h = harness(registry);
+    h.symbols.set('3', { guid: '3', name: 'TooltipPool', template: 'AssetPool', poolTargets: ['1'] } as any);
+    h.symbols.set('4', { guid: '4', name: 'DynamicPool', template: 'AssetPool', poolTargetsUncertain: true } as any);
+    h.symbols.set('5', { guid: '5', name: 'OwnInfoTipPool', template: 'CustomInfoPool', modName: 'my-mod' } as any);
+    const items = await h.complete(patch(influencePath, '<SubCategoryInfotip>|</SubCategoryInfotip>', '140797'));
+    assert.deepStrictEqual(Array.from(items.filter((item: any) => /^\d+$/.test(item.insertText ?? '')), (item: any) => item.insertText).sort(), ['1', '5']);
+    assert.ok(labels(items).includes('Search all assets…'), 'excluded pools remain reachable through explicit all-assets search');
+    const exact = await h.complete(patch(influencePath, '<SubCategoryInfotip>3|</SubCategoryInfotip>', '140797'));
+    assert.ok(exact.find((item: any) => item.insertText === '3')?.detail.includes('Exact GUID'), 'an explicit GUID remains available without claiming compatibility');
+  });
   test('attribute predicates with slash/brackets do not change metadata location', async () => {
     const path = "/Values/InfluenceFeature/InfluenceConfig/*[@Name='a/b[c]' and not(@Disabled='1')]";
     assert.ok((await harness().hover(patch(path, '<FreeAmount>|</FreeAmount>', '140797'))).contents.value.includes('Integer'));

@@ -80,7 +80,7 @@ export namespace SymbolRegistry {
     try {
       const filename = rda.getAssetsXml(result.version, result.sourceFilePath);
       if (!filename || !fs.existsSync(filename)) { return; }
-      const revision = JSON.stringify([4, result.version, signature(filename)]);
+      const revision = JSON.stringify([5, result.version, signature(filename)]);
       const cacheFile = storagePath ? path.join(storagePath, 'symbols', createHash('sha256')
         .update(JSON.stringify([result.version, normalized(result.source)])).digest('hex') + '.json') : undefined;
       let assets: IAsset[] | undefined;
@@ -90,8 +90,8 @@ export namespace SymbolRegistry {
           if (cached.revision === revision && Array.isArray(cached.assets) && cached.assets.every((asset: IAsset) =>
             !!asset && typeof asset.guid === 'string' && ['name', 'template', 'baseAsset', 'english'].every(key =>
               (asset as any)[key] === undefined || typeof (asset as any)[key] === 'string')
-            && ['properties', 'poolTargets'].every(key => (asset as any)[key] === undefined || Array.isArray((asset as any)[key])
-              && (asset as any)[key].every((value: unknown) => typeof value === 'string')))) { assets = cached.assets; }
+            && (asset.properties === undefined || Array.isArray(asset.properties)
+              && asset.properties.every((value: unknown) => typeof value === 'string')))) { assets = cached.assets; }
         } catch { /* A missing or invalid index is rebuilt from the game. */ }
       }
       if (!assets) {

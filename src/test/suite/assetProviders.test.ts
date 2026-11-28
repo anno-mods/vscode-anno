@@ -156,13 +156,15 @@ suite('template-aware asset completion and validation', () => {
     assert.ok(!labels(references).includes('Bakery'), 'known unrelated vanilla assets are excluded');
     assert.strictEqual(h.symbolResolutions, 0, 'do not re-query the source for each completion candidate');
   });
-  test('keeps custom templates and indirect pools while hiding known unrelated assets', async () => {
-    const h = harness();
+  test('keeps custom-template fallback but excludes pools whose contents alone match', async () => {
+    const registry = { ...metadata, templates: new Map(metadata.templates) };
+    registry.templates.set('AssetPool', { name: 'AssetPool', properties: ['Standard', 'AssetPool'] });
+    const h = harness(7, registry);
     h.symbols.set('3', { guid: '3', name: 'CustomGoods', template: 'ModdedProduct', modName: 'CustomMod' } as any);
-    h.symbols.set('4', { guid: '4', name: 'GoodsPool', template: 'ProductPool', poolTargets: ['1'] } as any);
+    h.symbols.set('4', { guid: '4', name: 'GoodsPool', template: 'AssetPool', poolTargets: ['1'] } as any);
     const items = await h.complete(asset('<Factory><Input>|</Input></Factory>'));
     assert.ok(labels(items).includes('Bread'));
-    assert.ok(labels(items).includes('GoodsPool'));
+    assert.ok(!labels(items).includes('GoodsPool'));
     assert.ok(labels(items).includes('CustomGoods'));
     assert.ok(!labels(items).includes('Bakery'));
     assert.ok(items.find((item: any) => item.insertText === '3').detail, 'uncertain custom templates need a reason');

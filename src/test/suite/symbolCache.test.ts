@@ -101,6 +101,30 @@ suite('persistent document-scoped symbols', () => {
     assert.strictEqual(changed.parses, 1);
   });
 
+  test('old pool-graph snapshots rebuild without retaining unused target lists', () => {
+    const filename = data('pool-cache', [{ guid: '1', template: 'AssetPool' }]), paths = { 'doc.xml': filename };
+    harness(paths).registry.all(GameVersion.Anno8, 'doc.xml');
+    const folder = path.join(root, 'storage', 'symbols');
+    const cacheFile = path.join(folder, fs.readdirSync(folder)[0]);
+    const cached = JSON.parse(fs.readFileSync(cacheFile, 'utf8'));
+    const revision = JSON.parse(cached.revision);
+    revision[0] = 4;
+    cached.revision = JSON.stringify(revision);
+    cached.assets[0].poolTargets = ['15'];
+    cached.assets[0].poolTargetsUncertain = true;
+    fs.writeFileSync(cacheFile, JSON.stringify(cached));
+    const current = harness(paths);
+    const asset = current.registry.resolve('1', GameVersion.Anno8, 'doc.xml');
+    assert.strictEqual(current.parses, 1, 'pool-graph caches must be invalidated once');
+    assert.ok(!('poolTargets' in asset) && !('poolTargetsUncertain' in asset));
+    const refreshed = JSON.parse(fs.readFileSync(cacheFile, 'utf8'));
+    assert.strictEqual(JSON.parse(refreshed.revision)[0], 5);
+    assert.ok(!('poolTargets' in refreshed.assets[0]) && !('poolTargetsUncertain' in refreshed.assets[0]));
+    const warm = harness(paths);
+    warm.registry.all(GameVersion.Anno8, 'doc.xml');
+    assert.strictEqual(warm.parses, 0, 'rebuilt headers must remain reusable');
+  });
+
   test('source switching preserves independent warm registries and keeps games separate', () => {
     const paths = { 'first.xml': data('first', [{ guid: '1', template: 'First' }]), 'second.xml': data('second', [{ guid: '1', template: 'Second' }]) };
     const h = harness(paths);
