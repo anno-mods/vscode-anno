@@ -182,14 +182,66 @@ suite('persistent document-scoped symbols', () => {
     subscription.dispose();
   });
 
-  test('exact GUID patches mark capabilities uncertain without inventing assets', () => {
+  test('structural GUID patches mark capabilities uncertain without inventing assets', () => {
     const own = mod('patched', GameVersion.Anno8), file = path.join(own.path, 'assets.xml');
     const h = harness({ [file]: data('game', [{ guid: '1', template: 'Factory' }, { guid: '2', template: 'Product' }]) });
-    h.registry.scanText(own, '<ModOps><ModOp GUID="1" Add="/Product"/><ModOp Merge="@2/Product"/><ModOp Type="add" Path="//Asset[Values/Standard/GUID=\'999\']/Values"/></ModOps>', file);
+    h.registry.scanText(own, '<ModOps><ModOp GUID="1" Add="/"><Product/></ModOp><ModOp Remove="@2/Product"/><ModOp Type="add" Path="//Asset[Values/Standard/GUID=\'999\']/Values"/></ModOps>', file);
     assert.strictEqual(h.registry.resolve('1', GameVersion.Anno8, file).capabilitiesUncertain, true);
     assert.strictEqual(h.registry.resolve('2', GameVersion.Anno8, file).capabilitiesUncertain, true);
     assert.strictEqual(h.registry.resolve('999', GameVersion.Anno8, file), undefined);
     h.registry.scanText(own, '<ModOps/>', file);
+    assert.strictEqual(h.registry.resolve('1', GameVersion.Anno8, file).capabilitiesUncertain, undefined);
+  });
+
+  test('ordinary scalar and nested-field patches leave property capabilities known', () => {
+    const patches = [
+      '<ModOp GUID="1" Type="replace" Path="/Values/Factory/Amount"><Amount>2</Amount></ModOp>',
+      '<ModOp GUID="1" Add="/Factory"><Amount>2</Amount></ModOp>',
+      '<ModOp Merge="@1/Factory/Inputs/Item[Ingredient=\'2\']"><Amount>2</Amount></ModOp>',
+      '<ModOp GUID="1" Property="Factory" Add="/Inputs"><Item><Amount>2</Amount></Item></ModOp>',
+      '<ModOp GUID="1" Type="remove" Path="/Values/Factory/Amount"/>',
+      '<ModOp GUID="1" Merge="/Standard"><Name>Renamed</Name></ModOp>',
+      '<ModOp GUID="1" Merge="/"><Standard><Name>Renamed</Name></Standard></ModOp>',
+      '<ModOp GUID="1" Type="merge" Path="/"><Values><Standard><Name>Renamed</Name></Standard></Values></ModOp>',
+      '<ModOp Type="replace" Path="//Asset[Values/Standard/GUID=\'1\']/Values/Factory/Amount"><Amount>2</Amount></ModOp>'
+    ];
+    for (const patch of patches) { assert.deepStrictEqual(parseAssetPatchTargets('<ModOps>' + patch + '</ModOps>'), [], patch); }
+  });
+
+  test('capability-changing structure and uncertain selectors retain exact target flags', () => {
+    const patches = [
+      '<ModOp GUID="1" Add="/"><InfoTip/></ModOp>',
+      '<ModOp GUID="1" Type="merge" Path="/"><Values><InfoTip/></Values></ModOp>',
+      '<ModOp GUID="1" Remove="/Factory"/>',
+      '<ModOp GUID="1" Replace="/Factory"><InfoTip/></ModOp>',
+      '<ModOp GUID="1" Append="/Factory"><InfoTip/></ModOp>',
+      '<ModOp GUID="1" Property="Factory" Remove="/"/>',
+      '<ModOp GUID="1" Type="replace" Path="/Template"><Template>InfoTip</Template></ModOp>',
+      '<ModOp GUID="1" Type="remove" Path="/BaseAssetGUID"/>',
+      '<ModOp GUID="1" Type="add" Path="/Values/*"><InfoTip/></ModOp>',
+      '<ModOp GUID="1" Type="remove" Path="//Factory"/>',
+      '<ModOp GUID="1" Replace="/Factory/Amount/.."><InfoTip/></ModOp>',
+      '<ModOp GUID="1" Type="replace" Path="/Values/Standard/GUID"><GUID>2</GUID></ModOp>'
+    ];
+    for (const patch of patches) { assert.deepStrictEqual(parseAssetPatchTargets('<ModOps>' + patch + '</ModOps>'), ['1'], patch); }
+    assert.deepStrictEqual(parseAssetPatchTargets('<ModOps><ModOp Type="remove" Path="//Asset[Values/Standard/GUID=\'1\' or Template=\'Factory\']/Values/Factory"/></ModOps>'), [], 'OR selector does not identify a single target');
+    assert.deepStrictEqual(parseAssetPatchTargets('<ModOps><ModOp Type="remove" Path="//Asset[Values/Standard/GUID=\'1\']/Values/Factory"/></ModOps>'), ['1']);
+    assert.deepStrictEqual(parseAssetPatchTargets('<ModOps><ModOp Type="remove" Path="//Asset/Values/Factory[Standard/GUID=\'1\']"/></ModOps>'), [], 'a nested field predicate does not identify the owning asset');
+  });
+
+  test('scalar patch edits retain symbol snapshots while structural edits invalidate them', () => {
+    const own = mod('patch-events', GameVersion.Anno8), file = path.join(own.path, 'assets.xml');
+    const h = harness({ [file]: data('game', [{ guid: '1', template: 'Factory' }]) });
+    const source = '<ModOps><ModOp GUID="1" Merge="/Factory"><Amount>1</Amount></ModOp></ModOps>';
+    h.registry.scanText(own, source, file);
+    const view = h.registry.all(GameVersion.Anno8, file);
+    assert.strictEqual(view.get('1').capabilitiesUncertain, undefined);
+    h.registry.scanText(own, source.replace('<Amount>1', '<Amount>2'), file);
+    assert.strictEqual(h.registry.all(GameVersion.Anno8, file), view);
+    h.registry.scanText(own, '<ModOps><ModOp GUID="1" Add="/"><InfoTip/></ModOp></ModOps>', file);
+    assert.notStrictEqual(h.registry.all(GameVersion.Anno8, file), view);
+    assert.strictEqual(h.registry.resolve('1', GameVersion.Anno8, file).capabilitiesUncertain, true);
+    h.registry.scanText(own, source, file);
     assert.strictEqual(h.registry.resolve('1', GameVersion.Anno8, file).capabilitiesUncertain, undefined);
   });
 

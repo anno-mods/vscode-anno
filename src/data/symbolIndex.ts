@@ -74,19 +74,90 @@ export function readAssetSymbols(filename: string): IAsset[] {
   } finally { fs.closeSync(descriptor); }
 }
 
-/** Exact patch targets are uncertain capabilities until the loader evaluates their body. */
+/** Remove predicates without treating their quoted slashes as path separators. */
+function patchPath(value: string): { steps: string[]; predicates: string[]; simple: boolean } {
+  let clean = '', predicate = '', depth = 0, quote = '';
+  const predicates: string[] = [];
+  for (const character of value) {
+    if (quote) {
+      if (depth) { predicate += character; } else { clean += character; }
+      if (character === quote) { quote = ''; }
+    } else if (character === '"' || character === "'") {
+      quote = character;
+      if (depth) { predicate += character; } else { clean += character; }
+    } else if (character === '[') {
+      if (depth++) { predicate += character; }
+    } else if (character === ']') {
+      if (!depth) { return { steps: [], predicates, simple: false }; }
+      if (--depth) { predicate += character; } else {
+        if (clean.split('/').filter(Boolean).pop()?.trim() === 'Asset') { predicates.push(predicate); }
+        predicate = '';
+      }
+    } else if (depth) { predicate += character; }
+    else { clean += character; }
+  }
+  const steps = clean.split('/').filter(Boolean);
+  return { steps, predicates, simple: !quote && !depth && !clean.includes('//')
+    && steps.every(step => /^[A-Za-z_][\w.-]*$/.test(step) || step === '.' || step === '..') };
+}
+
+/** Only changes to asset structure can invalidate property capabilities. */
 export function parseAssetPatchTargets(text: string): string[] {
-  const targets = new Set<string>();
+  interface Patch { depth: number; guid?: string; selected: string[]; operation: string; uncertain: boolean; body: string[][]; }
+  const targets = new Set<string>(), tags: string[] = [], patches: Patch[] = [];
   const parser = sax.parser(true);
   parser.onerror = error => { throw error; };
   parser.onopentag = tag => {
-    if (tag.name !== 'ModOp') { return; }
-    const attributes = tag.attributes as Record<string, string>;
-    if (/^\d+$/.test(attributes.GUID ?? '')) { targets.add(attributes.GUID); }
-    const value = attributes.Path ?? attributes.Add ?? attributes.Merge ?? attributes.Replace ?? attributes.Remove ?? attributes.Append ?? attributes.Prepend ?? '';
-    const guid = value.match(/^@(\d+)(?:\/|$)/)?.[1]
-      ?? value.match(/(?:Values\/Standard\/GUID|Standard\/GUID)\s*=\s*(['"])(\d+)\1/)?.[2];
-    if (guid) { targets.add(guid); }
+    tags.push(tag.name);
+    if (tag.name === 'ModOp') {
+      const attributes = tag.attributes as Record<string, string>;
+      const shorthand = ['Add', 'Merge', 'Replace', 'Append', 'Prepend', 'Remove'].find(name => attributes[name] !== undefined);
+      const operation = (shorthand ?? attributes.Type ?? '').toLowerCase();
+      let value = attributes[shorthand ?? 'Path'] ?? '/';
+      let guid = /^\d+$/.test(attributes.GUID ?? '') ? attributes.GUID : undefined;
+      let base = attributes.Property ? ['Values', attributes.Property] : shorthand && guid ? ['Values'] : [];
+      const shortcut = value.match(/^@(\d+)(?=\/|$)/);
+      if (shortcut) { guid = shortcut[1]; value = value.slice(shortcut[0].length) || '/'; base = ['Values']; }
+      const parsed = patchPath(value);
+      // An equality inside OR/not/another predicate must not identify one exact target.
+      guid ??= parsed.predicates.map(predicate => predicate.match(/^\s*(?:Values\/Standard\/GUID|Standard\/GUID)\s*=\s*(['"])(\d+)\1\s*$/)?.[2]).find(Boolean);
+      const steps = parsed.steps;
+      // A leading //Asset is a definite asset anchor when the GUID predicate is exact.
+      const anchored = steps[0] === 'Asset' || steps.includes('Values');
+      let uncertain = !parsed.simple && !(value.startsWith('//Asset[') && !value.slice(2).replace(/\[[\s\S]*\]/g, '').includes('//') && parsed.steps.every(step => /^[A-Za-z_][\w.-]*$/.test(step)));
+      const selected: string[] = anchored ? [] : [...base];
+      for (const step of steps) { if (step === '..') { if (!selected.length) { uncertain = true; } selected.pop(); } else if (step !== '.') { selected.push(step); } }
+      if (selected[0] === 'Asset') { selected.shift(); }
+      patches.push({ depth: tags.length, guid, selected, operation, uncertain, body: [] });
+      return;
+    }
+    const current = patches[patches.length - 1];
+    if (current && tags.length <= current.depth + 3) { current.body.push(tags.slice(current.depth)); }
+  };
+  parser.onclosetag = name => {
+    const current = patches[patches.length - 1];
+    if (name === 'ModOp' && current?.depth === tags.length) {
+      patches.pop();
+      const { guid, selected, operation, body } = current;
+      if (guid) {
+        const known = ['add', 'merge', 'replace', 'append', 'prepend', 'remove', 'addnextsibling', 'addprevsibling', 'addafter', 'addbefore'];
+        const siblings = ['replace', 'append', 'prepend', 'addnextsibling', 'addprevsibling', 'addafter', 'addbefore'].includes(operation);
+        let changes = current.uncertain || !known.includes(operation);
+        if (!changes && selected[0] === 'Values') {
+          changes = selected.length === 1 ? operation === 'remove' || siblings || body.some(path => path[0] !== 'Standard' || path[1] === 'GUID')
+            : selected.length === 2 && (operation === 'remove' || siblings);
+          // Renaming an asset GUID changes the identities used by inherited references.
+          changes ||= selected[1] === 'Standard' && (selected[2] === 'GUID' || selected.length === 2 && body.some(path => path[0] === 'GUID'));
+        } else if (!changes && ['Template', 'BaseAssetGUID'].includes(selected[0])) { changes = true; }
+        else if (!changes && !selected.length) {
+          changes = operation === 'remove' || siblings || body.some(path =>
+            ['Template', 'BaseAssetGUID', 'Include', 'ModOp'].includes(path[0])
+            || path[0] === 'Values' && path.length >= 2 && (path[1] !== 'Standard' || path[2] === 'GUID'));
+        } else if (!changes) { changes = true; }
+        if (changes) { targets.add(guid); }
+      }
+    }
+    tags.pop();
   };
   parser.write(text).close();
   return [...targets];
