@@ -6,6 +6,7 @@ import * as path from 'path';
 import * as vm from 'vm';
 import { createRequire } from 'module';
 import { GameVersion } from '../../anno/gameVersion';
+import { writeRda } from '../rdaFixture';
 
 function load(relative: string, overrides: Record<string, unknown>): any {
   const filename = require.resolve(relative);
@@ -54,6 +55,21 @@ suite('document game data paths', () => {
     assert.strictEqual(GamePaths.isGamePathExtracted({ filePath: 'first.xml', version: GameVersion.Anno8 }), true);
     assert.strictEqual(GamePaths.isGamePathExtracted({ filePath: 'second.xml', version: GameVersion.Anno8 }), false);
     assert.strictEqual(GamePaths.isGamePathExtracted({ filePath: 'first.xml', version: GameVersion.Anno8 }), true);
+  });
+
+  test('keeps extracted 1800 paths compatible and accepts partial archive folders and installations', () => {
+    const { configs, GamePaths } = contexts();
+    const extracted = path.join(root, 'extracted'), archives = path.join(root, 'archives'), install = path.join(root, 'install');
+    fs.mkdirSync(path.join(extracted, 'data/config/export/main/asset'), { recursive: true });
+    writeRda(path.join(archives, 'data33.rda'), ['assets.xml']);
+    writeRda(path.join(install, 'maindata/data19.rda'), ['texts_portuguese.xml']);
+    for (const folder of [extracted, archives, install]) {
+      configs.set('1800.xml', { rdaFolder: folder });
+      const options = { filePath: '1800.xml', version: GameVersion.Anno7 };
+      assert.strictEqual(GamePaths.ensureGamePath(options), true);
+      assert.strictEqual(GamePaths.isGamePathExtracted(options), folder === extracted);
+      assert.strictEqual(GamePaths.getGamePath(options), folder);
+    }
   });
 
   test('keeps extracted RDA caches separate for different installations', () => {

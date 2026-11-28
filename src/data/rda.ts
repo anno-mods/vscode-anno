@@ -7,6 +7,7 @@ import * as anno from '../anno';
 import * as rdaConsole from '../tools/rdaConsole';
 import * as logger from '../utils/logger';
 import * as editor from '../editor';
+import { archiveSignature, findAnno1800File } from './rdaIndex';
 
 let _storageFolder: string;
 let _asAbsolutePath: (relative: string) => string
@@ -17,15 +18,12 @@ export function init(context: vscode.ExtensionContext) {
 }
 
 export function get(relativePath: string, version: anno.GameVersion, sourceFilePath?: string): string {
-  if (version === anno.GameVersion.Anno8 && !editor.isGamePathExtracted({ version, filePath: sourceFilePath })) {
+  if (!editor.isGamePathExtracted({ version, filePath: sourceFilePath })) {
     return extractFromRda(relativePath, version, sourceFilePath);
   }
   else {
     return selectFromFolder(relativePath, version, sourceFilePath);
   }
-
-  logger.error(`Couldn't find '${relativePath}'`);
-  return relativePath;
 }
 
 export function getPatchTarget(filePath: string, version: anno.GameVersion, modRoot?: string): string {
@@ -62,33 +60,40 @@ export function getAssetsXml(version: anno.GameVersion) {
 function extractFromRda(relativePath: string, version: anno.GameVersion, sourceFilePath?: string) {
   const options = { version, filePath: sourceFilePath };
   const gamePath = editor.getGamePath(options);
-  const rdaName = path.basename(path.dirname(relativePath)) === 'infotips' ? 'infotips.rda' : 'config.rda';
-  if (!gamePath) { return `<anno.${editor.getGamePathSetting(options)}>/maindata/${rdaName}:${relativePath}`; }
-  const identity = createHash('sha256').update(path.resolve(gamePath)).digest('hex').slice(0, 16);
-  const rdaCachePath = path.join(_storageFolder, 'rda' + version.toString(), identity);
-  const absolutePath = path.join(rdaCachePath, relativePath);
-
-  const rdaPath = path.join(gamePath, 'maindata', rdaName);
-
-  if (fs.existsSync(absolutePath)) {
-    const rdaTimestamp = fs.statSync(rdaPath);
-    const fileTimestamp = fs.statSync(absolutePath);
-    if (rdaTimestamp.mtime < fileTimestamp.mtime) {
-      return absolutePath;
+  const missing = `<anno.${editor.getGamePathSetting(options)}>/${relativePath}`;
+  if (!gamePath) { return missing; }
+  try {
+    relativePath = relativePath.replace(/\\/g, '/');
+    let rdaPath: string;
+    if (version === anno.GameVersion.Anno7) {
+      const match = findAnno1800File(gamePath, relativePath);
+      if (!match) { return missing; }
+      rdaPath = match.archive;
+      relativePath = match.relativePath;
+    } else {
+      const rdaName = path.posix.dirname(relativePath).endsWith('/infotips') ? 'infotips.rda' : 'config.rda';
+      rdaPath = path.join(gamePath, 'maindata', rdaName);
     }
-    else {
-      // rda is newer, let's update
-      fs.rmSync(absolutePath);
+    if (relativePath.startsWith('/') || relativePath.split('/').includes('..') || /^[a-z]:/i.test(relativePath)) {
+      throw new Error(`Invalid game data path: ${relativePath}`);
     }
+    // Archive identity and metadata invalidate old files even after a change of archive selection.
+    const identity = createHash('sha256').update(archiveSignature(rdaPath)).digest('hex').slice(0, 24);
+    const cache = path.join(_storageFolder, 'rda' + version.toString(), identity);
+    const absolutePath = path.join(cache, relativePath);
+    if (fs.existsSync(absolutePath)) { return absolutePath; }
+    fs.mkdirSync(cache, { recursive: true });
+    const staging = fs.mkdtempSync(path.join(cache, '.extract-'));
+    try {
+      if (!rdaConsole.extract(rdaPath, staging, relativePath, _asAbsolutePath)) { return missing; }
+      fs.mkdirSync(path.dirname(absolutePath), { recursive: true });
+      fs.renameSync(path.join(staging, relativePath), absolutePath);
+    } finally { fs.rmSync(staging, { recursive: true, force: true }); }
+    return absolutePath;
+  } catch (error: any) {
+    logger.error(`Couldn't read '${relativePath}' from '${gamePath}': ${error.message}`);
+    return missing;
   }
-
-  const success = rdaConsole.extract(rdaPath, rdaCachePath, relativePath, _asAbsolutePath)
-  if (!success) {
-    logger.error(`Couldn't extract '${relativePath}' from 'maindata/${rdaName}'`);
-    return `<anno.${editor.getGamePathSetting(options)}>/maindata/${rdaName}:${relativePath}`;
-  }
-
-  return absolutePath;
 }
 
 function selectFromFolder(relativePath: string, version: anno.GameVersion, sourceFilePath?: string) {

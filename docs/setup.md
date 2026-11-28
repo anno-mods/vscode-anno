@@ -23,11 +23,13 @@ Go into `File` > `Preferences` > `Settings` and search for `anno` to configure t
 
 ### Anno 1800
 
-- `Anno: Rda Folder`: Path to your extracted RDA data.
+- `Anno: Rda Folder`: Path to your game data.
 
-  Set it to where you extracted all RDA files using the [RDAExplorer](https://github.com/lysannschlegel/RDAExplorer).
+  Use your Anno 1800 installation, its `maindata/` folder, or a folder containing selected `.rda` files.
+  Files are extracted on demand. The highest-numbered archive containing each file wins.
+  You can keep only the archives you need; unavailable files cannot be validated or compared.
 
-  E.g. *`c:\anno\all-rda`* if you have
+  Existing extracted folders still work. E.g. *`c:\anno\all-rda`* if you have
   *`c:\anno\all-rda\data\config\export\main\asset\assets.xml`* in that location.
 
 - `Anno: Mods Folder`: Path to your `mods/` folder to deploy and resolve dependencies.

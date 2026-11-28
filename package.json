@@ -516,7 +516,7 @@
 							"uri",
 							null
 						],
-						"markdownDescription": "Path to extracted RDA data.\nIt is used for compare and live error features.\n\nUse `c:\\anno\\all-rda` if you have `c:\\anno\\all-rda\\data\\config\\export\\main\\asset\\assets.xml`.",
+						"markdownDescription": "Path to extracted Anno 1800 data, a folder containing `.rda` files, or the game installation. Used for comparison and live validation.\n\nFor extracted data, use `c:\\anno\\all-rda` if it contains `data\\config\\export\\main\\asset\\assets.xml`.",
 						"scope": "window"
 					}
 				}

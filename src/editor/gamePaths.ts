@@ -6,6 +6,7 @@ import * as vscode from 'vscode';
 
 import * as modContext from './modContext';
 import * as anno from '../anno';
+import { anno1800Archives } from '../data/rdaIndex';
 
 const ANNO8_SEARCH_PATHS = [
   `C:\\Program Files (x86)\\Ubisoft\\Ubisoft Game Launcher\\games\\Anno 117`,
@@ -158,13 +159,12 @@ export class GamePaths {
     if (version === anno.GameVersion.Anno7) {
       const annoMods: string | undefined = config.get<string>('rdaFolder');
 
-      const validPath = annoMods !== undefined && annoMods !== "" && fs.existsSync(annoMods);
-      valid = validPath && fs.existsSync(path.join(annoMods, anno.ANNO7_ASSETS_PATH));
+      valid = !!annoMods && (fs.existsSync(path.join(annoMods, anno.ANNO7_ASSETS_PATH)) || anno1800Archives(annoMods).length > 0);
 
       if (!valid) {
         const goSettings = 'Change Settings';
         (async() => {
-          const chosen = await vscode.window.showErrorMessage("`anno.rdaFolder` is not set up correctly.\n\nIt does not contain `" + anno.ANNO7_ASSETS_PATH + "`.", goSettings);
+          const chosen = await vscode.window.showErrorMessage("`anno.rdaFolder` is not set up correctly.\n\nChoose extracted data, a folder containing `.rda` files, or an Anno 1800 installation.", goSettings);
           if (chosen === goSettings) {
             vscode.commands.executeCommand('workbench.action.openSettings', 'anno.rdaFolder');
           }
@@ -174,10 +174,6 @@ export class GamePaths {
     }
     else if (version === anno.GameVersion.Anno8) {
       const annoMods: string | undefined = config.get<string>('117.gamePath');
-
-      // TODO rda files are not supported yet
-      // const validPath = annoMods !== undefined && annoMods !== "" && fs.existsSync(annoMods);
-      // const validExtractedPath = validPath && fs.existsSync(path.join(annoMods, utils.ANNO8_ASSETS_PATH));
 
       const validGamePath = annoMods !== undefined && annoMods !== "" && GamePaths.isValidGamePath(annoMods);
 
@@ -304,7 +300,11 @@ export class GamePaths {
 
   public static isGamePathExtracted(options?: GamePathOptions): boolean {
     const version = options?.version ?? modContext.getVersion();
-    if (version === anno.GameVersion.Anno7) { return true; }
+    if (version === anno.GameVersion.Anno7) {
+      const folder = GamePaths.getGamePath(options);
+      // Preserve the extracted-folder layout, including partial extractions.
+      return !!folder && fs.existsSync(path.join(folder, anno.ANNO7_ASSETS_PATH));
+    }
     if (version === anno.GameVersion.Anno8) {
       const gamePath = GamePaths.getGamePath(options);
       return gamePath !== undefined && GamePaths.isExtractedGamePath(gamePath);
