@@ -23,6 +23,8 @@ Press `Ctrl` + `Space` inside an asset or property, including blank lines, parti
 
 Ordinary text and numeric fields return no suggestions. Hover over a field or value to see its type, description, default and available bounds. Boolean and enum fields still offer their valid values. Generic word-based suggestions are disabled by default for Anno ModOps XML; an explicit user setting can override this.
 
+Inline `AutoCreateAsset` template names use the same property-based compatibility rules as GUID suggestions. Known unrelated mod templates are omitted and rejected by validation; custom templates with a compatible property shape remain available with a fallback explanation.
+
 Context comes from explicit templates, base assets, and supported ModOp selectors and paths. Ambiguous XPath contexts use conservative suggestions and validation.
 
 Supported selectors include descendant paths such as `//Cost`, predicates that filter values or attributes, and wildcard children resolved through the property metadata. Positive `self::` alternatives can narrow wildcard matches. When several definitions remain possible, child suggestions combine their fields; GUID suggestions and annotations require agreement that the value is a reference. Validation reports a problem only when the candidate definitions rule it out. Unsupported or oversized selectors remain uncertain.
@@ -31,7 +33,11 @@ Selector caches are bounded and shared across documents. They retain small parse
 
 Template metadata and GUIDs are read from the configured game installation or extracted data for both games, including text and audio assets. Parsed metadata and GUID indexes are cached in VS Code extension storage. Source signatures are checked on startup/use; new, replaced or removed Anno 117 patch RDAs invalidate the metadata cache. An unchanged startup reuses cached data without reparsing the XML. The first load after an update rebuilds the affected caches.
 
+Archive extraction, XML indexing and persistent cache loading run in a pool of at most two background workers. Native mod-template evaluation runs asynchronously. GUID features wait for the shared load while the extension host remains available for other work; cancelling one request does not cancel another request's shared load.
+
 Mod GUID suggestions track each source file. Editing, renaming or deleting an asset removes its old entry; removing an override reveals the underlying dependency or vanilla definition. Incomplete XML keeps the last valid snapshot until the document is parseable. Closing an unsaved document restores the on-disk definitions.
+
+Ordinary files in the same mod share a symbol snapshot. When duplicate GUID definitions require active-file precedence, the source retains at most three context snapshots and evicts the least recently used. Manifest saves and external manifest changes refresh dependency scopes and game selection.
 
 Template definitions include the relevant mod and dependency patches evaluated by the native mod loader, including conditions, includes, replacements and removals. These effective template views are cached. If the changes cannot be evaluated reliably, the extension reports the uncertainty and retains candidates supported by available property or template evidence. It does not expand the normal list to every asset; unproven candidates remain accessible through **Search all assets…**. Scalar edits do not make an asset's property capabilities uncertain. Template restrictions guide suggestions; they do not make other numeric GUIDs invalid.
 
