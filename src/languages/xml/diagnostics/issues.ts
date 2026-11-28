@@ -194,7 +194,8 @@ export function refresh(context: vscode.ExtensionContext, parsed: StaticAnalysis
     var line, comment;
     [ line, inComment, comment ] = xml.removeComments(lineOfText.text, inComment);
 
-    if (comment.trim()) {
+    // The tolerant asset parser owns XML syntax diagnostics in custom language mode.
+    if (comment.trim() && parsed.document.languageId !== 'anno-xml') {
       const [ problem, found ] = utils.indexOfFirst(comment, '<!--', '--');
       if (problem >= 0) {
         const range = new vscode.Range(lineIndex, problem, lineIndex, problem + found.length);

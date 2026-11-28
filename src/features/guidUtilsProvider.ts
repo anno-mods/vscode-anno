@@ -291,9 +291,10 @@ function provideCompletionItems(document: vscode.TextDocument, position: vscode.
   const useAnyTemplate = isXpath;
   const templates = useAnyTemplate ? undefined : AllGuidCompletionItems.getAllowedTemplates(keyword.name, path?.replace(/\./g, '/'));
 
-  const symbols = SymbolRegistry.all();
+  const version = editor.ModContext.getForDocument(document).version;
+  const symbols = SymbolRegistry.all(version, document.fileName);
   for (const symbol of symbols.values()) {
-    SymbolRegistry.resolveTemplate(symbol);
+    SymbolRegistry.resolveTemplate(symbol, version, document.fileName);
 
     if (templates && symbol.template && !templates?.has(symbol.template) &&
       !(symbol.template.indexOf('Building') >= 0 && templates.has('OrnamentalBuilding'))) {

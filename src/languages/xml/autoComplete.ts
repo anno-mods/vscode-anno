@@ -9,6 +9,9 @@ import { GuidCounter } from '../../features/guidCounter';
 import * as editor from '../../editor';
 import * as text from '../../editor/text';
 import { SymbolRegistry } from '../../data/symbols';
+import { getForDocument } from '../../editor/modContext';
+import { completionRange, ownsCompletion } from './assetCompletion';
+import { resolveAssetContext } from './assetContext';
 
 function getModOpCompletion(gameVersion: anno.GameVersion, skipOpenBracket: boolean, nextOpenClose?: text.OpenClosePosition) {
   const startingBracket = skipOpenBracket ? '' : '<';
@@ -328,11 +331,20 @@ export function activate() {
   const provider = vscode.languages.registerCompletionItemProvider(
     { language: 'anno-xml', scheme: 'file' },
     {
-      provideCompletionItems(document, position, token, context) {
+      async provideCompletionItems(document, position, token, context) {
         const nodeInfo = text.getAutoCompletePath(document, position);
 
-        const gameVersion = editor.ModContext.getVersion();
+        const gameVersion = getForDocument(document).version;
         const type = xml.getPatchType(document.uri.fsPath);
+
+        const assetContext = resolveAssetContext(document, document.offsetAt(position));
+        if (assetContext.kind === 'value' && assetContext.propertyName === 'Standard' && assetContext.fieldPath.join('/') === 'GUID') {
+          GuidCounter.use(document.uri, gameVersion);
+          return GuidCounter.getCompletionItems().map(item => {
+            item.range = completionRange(document, position, assetContext.replaceStart, assetContext.replaceEnd);
+            return item;
+          });
+        }
 
         if (!nodeInfo.path && !nodeInfo.tag && nodeInfo.type !== 'freshOpen') {
           return [];
@@ -362,7 +374,7 @@ export function activate() {
 
           if (nodeInfo.attribute === 'Path' || nodeInfo.attribute === 'Content'
             || nodeInfo.attribute === 'Add' || nodeInfo.attribute === 'Remove'
-            || nodeInfo.attribute === 'Append' || nodeInfo.attribute === 'Prepand'
+            || nodeInfo.attribute === 'Append' || nodeInfo.attribute === 'Prepend'
             || nodeInfo.attribute === 'Insert' || nodeInfo.attribute === 'Merge'
             || nodeInfo.attribute === 'Replace' || nodeInfo.attribute === 'Condition') {
             if (nodeInfo.lastSpecialCharacter === '@' || nodeInfo.lastSpecialCharacter === '='
@@ -380,20 +392,22 @@ export function activate() {
           return [];
         }
 
+        if (await ownsCompletion(document, position) || token.isCancellationRequested) { return []; }
+
         // TODO for now allow any tag
         // if (!nodePath.endsWith('.GUID')) {
         //   return [];
         // }
 
-        GuidCounter.use(document.uri);
+        GuidCounter.use(document.uri, gameVersion);
 
         const items: vscode.CompletionItem[] = [];
 
         items.push(...GuidCounter.getCompletionItems());
 
-        const symbols = SymbolRegistry.all();
+        const symbols = SymbolRegistry.all(gameVersion, document.fileName);
         for (const symbol of symbols.values()) {
-          SymbolRegistry.resolveTemplate(symbol);
+          SymbolRegistry.resolveTemplate(symbol, gameVersion, document.fileName);
 
           if (symbol.template === 'Sequence' ||
             symbol.template === 'Objective' ||
