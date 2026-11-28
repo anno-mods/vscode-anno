@@ -7,7 +7,7 @@
 
 ![](./images/guid-utils.gif)
 
-Fields that reference assets offer GUIDs matching the properties or templates declared in the game metadata. Potentially compatible mod templates, unresolved changes and pool references appear afterwards with an explanation. Known unrelated assets are omitted from the normal list. Choose **Search all assets…** to search every indexed GUID by number, name, template or mod; an explicitly typed GUID remains available even when it falls outside the suggested restrictions. ModOp GUID selectors also offer asset suggestions. `Standard/GUID` offers the next GUID from your configured range.
+Fields that reference assets offer GUIDs matching the properties or templates declared in the game metadata. Potentially compatible mod templates and unresolved changes appear afterwards with an explanation. Pools follow the same rules as other assets: their own template and properties must match, rather than the properties of their contents. Known unrelated assets are omitted from the normal list. Choose **Search all assets…** to search every indexed GUID by number, name, template or mod; an explicitly typed GUID remains available even when it falls outside the suggested restrictions. ModOp GUID selectors also offer asset suggestions. `Standard/GUID` offers the next GUID from your configured range.
 
 Trigger the list manually with `Ctrl` + `Space`.
 
