@@ -46,6 +46,7 @@ export class ModInfo {
   readonly path: string;
   readonly game: anno.GameVersion;
   readonly filename: string | undefined;
+  readonly isValid: boolean;
 
   /** filePath: modinfo.json or folder containing one */
   static readVersion(filePath: string) : anno.GameVersion {
@@ -60,6 +61,7 @@ export class ModInfo {
     let id: string | undefined;
     let modInfo: any;
     let game: anno.GameVersion = anno.GameVersion.Anno7;
+    let isValid = false;
 
     const fstat = fs.statSync(filePath);
     var modinfoPath: string | undefined;
@@ -86,7 +88,9 @@ export class ModInfo {
     }
 
     try {
-      modInfo = jsonc.parse(fs.readFileSync(modinfoPath, 'utf8'));
+      const errors: jsonc.ParseError[] = [];
+      modInfo = jsonc.parse(fs.readFileSync(modinfoPath, 'utf8'), errors, { allowTrailingComma: true });
+      isValid = errors.length === 0 && modInfo !== null && typeof modInfo === 'object' && !Array.isArray(modInfo);
       id = modInfo?.ModID;
       if (modInfo && modInfo.Anno === undefined && fs.existsSync(path.join(modPath, "data/base/config"))) {
         // try to detect Anno8 if the file is valid but doesn't contain a version yet
@@ -104,15 +108,16 @@ export class ModInfo {
       id = path.basename(modPath);
     }
 
-    return new ModInfo(id, modPath, modInfo, game, path.basename(modinfoPath));
+    return new ModInfo(id, modPath, modInfo, game, path.basename(modinfoPath), isValid);
   }
 
-  private constructor(id: string, path: string, modInfo: any, game: anno.GameVersion, filename: string) {
+  private constructor(id: string, path: string, modInfo: any, game: anno.GameVersion, filename: string, isValid: boolean) {
     this.id = id;
     this.path = path;
     this.modInfo_ = modInfo;
     this.game = game;
     this.filename = filename;
+    this.isValid = isValid;
 
     this.version = new Version(this.modInfo_?.Version);
     this.normalizeDependencyBundles();

@@ -30,6 +30,26 @@ suite('builder configuration', () => {
     return file;
   }
 
+  for (const content of ['', 'null', '[]', '42', '{"ModID":"test","converter":[]']) {
+    test(`rejects invalid metadata ${JSON.stringify(content)} before writing output`, async () => {
+      const file = path.join(root, 'modinfo.json');
+      fs.writeFileSync(file, content);
+      const output = path.join(root, 'output');
+
+      assert.strictEqual(await builder.build(file, output), false);
+      assert.ok(errors.some(message => message.includes('Errors in modinfo.json')));
+      assert.ok(!fs.existsSync(output));
+      assert.ok(!fs.existsSync(path.join(root, '.modcache')));
+    });
+  }
+
+  test('accepts JSONC comments and trailing commas', async () => {
+    const file = path.join(root, 'modinfo.jsonc');
+    fs.writeFileSync(file, '{ // build configuration\n"ModID":"test", "converter":[], }');
+    assert.strictEqual(await builder.build(file, path.join(root, 'output')), true);
+    assert.deepStrictEqual(errors, []);
+  });
+
   for (const src of ['src', '.', ['src', 'shared'], [], '', null]) {
     test(`rejects configured src ${JSON.stringify(src)} before writing output`, async () => {
       const file = writeMod(root, { src });

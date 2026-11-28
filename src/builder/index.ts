@@ -53,7 +53,7 @@ export class ModBuilder {
   public async build(filePath: string, targetFolder?: string): Promise<boolean> {
     this._logger.log('Build ' + filePath);
     const modinfo = anno.ModInfo.read(filePath);
-    if (!modinfo) {
+    if (!modinfo?.isValid) {
       this._logger.error('Errors in modinfo.json: ' + path.dirname(filePath));
       return false;
     }
