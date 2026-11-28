@@ -233,8 +233,8 @@
                   "type": "object",
                   "properties": {
                     "default": {
-                      "description": "Default to be used when there's no user choice yet.",
-                      "type": [ "string", "number", "boolean" ]
+                      "description": "Default to be used when there's no user choice yet. Quote numeric defaults as strings.",
+                      "type": [ "string", "boolean" ]
                     }
                   },
                   "required": [ "default" ]
