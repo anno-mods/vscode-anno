@@ -7,17 +7,19 @@ import * as anno from '../anno';
 import { ModRegistry } from '../data/modRegistry';
 import * as logger from '../utils/logger';
 
-const XMLTEST1800_PATH = "./external/xmltest1800.exe";
-const XMLTEST117_PATH = "./external/xmltest117.exe";
+function executable(version: anno.GameVersion): string {
+  const name = version === anno.GameVersion.Anno8 ? 'xmltest117' : 'xmltest1800';
+  return _asAbsolutePath(`./external/${name}${process.platform === 'win32' ? '.exe' : ''}`);
+}
 
-let _asAbsolutePath: (relative: string) => string
+let _asAbsolutePath: (relative: string) => string;
 
 export function init(asAbsolutePath: (relative: string) => string) {
   _asAbsolutePath = asAbsolutePath;
 }
 
 export function test(testFolder: string, modFolder: string, patchFile: string, tempFolder: string) {
-  const tester = _asAbsolutePath(XMLTEST117_PATH);
+  const tester = executable(anno.ModInfo.readVersion(modFolder));
   let result = true;
 
   const inputFiles = glob.sync('**/*-input.xml', { cwd: testFolder, nodir: true });
@@ -119,7 +121,7 @@ export function fetchIssues(vanillaXml: string, modPath: string, mainPatchFile: 
     const modInfo = anno.ModInfo.read(modPath);
     const root = modInfo ? [ '-m', modInfo.path ] : [];
     const version = modInfo?.game || anno.GameVersion.Auto;
-    const tester = _asAbsolutePath(version === anno.GameVersion.Anno8 ? XMLTEST117_PATH : XMLTEST1800_PATH);
+    const tester = executable(version);
 
     let prepatch = modInfo?.getRequiredLoadAfter().map(e => ['-p', e]) ?? [];
 
@@ -190,7 +192,7 @@ export function diff(originalPath: string, patchContent: string, patchFilePath: 
   // TODO modInfo is usually already available, pass as argument
   const modInfo = anno.ModInfo.read(modPath);
   const version = modInfo?.game || anno.GameVersion.Auto;
-  const differ = _asAbsolutePath(version === anno.GameVersion.Anno8 ? XMLTEST117_PATH : XMLTEST1800_PATH);
+  const differ = executable(version);
 
   let prepatch = modInfo?.getRequiredLoadAfter().map(e => ['-p', e]) ?? [];
   if (prepatch && modsFolder) {
@@ -278,8 +280,8 @@ function _sameWhenMinimized(expectation: string, patched: string) {
   return true;
 }
 
-export function show(guid: string|number, filePath: string) {
-  const differ = _asAbsolutePath(XMLTEST117_PATH);
+export function show(guid: string|number, filePath: string, version: anno.GameVersion) {
+  const differ = executable(version);
 
   try {
     const res = child.execFileSync(differ, ['-c', 'show', filePath, guid.toString()]);

@@ -27,7 +27,7 @@ const vanillaAssetContentProvider = new (class implements vscode.TextDocumentCon
     }
     const guid = match[0];
 
-    return xmltest.show(guid, vanillaPath);
+    return xmltest.show(guid, vanillaPath, version);
   }
 })();
 
@@ -49,7 +49,7 @@ const infotipContentProvider = new (class implements vscode.TextDocumentContentP
     }
     const guid = match[0];
 
-    return xmltest.show(guid, vanillaPath);
+    return xmltest.show(guid, vanillaPath, version);
   }
 })();
 

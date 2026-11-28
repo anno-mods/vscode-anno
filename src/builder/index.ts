@@ -170,7 +170,11 @@ export class ModBuilder {
     if (fs.existsSync(testInputFolder)) {
       this._logger.log(`Run tests from ${testInputFolder}`);
 
-      const testTarget = path.join(outFolder, 'data/config/export/main/asset/assets.xml');
+      const testTarget = anno.getAssetsXmlPath(outFolder, modinfo.game);
+      if (!testTarget) {
+        this._logger.error(`Cannot find assets.xml in ${outFolder}`);
+        return false;
+      }
 
       this._logger.log(`cache: ${cache}`);
 
