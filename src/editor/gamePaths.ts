@@ -1,5 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
+import * as os from 'os';
+import { isAnno117Installation, isExtractedAnno117Path } from '../anno/paths';
 import * as vscode from 'vscode';
 
 import * as modContext from './modContext';
@@ -56,7 +58,7 @@ export class GamePaths {
   }
 
   public static ensureModsFolder(options?: { filePath?: string, version?: anno.GameVersion }): boolean {
-    const modsFolder = GamePaths.getModsFolder();
+    const modsFolder = GamePaths.getModsFolder(options);
 
     const version = options?.version ?? modContext.getVersion();
     const pathSetting = (version === anno.GameVersion.Anno8) ? 'anno.117.modsFolder' : 'anno.modsFolder';
@@ -258,6 +260,17 @@ export class GamePaths {
       }
     }
 
+    const home = os.homedir();
+    const steamFolders = process.platform === 'darwin'
+      ? [path.join(home, 'Library/Application Support/Steam/steamapps/common')]
+      : [path.join(home, '.local/share/Steam/steamapps/common'), path.join(home, '.steam/steam/steamapps/common')];
+    for (const folder of steamFolders) {
+      if (!fs.existsSync(folder)) { continue; }
+      for (const entry of fs.readdirSync(folder, { withFileTypes: true })) {
+        const candidate = path.join(folder, entry.name);
+        if (entry.isDirectory() && isAnno117Installation(candidate)) { return candidate; }
+      }
+    }
     return undefined;
   }
 
@@ -271,17 +284,11 @@ export class GamePaths {
   }
 
   static isValidGamePath(folderPath: string, archiveOnly: boolean = false): boolean {
-    const executable = fs.existsSync(path.join(folderPath, "Bin\\Win64\\Anno117.exe"))
-      || fs.existsSync(path.join(folderPath, "Bin\\Win64\\Anno8.exe"));
-    const config = fs.existsSync(path.join(folderPath, "maindata\\config.rda"));
-
-    const assets = !archiveOnly && fs.existsSync(path.join(folderPath, anno.ANNO8_ASSETS_PATH, 'assets.xml'));
-
-    return assets || (executable && config);
+    return (!archiveOnly && isExtractedAnno117Path(folderPath)) || isAnno117Installation(folderPath);
   }
 
   static isExtractedGamePath(folderPath: string): boolean {
-    return fs.existsSync(path.join(folderPath, anno.ANNO8_ASSETS_PATH, 'assets.xml'));
+    return isExtractedAnno117Path(folderPath);
   }
 
   static _isGamePathExtracted7: boolean | undefined = undefined;
