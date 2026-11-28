@@ -6,23 +6,23 @@ import * as path from 'path';
 import * as vm from 'vm';
 import { createRequire } from 'module';
 import { GameVersion } from '../../anno/gameVersion';
+import { parseAssetSymbols, readAssetSymbols } from '../../data/symbolIndex';
 
 suite('persistent document-scoped symbols', () => {
   let root: string;
-  setup(() => {
-    root = fs.mkdtempSync(path.join(os.tmpdir(), 'anno-symbol-cache-'));
-    fs.mkdirSync(path.join(root, 'generated'));
-    fs.writeFileSync(path.join(root, 'generated/assets.json'), JSON.stringify({ '7': { template: 'OldGame' } }));
-  });
+  setup(() => { root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'anno-symbol-cache-'))); });
   teardown(() => fs.rmSync(root, { recursive: true, force: true }));
 
+  function xml(assets: { guid: string; template?: string; baseAsset?: string; name?: string }[]) {
+    return '<AssetList>' + assets.map(asset => `<Asset>${asset.template ? `<Template>${asset.template}</Template>` : ''}${asset.baseAsset ? `<BaseAssetGUID>${asset.baseAsset}</BaseAssetGUID>` : ''}<Values><Standard><GUID>${asset.guid}</GUID>${asset.name ? `<Name>${asset.name}</Name>` : ''}</Standard></Values></Asset>`).join('') + '</AssetList>';
+  }
   function harness(paths: Record<string, string>) {
-    const filename = require.resolve('../../data/symbols');
-    const localRequire = createRequire(filename);
+    const filename = require.resolve('../../data/symbols'), localRequire = createRequire(filename);
     let parses = 0;
     const requests: string[] = [];
     const mock = {
       './rda': { getAssetsXml(_version: number, filePath: string) { requests.push(filePath); return paths[filePath]; } },
+      './symbolIndex': { parseAssetSymbols, readAssetSymbols(filename: string) { parses++; return readAssetSymbols(filename); } },
       '../anno': { GameVersion, gameVersionName: String },
       '../editor': {
         getGamePath: ({ filePath }: any) => paths[filePath] ? path.dirname(paths[filePath]) : undefined,
@@ -30,88 +30,119 @@ suite('persistent document-scoped symbols', () => {
       },
       '../editor/modContext': { getVersion: () => GameVersion.Anno8, get: () => ({ document: { fileName: 'active.xml' } }) },
       '../anno/xml': { ASSETS_FILENAME_PATTERN_STRICT: '**/assets*.xml', AssetsDocument: { from(text: string) {
-        parses++;
-        try { return { assets: JSON.parse(text) }; } catch { return undefined; }
+        try { return { assets: Object.fromEntries(parseAssetSymbols(text).map(asset => [asset.guid, asset])) }; } catch { return undefined; }
       } } },
-      '../utils/logger': { errorMessage() {}, log() {} }
+      '../utils/logger': { errorMessage() {}, warn() {}, log() {} }
     };
     const exports: any = {};
-    vm.runInNewContext(fs.readFileSync(filename, 'utf8'), { exports, require(name: string) {
+    vm.runInNewContext(fs.readFileSync(filename, 'utf8'), { exports, process, require(name: string) {
       return name in mock ? mock[name as keyof typeof mock] : localRequire(name);
     } }, { filename });
-    exports.SymbolRegistry.init(path.join(root, 'generated'), path.join(root, 'storage'));
+    exports.SymbolRegistry.init(path.join(root, 'unused-generated'), path.join(root, 'storage'));
     return { registry: exports.SymbolRegistry, requests, get parses() { return parses; } };
   }
-  function data(folder: string, assets: Record<string, unknown>) {
+  function data(folder: string, assets: Parameters<typeof xml>[0]) {
     const filename = path.join(root, folder, 'assets.xml');
-    fs.mkdirSync(path.dirname(filename), { recursive: true });
-    fs.writeFileSync(filename, JSON.stringify(assets));
+    fs.mkdirSync(path.dirname(filename), { recursive: true }); fs.writeFileSync(filename, xml(assets));
     return filename;
   }
+  function mod(folder: string, game: GameVersion, id = folder) {
+    const directory = path.join(root, folder); fs.mkdirSync(directory, { recursive: true });
+    return { game, id, path: directory };
+  }
 
-  test('cold startup builds the index and a fresh process reads it without parsing game XML', () => {
-    const paths = { 'doc.xml': data('game', { '1': { guid: '1', template: 'Building' } }) };
-    const cold = harness(paths);
-    assert.strictEqual(cold.registry.resolve('1', GameVersion.Anno8, 'doc.xml').template, 'Building');
-    assert.strictEqual(cold.parses, 1);
-    cold.registry.all(GameVersion.Anno8, 'doc.xml');
-    assert.strictEqual(cold.parses, 1);
-    const warm = harness(paths);
-    assert.strictEqual(warm.registry.resolve('1', GameVersion.Anno8, 'doc.xml').template, 'Building');
-    assert.strictEqual(warm.parses, 0);
-    assert.deepStrictEqual(warm.requests, ['doc.xml']);
-  });
+  for (const game of [GameVersion.Anno7, GameVersion.Anno8]) {
+    test(`game ${game} caches full current exports across fresh sessions, including text/audio and unnamed assets`, () => {
+      const filename = data('game-' + game, [{ guid: '15', template: 'Text', name: 'CurrentText' }, { guid: '200001', template: 'Audio' }]);
+      const paths = { 'doc.xml': filename }, cold = harness(paths);
+      assert.strictEqual(cold.registry.resolve('15', game, 'doc.xml').name, 'CurrentText');
+      assert.strictEqual(cold.registry.resolve('200001', game, 'doc.xml').template, 'Audio');
+      assert.strictEqual(cold.parses, 1);
+      const warm = harness(paths);
+      assert.strictEqual(warm.registry.all(game, 'doc.xml').size, 2);
+      assert.strictEqual(warm.parses, 0);
+    });
+
+    test(`game ${game} replaces per-file GUIDs and restores dependency/vanilla definitions`, () => {
+      const dep = mod('dependency-' + game, game), own = mod('own-' + game, game);
+      const currentFile = path.join(own.path, 'assets.xml'), dependencyFile = path.join(dep.path, 'assets.xml');
+      const vanilla = data('install-' + game, [{ guid: '1', template: 'Original' }]);
+      const paths = { [currentFile]: vanilla, [dependencyFile]: vanilla };
+      const h = harness(paths);
+      fs.writeFileSync(dependencyFile, xml([{ guid: '1', template: 'Dependency' }]));
+      fs.writeFileSync(currentFile, xml([{ guid: '1', template: 'Own' }, { guid: '3', baseAsset: '1' }]));
+      h.registry.scanFolder(dep, undefined, currentFile); h.registry.scanFolder(own, undefined, currentFile);
+      h.registry.setModContext(own, [dep], currentFile);
+      assert.strictEqual(h.registry.resolve('3', game, currentFile).template, 'Own');
+      h.registry.scanText(own, xml([{ guid: '2', template: 'Renamed' }, { guid: '3', baseAsset: '1' }]), currentFile);
+      assert.strictEqual(h.registry.resolve('1', game, currentFile).template, 'Dependency');
+      assert.strictEqual(h.registry.resolve('2', game, currentFile).template, 'Renamed');
+      assert.strictEqual(h.registry.resolve('3', game, currentFile).template, 'Dependency', 'inherited template must refresh after override removal');
+      h.registry.scanText(own, '<AssetList><Broken>', currentFile);
+      assert.strictEqual(h.registry.resolve('2', game, currentFile).template, 'Renamed', 'incomplete edit keeps last valid overlay');
+      h.registry.closeFile(currentFile);
+      assert.strictEqual(h.registry.resolve('2', game, currentFile), undefined, 'discarded unsaved GUID disappears');
+      assert.strictEqual(h.registry.resolve('1', game, currentFile).template, 'Own', 'saved file restored after close');
+      h.registry.removeFile(currentFile);
+      assert.strictEqual(h.registry.resolve('3', game, currentFile), undefined);
+      assert.strictEqual(h.registry.resolve('1', game, currentFile).template, 'Dependency');
+      fs.unlinkSync(dependencyFile); h.registry.removeFile(dependencyFile);
+      assert.strictEqual(h.registry.resolve('1', game, currentFile).template, 'Original');
+    });
+  }
 
   test('a changed export revision rebuilds the persistent index at startup', () => {
-    const paths = { 'doc.xml': data('game', { '1': { guid: '1', template: 'Building' } }) };
+    const filename = data('game', [{ guid: '1', template: 'Old' }]), paths = { 'doc.xml': filename };
     harness(paths).registry.all(GameVersion.Anno8, 'doc.xml');
-    fs.writeFileSync(paths['doc.xml'], JSON.stringify({ '2': { guid: '2', template: 'UpdatedBuilding' } }));
+    fs.writeFileSync(filename, xml([{ guid: '2', template: 'New' }]));
     const changed = harness(paths);
     assert.strictEqual(changed.registry.resolve('1', GameVersion.Anno8, 'doc.xml'), undefined);
-    assert.strictEqual(changed.registry.resolve('2', GameVersion.Anno8, 'doc.xml').template, 'UpdatedBuilding');
+    assert.strictEqual(changed.registry.resolve('2', GameVersion.Anno8, 'doc.xml').template, 'New');
     assert.strictEqual(changed.parses, 1);
   });
 
-  test('switching documents does not select active-editor game data', () => {
-    const paths = {
-      'first.xml': data('first', { '1': { guid: '1', template: 'First' } }),
-      'second.xml': data('second', { '1': { guid: '1', template: 'Second' } })
-    };
-    const test = harness(paths);
-    assert.strictEqual(test.registry.resolve('1', GameVersion.Anno8, 'first.xml').template, 'First');
-    assert.strictEqual(test.registry.resolve('1', GameVersion.Anno8, 'second.xml').template, 'Second');
-    assert.strictEqual(test.registry.resolve('1', GameVersion.Anno8, 'first.xml').template, 'First');
-    assert.deepStrictEqual(test.requests, ['first.xml', 'second.xml', 'first.xml']);
-    assert.strictEqual(test.parses, 2);
+  test('source switching preserves independent warm registries and keeps games separate', () => {
+    const paths = { 'first.xml': data('first', [{ guid: '1', template: 'First' }]), 'second.xml': data('second', [{ guid: '1', template: 'Second' }]) };
+    const h = harness(paths);
+    assert.strictEqual(h.registry.resolve('1', GameVersion.Anno8, 'first.xml').template, 'First');
+    assert.strictEqual(h.registry.resolve('1', GameVersion.Anno8, 'second.xml').template, 'Second');
+    assert.strictEqual(h.registry.resolve('1', GameVersion.Anno8, 'first.xml').template, 'First');
+    assert.strictEqual(h.parses, 2);
+    h.registry.resolve('1', GameVersion.Anno7, 'first.xml');
+    assert.strictEqual(h.parses, 3);
+    assert.strictEqual(h.registry.resolve('1', GameVersion.Auto, 'first.xml').template, 'First');
   });
 
-  test('reset preserves mod overrides and refreshes inherited templates against new vanilla data', () => {
-    const paths = { 'doc.xml': data('game', {
-      '1': { guid: '1', template: 'Building' }, '2': { guid: '2', template: 'Original' }
-    }) };
-    const test = harness(paths);
-    const mod = { game: GameVersion.Anno8, id: 'test-mod' };
-    test.registry.scanText(mod, JSON.stringify({ '2': { guid: '2', template: 'Modded' }, '3': { guid: '3', baseAsset: '1' } }), 'doc.xml');
-    assert.strictEqual(test.registry.resolve('3', GameVersion.Anno8, 'doc.xml').template, 'Building');
-    fs.writeFileSync(paths['doc.xml'], JSON.stringify({ '1': { guid: '1', template: 'Changed' }, '2': { guid: '2', template: 'NewOriginal' } }));
-    test.registry.resetVanilla();
-    assert.strictEqual(test.registry.resolve('2', GameVersion.Anno8, 'doc.xml').template, 'Modded');
-    assert.strictEqual(test.registry.resolve('3', GameVersion.Anno8, 'doc.xml').template, 'Changed');
+  test('renaming and saved disk refresh remove stale file contributions', () => {
+    const own = mod('own', GameVersion.Anno8), file = path.join(own.path, 'assets.xml'), renamed = path.join(own.path, 'assets_renamed.xml');
+    const paths = { [file]: data('game', []), [renamed]: path.join(root, 'game/assets.xml') }, h = harness(paths);
+    fs.writeFileSync(file, xml([{ guid: '1', template: 'Old' }])); h.registry.scanFolder(own, undefined, file);
+    fs.renameSync(file, renamed); h.registry.removeFile(file); h.registry.refreshFile(renamed);
+    assert.strictEqual(h.registry.resolve('1', GameVersion.Anno8, renamed).template, 'Old');
+    fs.writeFileSync(renamed, xml([{ guid: '2', template: 'Changed' }])); h.registry.refreshFile(renamed);
+    assert.strictEqual(h.registry.resolve('1', GameVersion.Anno8, renamed), undefined);
+    assert.strictEqual(h.registry.resolve('2', GameVersion.Anno8, renamed).template, 'Changed');
   });
 
-  test('missing initial data can become available without restarting the extension', () => {
-    const paths: Record<string, string> = {};
-    const test = harness(paths);
-    assert.strictEqual(test.registry.resolve('1', GameVersion.Anno8, 'doc.xml'), undefined);
-    paths['doc.xml'] = data('game', { '1': { guid: '1', template: 'Available' } });
-    assert.strictEqual(test.registry.resolve('1', GameVersion.Anno8, 'doc.xml').template, 'Available');
+  test('reset refreshes inherited templates and preserves mod definitions', () => {
+    const own = mod('own', GameVersion.Anno8), file = path.join(own.path, 'assets.xml'), vanilla = data('game', [{ guid: '1', template: 'Old' }]);
+    const h = harness({ [file]: vanilla });
+    h.registry.scanText(own, xml([{ guid: '2', baseAsset: '1' }]), file);
+    assert.strictEqual(h.registry.resolve('2', GameVersion.Anno8, file).template, 'Old');
+    fs.writeFileSync(vanilla, xml([{ guid: '1', template: 'New' }])); h.registry.resetVanilla();
+    assert.strictEqual(h.registry.resolve('2', GameVersion.Anno8, file).template, 'New');
   });
 
-  test('game caches stay separate and Auto resolves consistently to the 1800 fallback', () => {
-    const test = harness({ 'doc.xml': data('game', { '7': { guid: '7', template: 'NewGame' } }) });
-    assert.strictEqual(test.registry.resolve('7', GameVersion.Anno8, 'doc.xml').template, 'NewGame');
-    assert.strictEqual(test.registry.resolve('7', GameVersion.Anno7, 'doc.xml').template, 'OldGame');
-    assert.strictEqual(test.registry.resolve('7', GameVersion.Auto, 'doc.xml').template, 'OldGame');
-    assert.strictEqual(test.registry.all(GameVersion.Anno8, 'doc.xml').get('7').template, 'NewGame');
+  test('missing initial data can recover without a restart and cyclic base chains terminate', () => {
+    const paths: Record<string, string> = {}, h = harness(paths);
+    assert.strictEqual(h.registry.resolve('1', GameVersion.Anno8, 'doc.xml'), undefined);
+    paths['doc.xml'] = data('game', [{ guid: '1', baseAsset: '2' }, { guid: '2', baseAsset: '1' }]);
+    assert.strictEqual(h.registry.resolve('1', GameVersion.Anno8, 'doc.xml').template, undefined);
+  });
+
+  test('streaming index decodes escaped headers and nested assets without retaining full XML trees', () => {
+    const filename = data('game', [{ guid: '1', template: 'Text', name: 'A &amp; B' }, { guid: '2', template: 'Audio' }]);
+    const assets = readAssetSymbols(filename);
+    assert.strictEqual(assets[0].name, 'A & B'); assert.strictEqual(assets[1].guid, '2');
   });
 });

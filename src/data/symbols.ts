@@ -1,236 +1,243 @@
 import * as fs from 'fs';
 import { glob } from 'glob';
 import * as path from 'path';
-import * as xmldoc from 'xmldoc';
 import { createHash } from 'crypto';
-
 import * as rda from './rda';
 import * as anno from '../anno';
 import * as editor from '../editor';
 import * as modContext from '../editor/modContext';
 import { AssetsDocument, ASSETS_FILENAME_PATTERN_STRICT, IAsset } from '../anno/xml';
+import { parseAssetSymbols, readAssetSymbols } from './symbolIndex';
 import * as logger from '../utils/logger';
 
 type GuidCache = Map<string, IAsset>;
+interface Contribution {
+  mod: anno.ModInfo;
+  disk: IAsset[];
+  overlay?: IAsset[];
+  signature?: string;
+}
+interface Registry {
+  version: anno.GameVersion;
+  source: string;
+  sourceFilePath?: string;
+  vanilla: GuidCache;
+  loaded: boolean;
+  files: Map<string, Contribution>;
+  folders: Map<string, anno.ModInfo>;
+  contexts: Map<string, string[]>;
+  view?: GuidCache;
+  viewKey?: string;
+}
+const normalized = (filename: string) => path.resolve(filename);
+const within = (filename: string, folder: string) => {
+  const relative = path.relative(folder, filename);
+  return relative === '' || (!relative.startsWith('..' + path.sep) && relative !== '..' && !path.isAbsolute(relative));
+};
+const signature = (filename: string) => {
+  const stat = fs.statSync(filename);
+  return JSON.stringify([filename, stat.size, stat.mtimeMs, stat.ctimeMs]);
+};
 
 export namespace SymbolRegistry {
-  const _guidCache7: GuidCache = new Map<string, IAsset>();
-  const _guidCache8: GuidCache = new Map<string, IAsset>();
+  const registries = new Map<string, Registry>();
+  let storagePath: string | undefined;
 
-  const _parsedMods: Set<string> = new Set<string>();
-  const _parsedFiles: Set<string> = new Set<string>();
-
-  let _generatedPath: string;
-  let _storagePath: string | undefined;
-  const _vanillaSources = new Map<anno.GameVersion, string>();
-  const _inheritedTemplates = new WeakSet<IAsset>();
-
-  function clearVanilla(version: anno.GameVersion) {
-    const cache = version === anno.GameVersion.Anno7 ? _guidCache7 : _guidCache8;
-    for (const [guid, symbol] of cache) {
-      if (!symbol.modName) { cache.delete(guid); }
-      else if (_inheritedTemplates.has(symbol)) { symbol.template = undefined; }
-    }
+  export function init(_generatedPath: string, persistentStoragePath?: string) {
+    storagePath = persistentStoragePath;
   }
 
-  /** unloads vanilla symbols, e.g. after changing gamePath */
+  function registry(version?: anno.GameVersion, sourceFilePath?: string): Registry {
+    version = version || modContext.getVersion() || anno.GameVersion.Anno7;
+    sourceFilePath ??= modContext.get().document?.fileName;
+    const source = editor.getGamePath({ filePath: sourceFilePath, version }) ?? '';
+    const key = JSON.stringify([version, source ? normalized(source) : '']);
+    let result = registries.get(key);
+    if (!result) {
+      result = { version, source, sourceFilePath, vanilla: new Map(), loaded: false,
+        files: new Map(), folders: new Map(), contexts: new Map() };
+      registries.set(key, result);
+    }
+    if (sourceFilePath) { result.sourceFilePath = sourceFilePath; }
+    return result;
+  }
+
+  function invalidate(result: Registry) { result.view = undefined; result.viewKey = undefined; }
+
   export function resetVanilla() {
-    _vanillaSymbols7 = false;
-    _vanillaSymbols8 = false;
-
-    clearVanilla(anno.GameVersion.Anno7);
-    clearVanilla(anno.GameVersion.Anno8);
-    _vanillaSources.clear();
+    for (const result of registries.values()) { result.loaded = false; result.vanilla.clear(); invalidate(result); }
   }
 
-  /** Does not resolve baseAsset to templates. Call resolveTemplate on individual symbols. */
-  export function all(version?: anno.GameVersion, sourceFilePath?: string) {
-    version ??= modContext.getVersion();
+  function useVanilla(result: Registry) {
+    if (result.loaded || !result.source || !editor.hasGamePath({ filePath: result.sourceFilePath, version: result.version })) { return; }
+    try {
+      const filename = rda.getAssetsXml(result.version, result.sourceFilePath);
+      if (!filename || !fs.existsSync(filename)) { return; }
+      const revision = JSON.stringify([2, result.version, signature(filename)]);
+      const cacheFile = storagePath ? path.join(storagePath, 'symbols', createHash('sha256')
+        .update(JSON.stringify([result.version, normalized(result.source)])).digest('hex') + '.json') : undefined;
+      let assets: IAsset[] | undefined;
+      if (cacheFile) {
+        try {
+          const cached = JSON.parse(fs.readFileSync(cacheFile, 'utf8'));
+          if (cached.revision === revision && Array.isArray(cached.assets) && cached.assets.every((asset: IAsset) =>
+            !!asset && typeof asset.guid === 'string' && ['name', 'template', 'baseAsset', 'english'].every(key =>
+              (asset as any)[key] === undefined || typeof (asset as any)[key] === 'string'))) { assets = cached.assets; }
+        } catch { /* A missing or invalid index is rebuilt from the game. */ }
+      }
+      if (!assets) {
+        assets = readAssetSymbols(filename);
+        if (cacheFile) {
+          const temporary = cacheFile + '.' + process.pid + '.tmp';
+          try {
+            fs.mkdirSync(path.dirname(cacheFile), { recursive: true });
+            fs.writeFileSync(temporary, JSON.stringify({ revision, assets }));
+            fs.renameSync(temporary, cacheFile);
+          } catch { /* Read-only cache storage must not disable editing. */ }
+          finally { try { fs.unlinkSync(temporary); } catch {} }
+        }
+      }
+      result.vanilla = new Map(assets.map(asset => [asset.guid, asset]));
+      result.loaded = true;
+      invalidate(result);
+    } catch (error) { logger.warn(`Cannot read ${anno.gameVersionName(result.version)} asset symbols: ${error}`); }
+  }
 
-    if (!version) {
-      version = anno.GameVersion.Anno7;
+  /** Limit a document's symbols to its dependencies and own mod, with its own mod taking precedence. */
+  export function setModContext(mod: anno.ModInfo, dependencies: anno.ModInfo[], sourceFilePath: string) {
+    const result = registry(mod.game, sourceFilePath);
+    const root = normalized(mod.path);
+    const order = [...dependencies.map(dependency => normalized(dependency.path)), root];
+    if (JSON.stringify(result.contexts.get(root)) !== JSON.stringify(order)) { result.contexts.set(root, order); invalidate(result); }
+  }
+
+  export function all(version?: anno.GameVersion, sourceFilePath?: string): GuidCache {
+    const result = registry(version, sourceFilePath);
+    useVanilla(result);
+    const filename = sourceFilePath ? normalized(sourceFilePath) : undefined;
+    const owner = filename ? [...result.folders.keys()].filter(folder => within(filename, folder)).sort((a, b) => b.length - a.length)[0] : undefined;
+    const viewKey = JSON.stringify([owner, filename]);
+    if (result.view && result.viewKey === viewKey) { return result.view; }
+    const view = new Map<string, IAsset>();
+    for (const [guid, asset] of result.vanilla) { view.set(guid, asset.baseAsset && !asset.template ? { ...asset } : asset); }
+    const order = owner ? result.contexts.get(owner) ?? [owner] : [...result.folders.keys()];
+    for (const folder of order) {
+      const contributions = [...result.files].filter(([, contribution]) => normalized(contribution.mod.path) === folder)
+        .sort(([left], [right]) => left.localeCompare(right));
+      if (filename) { contributions.sort(([left], [right]) => Number(left === filename) - Number(right === filename)); }
+      for (const [, contribution] of contributions) {
+        for (const asset of contribution.overlay ?? contribution.disk) { view.set(asset.guid, { ...asset, modName: contribution.mod.id }); }
+      }
     }
+    result.view = view;
+    result.viewKey = viewKey;
+    return view;
+  }
 
-    _useVanillaSymbols(version, sourceFilePath);
-
-    return version === anno.GameVersion.Anno7 ? _guidCache7 : _guidCache8;
+  export function resolve(guid: string, version?: anno.GameVersion, sourceFilePath?: string): IAsset | undefined {
+    const view = all(version, sourceFilePath);
+    const resolveInView = (key: string, seen: Set<string>): IAsset | undefined => {
+      const asset = view.get(key);
+      if (!asset || seen.has(key)) { return asset; }
+      seen.add(key);
+      if (!asset.template && asset.baseAsset) { asset.template = resolveInView(asset.baseAsset, seen)?.template; }
+      return asset;
+    };
+    return resolveInView(guid, new Set());
   }
 
   export function resolveTemplate(symbol: IAsset, version?: anno.GameVersion, sourceFilePath?: string) {
-    // reresolve base assets
-    if (symbol.baseAsset && !symbol.template) {
-      symbol.template = SymbolRegistry.resolve(symbol.baseAsset, version, sourceFilePath)?.template;
-      if (symbol.template) { _inheritedTemplates.add(symbol); }
-    }
+    if (!symbol.template && symbol.baseAsset) { symbol.template = resolve(symbol.baseAsset, version, sourceFilePath)?.template; }
   }
 
-  export function init(generatedPath: string, storagePath?: string) {
-    _generatedPath = generatedPath;
-    _storagePath = storagePath;
+  function contributionAssets(document: AssetsDocument, text: string): IAsset[] {
+    const assets = new Map(Object.values(document.assets).map(asset => [asset.guid, asset]));
+    for (const asset of parseAssetSymbols(text)) { if (!assets.has(asset.guid)) { assets.set(asset.guid, asset); } }
+    return [...assets.values()];
   }
 
-  /** Scan GUIDs from folder excluding specified file.
-   * Already scanned files will be skipped.
-   */
-  export function scanFolder(modinfo: anno.ModInfo, exceptFilePath?: string) {
-    if (_parsedMods.has(modinfo.path)) {
+  function readDisk(result: Registry, mod: anno.ModInfo, filename: string) {
+    const previous = result.files.get(filename);
+    let revision: string;
+    try { revision = signature(filename); }
+    catch {
+      if (previous) { result.files.delete(filename); invalidate(result); }
       return;
     }
-    _parsedMods.add(modinfo.path);
+    if (previous?.signature === revision) { return; }
+    try {
+      const text = fs.readFileSync(filename, 'utf8');
+      const document = AssetsDocument.from(text, mod.game, filename, true);
+      if (!document) { return; }
+      result.files.set(filename, { mod, disk: contributionAssets(document, text), overlay: previous?.overlay, signature: revision });
+      invalidate(result);
+    } catch (error) { logger.warn(`Cannot read asset symbols in ${filename}: ${error}`); }
+  }
 
-    logger.log(`read ${anno.gameVersionName(modinfo.game)} GUIDs from mod: '${modinfo.path}'`);
-    const files = glob.sync(ASSETS_FILENAME_PATTERN_STRICT, { cwd: modinfo.path, nodir: true });
-    for (let file of files) {
-      const filePath = path.join(modinfo.path, file);
-      if (filePath === exceptFilePath) {
-        continue;
+  export function scanFolder(mod: anno.ModInfo, _exceptFilePath?: string, sourceFilePath?: string) {
+    const result = registry(mod.game, sourceFilePath ?? _exceptFilePath);
+    const root = normalized(mod.path);
+    if (result.folders.has(root)) { return; }
+    result.folders.set(root, mod);
+    try {
+      for (const filename of glob.sync(ASSETS_FILENAME_PATTERN_STRICT, { cwd: root, nodir: true, absolute: true, silent: true, strict: false })) {
+        readDisk(result, mod, normalized(filename));
       }
+    } catch (error) { result.folders.delete(root); logger.warn(`Cannot scan asset symbols in ${root}: ${error}`); }
+  }
 
-      if (_parsedFiles.has(filePath)) {
-        continue;
-      }
-      _parsedFiles.add(filePath);
+  /** Replace this file's unsaved contribution; incomplete buffers retain the last valid contribution. */
+  export function scanText(mod: anno.ModInfo, text: string, filePath: string, sourceFilePath?: string) {
+    const result = registry(mod.game, sourceFilePath ?? filePath);
+    const filename = normalized(filePath);
+    const root = normalized(mod.path ?? path.dirname(filename));
+    result.folders.set(root, mod);
+    const document = AssetsDocument.from(text, mod.game, filePath, true);
+    if (!document) { return; }
+    if (!result.files.has(filename)) { readDisk(result, mod, filename); }
+    const previous = result.files.get(filename);
+    let assets: IAsset[];
+    try { assets = contributionAssets(document, text); } catch { return; }
+    result.files.set(filename, { mod, disk: previous?.disk ?? [], signature: previous?.signature, overlay: assets });
+    invalidate(result);
+  }
 
-      logger.log('read GUIDs from file: ' + file);
-      _readGuidsFromFile(filePath, modinfo);
+  /** Refresh a disk file in every source scope that has registered its mod. Dirty overlays retain priority. */
+  export function refreshFile(filePath: string) {
+    const filename = normalized(filePath);
+    for (const result of registries.values()) {
+      const mod = [...result.folders.entries()].find(([folder]) => within(filename, folder))?.[1];
+      if (mod) { readDisk(result, mod, filename); }
     }
   }
 
-  /** Scan GUIDs from text.
-   * Use this to update scanned files.
-   */
-  export function scanText(modinfo: anno.ModInfo, text: string, filePath: string) {
-    // don't log. It would spam every few seconds on typing text
-    // logger.log('read GUIDs from text: ' + filePath);
-    _readGuidsFromText(text, filePath, modinfo);
-  }
-
-  function registerAll(assets: IAsset[], version: anno.GameVersion, modid?: string, sourceFilePath?: string) {
-    const cache = all(version, sourceFilePath);
-    for (var asset of assets) {
-      asset.modName = modid;
-      cache.set(asset.guid, asset);
+  export function removeFile(filePath: string) {
+    const filename = normalized(filePath);
+    for (const result of registries.values()) {
+      for (const file of [...result.files.keys()]) { if (within(file, filename)) { result.files.delete(file); invalidate(result); } }
     }
   }
 
-  export function resolve(guid: string, version?: anno.GameVersion, sourceFilePath?: string) : IAsset | undefined {
-    version ??= modContext.getVersion();
-    if (!version) { version = anno.GameVersion.Anno7; }
-    _useVanillaSymbols(version, sourceFilePath);
-
-    return _resolve(guid, version, new Set<string>());
+  /** A changed mod manifest can change game/dependencies and must rebuild its file scopes. */
+  export function invalidateMod(modRoot: string) {
+    const root = normalized(modRoot);
+    for (const result of registries.values()) {
+      for (const filename of [...result.files.keys()]) { if (within(filename, root)) { result.files.delete(filename); } }
+      for (const folder of [...result.folders.keys()]) { if (within(folder, root)) { result.folders.delete(folder); result.contexts.delete(folder); } }
+      invalidate(result);
+    }
   }
 
-  function _resolve(guid: string, version: anno.GameVersion, loopGuard: Set<string>) : IAsset | undefined {
-    const entry = (version === anno.GameVersion.Anno7 ? _guidCache7 : _guidCache8).get(guid);
-    if (entry?.baseAsset && !entry.template && !loopGuard.has(entry.baseAsset)) {
-      loopGuard.add(guid);
-      const base = _resolve(entry.baseAsset, version, loopGuard);
-      if (base) {
-        entry.template = base.template;
-        if (entry.template) { _inheritedTemplates.add(entry); }
-      }
-    }
-
-    return entry;
-  }
-
-  function _readGuidsFromFile(filePath: string, modinfo: anno.ModInfo) {
-    const text = fs.readFileSync(filePath, 'utf8');
-    _readGuidsFromText(text, filePath, modinfo);
-  }
-
-  function _readGuidsFromText(text: string, filePath: string, modinfo: anno.ModInfo)
-  {
-    const assetsDocument = AssetsDocument.from(text, modinfo.game, filePath, true);
-    if (!assetsDocument) {
-      // be quiet, this happens a lot during typing
-      return;
-    }
-    registerAll(Object.values(assetsDocument.assets), modinfo.game, modinfo.id, filePath);
-  }
-
-  let _vanillaSymbols7 = false;
-  let _vanillaSymbols8 = false;
-  function _useVanillaSymbols(version?: anno.GameVersion, sourceFilePath?: string) {
-    version ??= modContext.getVersion();
-    if (!version) { version = anno.GameVersion.Anno7; }
-
-    const filePath = sourceFilePath ?? modContext.get().document?.fileName;
-    const source = editor.getGamePath({ filePath, version }) ?? '';
-    if (_vanillaSources.get(version) !== source) {
-      clearVanilla(version);
-      _vanillaSources.set(version, source);
-      if (version === anno.GameVersion.Anno8) { _vanillaSymbols8 = false; }
-      else { _vanillaSymbols7 = false; }
-    }
-
-    if (version === anno.GameVersion.Anno8) {
-      if (_vanillaSymbols8) {
-        return;
-      }
-      if (!editor.hasGamePath({ filePath, version })) {
-        return;
-      }
-
-      const vanillaPath = rda.getAssetsXml(version, filePath);
-      if (!vanillaPath || !fs.existsSync(vanillaPath)) {
-        logger.errorMessage(`Can't find \`${vanillaPath}\`. GUID lookup will not work properly.`);
-        return;
-      }
-
-      const stat = fs.statSync(vanillaPath);
-      const signature = JSON.stringify([1, vanillaPath, stat.size, stat.mtimeMs, stat.ctimeMs]);
-      const cachePath = _storagePath ? path.join(_storagePath, 'symbols', createHash('sha256').update(source).digest('hex') + '.json') : undefined;
-      if (cachePath) {
-        try {
-          const cached = JSON.parse(fs.readFileSync(cachePath, 'utf8'));
-          if (cached.signature === signature && Array.isArray(cached.assets)
-              && cached.assets.every((asset: IAsset) => typeof asset.guid === 'string')) {
-            const cache = _guidCache8;
-            for (const asset of cached.assets as IAsset[]) { if (!cache.get(asset.guid)?.modName) { cache.set(asset.guid, asset); } }
-            _vanillaSymbols8 = true;
-            return;
-          }
-        }
-        catch { /* Missing or stale index: rebuild from the current export. */ }
-      }
-      const assetsDocument = AssetsDocument.from(fs.readFileSync(vanillaPath, 'utf8'), version, vanillaPath, true);
-      if (!assetsDocument) {
-        logger.errorMessage(`Can't parse \`${vanillaPath}\`. GUID lookup will not work properly.`);
-        return;
-      }
-
-      for (var guid of Object.keys(assetsDocument.assets)) {
-        assetsDocument.assets[guid].location = undefined;
-      }
-
-      const assets = Object.values(assetsDocument.assets);
-      for (const asset of assets) { if (!_guidCache8.get(asset.guid)?.modName) { _guidCache8.set(asset.guid, asset); } }
-      _vanillaSymbols8 = true;
-      if (cachePath) {
-        try {
-          fs.mkdirSync(path.dirname(cachePath), { recursive: true });
-          const temporary = cachePath + '.tmp';
-          fs.writeFileSync(temporary, JSON.stringify({ signature, assets }));
-          fs.renameSync(temporary, cachePath);
-        }
-        catch { /* Completion still works if the persistent index cannot be written. */ }
-      }
-    }
-    else if (version === anno.GameVersion.Anno7) {
-      if (_vanillaSymbols7) {
-        return;
-      }
-      const assetsByGuid: { [index: string]: IAsset } = JSON.parse(fs.readFileSync(path.join(_generatedPath, 'assets.json'), { encoding: 'utf8' }));
-
-      const cache = _guidCache7;
-      for (var guid in assetsByGuid) {
-        const asset = assetsByGuid[guid];
-        asset.guid = guid;
-        if (!cache.get(guid)?.modName) { cache.set(guid, asset); }
-      }
-      _vanillaSymbols7 = true;
+  /** Discard the buffer overlay and reload the saved definition, or remove an actually deleted file. */
+  export function closeFile(filePath: string) {
+    const filename = normalized(filePath);
+    for (const result of registries.values()) {
+      const contribution = result.files.get(filename);
+      if (!contribution) { continue; }
+      contribution.overlay = undefined;
+      contribution.signature = undefined;
+      readDisk(result, contribution.mod, filename);
+      invalidate(result);
     }
   }
 }

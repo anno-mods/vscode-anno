@@ -1,10 +1,14 @@
 import * as vscode from 'vscode';
 import * as fs from 'fs';
+import * as path from 'path';
 
 import { GuidCounter } from './guidCounter';
 import * as xml from '../anno/xml';
 import { ModRegistry } from '../data/modRegistry';
 import { SymbolRegistry } from '../data/symbols';
+import { getAssetMetadata } from '../data/assetMetadata';
+import { contextForNode, resolveAssetContext } from '../languages/xml/assetContext';
+import { isReference, resolvedFieldForContext } from '../languages/xml/assetRules';
 import * as editor from '../editor';
 import * as editorFormats from '../editor/formats';
 import * as text from '../editor/text';
@@ -215,38 +219,62 @@ export function refreshCustomAssets(document: vscode.TextDocument | undefined): 
   // SymbolRegistry.setCompletionItems(_customCompletionItems);
 
   const dependencies = mod.getAllDependencies();
+  const dependencyMods = [];
   for (const dependency of dependencies) {
     const dependencyModinfo = ModRegistry.get(dependency);
     if (dependencyModinfo) {
-      SymbolRegistry.scanFolder(dependencyModinfo);
+      dependencyMods.push(dependencyModinfo);
+      SymbolRegistry.scanFolder(dependencyModinfo, undefined, document.uri.fsPath);
+      watchModFolder(dependencyModinfo.path);
     }
   }
-  SymbolRegistry.scanFolder(mod, document.uri.fsPath);
+  SymbolRegistry.scanFolder(mod, document.uri.fsPath, document.uri.fsPath);
+  SymbolRegistry.setModContext(mod, dependencyMods, document.uri.fsPath);
+  watchModFolder(mod.path);
 
   const text = document.getText();
   SymbolRegistry.scanText(mod, text, document.uri.fsPath);
 }
 
+let watchModFolder: (folder: string) => void = () => {};
+
 function subscribeToDocumentChanges(context: vscode.ExtensionContext): void {
-  if (vscode.window.activeTextEditor) {
-    refreshCustomAssets(vscode.window.activeTextEditor.document);
-  }
+  const watched = new Set<string>();
+  watchModFolder = folder => {
+    if (watched.has(folder)) { return; }
+    watched.add(folder);
+    const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(folder, xml.ASSETS_FILENAME_PATTERN_STRICT));
+    context.subscriptions.push(watcher,
+      watcher.onDidCreate(uri => SymbolRegistry.refreshFile(uri.fsPath)),
+      watcher.onDidChange(uri => SymbolRegistry.refreshFile(uri.fsPath)),
+      watcher.onDidDelete(uri => SymbolRegistry.removeFile(uri.fsPath)));
+  };
+  if (vscode.window.activeTextEditor) { refreshCustomAssets(vscode.window.activeTextEditor.document); }
   context.subscriptions.push(
-    vscode.window.onDidChangeActiveTextEditor(editor => {
-      if (editor) {
-        refreshCustomAssets(editor.document);
+    vscode.window.onDidChangeActiveTextEditor(editor => { if (editor) { refreshCustomAssets(editor.document); } }),
+    vscode.workspace.onDidChangeTextDocument(event => refreshCustomAssets(event.document)),
+    vscode.workspace.onDidSaveTextDocument(document => {
+      if (/^modinfo\.jsonc?$/i.test(path.basename(document.uri.fsPath))) {
+        SymbolRegistry.invalidateMod(path.dirname(document.uri.fsPath));
+        vscode.workspace.textDocuments.forEach(refreshCustomAssets);
+        return;
       }
-    })
+      SymbolRegistry.closeFile(document.uri.fsPath);
+      refreshCustomAssets(document);
+    }),
+    vscode.workspace.onDidCloseTextDocument(document => SymbolRegistry.closeFile(document.uri.fsPath)),
+    vscode.workspace.onDidDeleteFiles(event => event.files.forEach(uri => SymbolRegistry.removeFile(uri.fsPath))),
+    vscode.workspace.onDidRenameFiles(event => {
+      for (const file of event.files) { SymbolRegistry.removeFile(file.oldUri.fsPath); SymbolRegistry.refreshFile(file.newUri.fsPath); }
+      vscode.workspace.textDocuments.forEach(refreshCustomAssets);
+    }),
+    vscode.workspace.onDidChangeConfiguration(event => {
+      if (['anno.rdaFolder', 'anno.117.gamePath', 'anno.modsFolder', 'anno.117.modsFolder'].some(setting => event.affectsConfiguration(setting))) {
+        vscode.workspace.textDocuments.forEach(refreshCustomAssets);
+      }
+    }),
+    { dispose() { watched.clear(); watchModFolder = () => {}; } }
   );
-
-  context.subscriptions.push(
-    vscode.workspace.onDidChangeTextDocument(e => refreshCustomAssets(e.document))
-  );
-
-  context.subscriptions.push(
-    vscode.workspace.onDidCloseTextDocument(doc => refreshCustomAssets(undefined))
-  );
-
 }
 
 export function registerGuidUtilsProvider(context: vscode.ExtensionContext): vscode.Disposable[] {
@@ -328,6 +356,20 @@ async function provideHover(document: vscode.TextDocument, position: vscode.Posi
     }
   }
 
+  if (document.languageId === 'anno-xml') {
+    const context = resolveAssetContext(document, document.offsetAt(position));
+    if (context.kind === 'none') { return undefined; }
+    if (context.kind === 'attribute' && !['GUID', 'Path', 'Add', 'Remove', 'Merge', 'Replace', 'Append', 'Prepend', 'Content', 'Condition'].includes(context.attributeName ?? '')) { return undefined; }
+    if (context.kind !== 'attribute') {
+      const metadata = await getAssetMetadata(document);
+      const semantic = context.kind === 'tag' && context.node
+        ? contextForNode(document, context.node, context.tree) : context;
+      const field = metadata ? resolvedFieldForContext(metadata, semantic) : undefined;
+      const ownGuid = semantic.propertyName === 'Standard' && semantic.fieldPath.join('/') === 'GUID';
+      if (!ownGuid && (!field || !isReference(field))) { return undefined; }
+    }
+  }
+
   const value = getGuidAt(document.lineAt(position).text, position.character);
   if (!value) {
     return undefined;
@@ -335,7 +377,7 @@ async function provideHover(document: vscode.TextDocument, position: vscode.Posi
 
   const guid = value.text;
   if (guid) {
-    const namedGuid = SymbolRegistry.resolve(guid);
+    const namedGuid = SymbolRegistry.resolve(guid, editor.ModContext.getForDocument(document).version, document.fileName);
     const templateText = namedGuid?.template ? `${namedGuid.template}: ` : '';
     let name = [ ];
     if (namedGuid) {
@@ -347,7 +389,7 @@ async function provideHover(document: vscode.TextDocument, position: vscode.Posi
       }
     }
     else {
-      name = [ `GUID ${guid} not found. Some assets like Audio are omitted due to performance.` ];
+      name = [ `GUID ${guid} not found in the current game or loaded mods.` ];
     }
     const range = resolveGuidRange(guid);
     const safe = (namedGuid || range.length > 0) ? [] : resolveSafeRange(guid);

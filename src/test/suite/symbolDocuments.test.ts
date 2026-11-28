@@ -1,0 +1,74 @@
+/* eslint-disable @typescript-eslint/naming-convention */
+import * as assert from 'assert';
+import * as fs from 'fs';
+import * as vm from 'vm';
+import { createRequire } from 'module';
+
+suite('symbol document lifecycle', () => {
+  function harness() {
+    const filename = require.resolve('../../features/guidUtilsProvider'), localRequire = createRequire(filename);
+    const callbacks = new Map<string, (event: any) => unknown>(), watchers = new Map<string, Map<string, (uri: any) => void>>();
+    const calls: any[] = [];
+    const subscribe = (name: string) => (callback: (event: any) => unknown) => { callbacks.set(name, callback); return { dispose() {} }; };
+    const own = { path: '/mods/own', id: 'own', game: 7, getAllDependencies: () => ['dependency'] };
+    const dependency = { path: '/mods/dependency', id: 'dependency', game: 7 };
+    const doc = { fileName: '/mods/own/assets.xml', languageId: 'anno-xml', uri: { fsPath: '/mods/own/assets.xml', scheme: 'file' }, getText: () => '<ModOps/>' };
+    const registry = Object.fromEntries(['scanFolder', 'scanText', 'setModContext', 'refreshFile', 'removeFile', 'closeFile', 'invalidateMod', 'resolve']
+      .map(name => [name, (...args: any[]) => { calls.push([name, ...args]); }]));
+    const overrides: any = {
+      vscode: { RelativePattern: class { constructor(public base: string, public pattern: string) {} },
+        window: { activeTextEditor: undefined, onDidChangeActiveTextEditor: subscribe('active') },
+        workspace: { textDocuments: [doc], getWorkspaceFolder: () => undefined,
+          createFileSystemWatcher(pattern: any) {
+            const events = new Map<string, (uri: any) => void>(); watchers.set(pattern.base, events);
+            const on = (name: string) => (callback: (uri: any) => void) => { events.set(name, callback); return { dispose() {} }; };
+            return { dispose() {}, onDidCreate: on('create'), onDidChange: on('change'), onDidDelete: on('delete') };
+          }, onDidChangeTextDocument: subscribe('change'), onDidSaveTextDocument: subscribe('save'),
+          onDidCloseTextDocument: subscribe('close'), onDidDeleteFiles: subscribe('delete'),
+          onDidRenameFiles: subscribe('rename'), onDidChangeConfiguration: subscribe('configuration') } },
+      '../anno/xml': { ASSETS_FILENAME_PATTERN_STRICT: '**/assets*.xml' },
+      '../data/modRegistry': { ModRegistry: { findMod: () => own, use() {}, get: () => dependency } },
+      '../data/symbols': { SymbolRegistry: registry }, '../editor': { getModsFolder: () => undefined },
+      '../editor/formats': { isAnnoXml: (value: any) => value.languageId === 'anno-xml' },
+      '../features/guidCompletionItems': {}, './guidCompletionItems': { GuidCompletionItems: class {} },
+      '../languages/xml/analyzer': { staticAnalyzer: { ensure: async () => ({ assets: undefined }) } },
+      '../languages/xml/assetContext': { resolveAssetContext: () => ({ kind: 'value', propertyName: 'Factory', fieldPath: ['Amount'] }) },
+      '../data/assetMetadata': { getAssetMetadata: async () => ({}) },
+      '../languages/xml/assetRules': { resolvedFieldForContext: () => ({ dataType: 'Integer' }), isReference: () => false }
+    };
+    const exports: any = {};
+    vm.runInNewContext(fs.readFileSync(filename, 'utf8') + '\nexports.subscribe = subscribeToDocumentChanges; exports.hover = provideHover;',
+      { exports, require: (name: string) => name in overrides ? overrides[name] : name.startsWith('.') ? {} : localRequire(name) });
+    exports.subscribe({ subscriptions: [] });
+    return { doc, own, dependency, calls, watchers, exports, emit: (name: string, event: any) => callbacks.get(name)!(event) };
+  }
+
+  test('scopes dependency scans to the current source and watches disk changes', () => {
+    const h = harness(); h.emit('change', { document: h.doc });
+    assert.ok(h.calls.some(call => call[0] === 'scanFolder' && call[1] === h.dependency && call[3] === h.doc.uri.fsPath));
+    assert.ok(h.calls.some(call => call[0] === 'setModContext' && call[1] === h.own));
+    const uri = { fsPath: '/mods/dependency/assets_extra.xml' };
+    h.watchers.get('/mods/dependency')!.get('change')!(uri);
+    assert.deepStrictEqual(h.calls[h.calls.length - 1], ['refreshFile', uri.fsPath]);
+    h.watchers.get('/mods/dependency')!.get('delete')!(uri);
+    assert.deepStrictEqual(h.calls[h.calls.length - 1], ['removeFile', uri.fsPath]);
+  });
+
+  test('closes, saves, deletes and renames remove or replace file contributions', () => {
+    const h = harness(); h.emit('change', { document: h.doc });
+    h.emit('close', h.doc); assert.deepStrictEqual(h.calls[h.calls.length - 1], ['closeFile', h.doc.uri.fsPath]);
+    h.emit('delete', { files: [h.doc.uri] }); assert.deepStrictEqual(h.calls[h.calls.length - 1], ['removeFile', h.doc.uri.fsPath]);
+    h.emit('save', h.doc); assert.ok(h.calls.some(call => call[0] === 'closeFile' && call[1] === h.doc.uri.fsPath));
+    h.emit('rename', { files: [{ oldUri: h.doc.uri, newUri: { fsPath: '/mods/own/assets_new.xml' } }] });
+    assert.ok(h.calls.some(call => call[0] === 'refreshFile' && call[1] === '/mods/own/assets_new.xml'));
+    h.emit('save', { uri: { fsPath: '/mods/own/modinfo.json' } });
+    assert.ok(h.calls.some(call => call[0] === 'invalidateMod' && call[1] === '/mods/own'));
+  });
+
+  test('ordinary numeric fields never request GUID hover annotations', async () => {
+    const h = harness();
+    const document = { ...h.doc, offsetAt: () => 10, getWordRangeAtPosition: () => undefined };
+    assert.strictEqual(await h.exports.hover(document, { line: 0, character: 10 }, {}), undefined);
+    assert.strictEqual(h.calls.some(call => call[0] === 'resolve'), false);
+  });
+});

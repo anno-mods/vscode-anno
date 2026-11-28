@@ -1,0 +1,67 @@
+import * as fs from 'fs';
+import * as sax from 'sax';
+import { StringDecoder } from 'string_decoder';
+import type { IAsset } from '../anno/xml';
+
+/** Read only asset headers, without constructing the complete game export tree. */
+function collector() {
+  const parser = sax.parser(true, { trim: false, normalize: false });
+  const tags: string[] = [];
+  const assets: IAsset[] = [];
+  let roots = 0;
+  parser.onerror = error => { throw error; };
+  const active: { depth: number; text: Record<string, string>; capture?: string; captureDepth?: number }[] = [];
+  parser.onopentag = tag => {
+    if (!tags.length) { roots++; }
+    tags.push(tag.name);
+    if (tag.name === 'Asset') { active.push({ depth: tags.length, text: {} }); }
+    const current = active[active.length - 1];
+    if (!current) { return; }
+    const depth = tags.length - current.depth;
+    const header = depth === 1 && ['Template', 'BaseAssetGUID'].includes(tag.name) ? tag.name
+      : depth === 3 && tags[tags.length - 2] === 'Standard' && tags[tags.length - 3] === 'Values'
+        && ['GUID', 'Name'].includes(tag.name) ? 'Values/Standard/' + tag.name : undefined;
+    if (header) { current.capture = header; current.captureDepth = tags.length; }
+  };
+  parser.ontext = value => {
+    const current = active[active.length - 1];
+    if (current?.capture && current.captureDepth === tags.length) {
+      current.text[current.capture] = (current.text[current.capture] ?? '') + value;
+    }
+  };
+  parser.oncdata = parser.ontext;
+  parser.onclosetag = name => {
+    const current = active[active.length - 1];
+    if (name === 'Asset' && current?.depth === tags.length) {
+      const guid = current.text['Values/Standard/GUID']?.trim();
+      if (guid) {
+        assets.push({ guid, template: current.text.Template?.trim() || undefined,
+          baseAsset: current.text.BaseAssetGUID?.trim() || undefined,
+          name: current.text['Values/Standard/Name']?.trim() || undefined });
+      }
+      active.pop();
+    }
+    if (current?.captureDepth === tags.length) { current.capture = undefined; current.captureDepth = undefined; }
+    tags.pop();
+  };
+  return { parser, assets, finish() { if (tags.length || roots !== 1) { throw new Error('Incomplete XML asset document.'); } return assets; } };
+}
+
+export function parseAssetSymbols(text: string): IAsset[] {
+  const { parser, finish } = collector();
+  parser.write(text).close();
+  return finish();
+}
+
+export function readAssetSymbols(filename: string): IAsset[] {
+  const { parser, finish } = collector();
+  const descriptor = fs.openSync(filename, 'r');
+  try {
+    const decoder = new StringDecoder('utf8');
+    const buffer = Buffer.alloc(256 * 1024);
+    let count: number;
+    while ((count = fs.readSync(descriptor, buffer, 0, buffer.length, null)) > 0) { parser.write(decoder.write(buffer.subarray(0, count))); }
+    parser.write(decoder.end()).close();
+    return finish();
+  } finally { fs.closeSync(descriptor); }
+}
