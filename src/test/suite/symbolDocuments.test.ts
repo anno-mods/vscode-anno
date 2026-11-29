@@ -5,10 +5,13 @@ import * as vm from 'vm';
 import { createRequire } from 'module';
 
 suite('symbol document lifecycle', () => {
-  function harness(gate: Promise<void> = Promise.resolve()) {
+  function harness(gate: Promise<void> = Promise.resolve(), workspace?: string) {
     const filename = require.resolve('../../features/guidUtilsProvider'), localRequire = createRequire(filename);
     const callbacks = new Map<string, (event: any) => unknown>(), watchers = new Map<string, Map<string, (uri: any) => void>>();
     const calls: any[] = [];
+    const timers = new Map<object, () => void>();
+    const subscriptions: { dispose(): void }[] = [];
+    let manifestChanged = true;
     const subscribe = (name: string) => (callback: (event: any) => unknown) => { callbacks.set(name, callback); return { dispose() {} }; };
     const own = { path: '/mods/own', id: 'own', game: 7, getAllDependencies: () => ['dependency'] };
     const dependency = { path: '/mods/dependency', id: 'dependency', game: 7 };
@@ -16,9 +19,10 @@ suite('symbol document lifecycle', () => {
     const registry = Object.fromEntries(['scanFolderAsync', 'scanText', 'setModContext', 'refreshFile', 'removeFile', 'closeFile', 'invalidateMod', 'resolve']
       .map(name => [name, (...args: any[]) => { calls.push([name, ...args]); }]));
     const overrides: any = {
+      fs: { realpathSync: (folder: string) => folder, statSync: () => ({ isDirectory: () => true }) },
       vscode: { RelativePattern: class { constructor(public base: string, public pattern: string) {} },
         window: { activeTextEditor: undefined, onDidChangeActiveTextEditor: subscribe('active') },
-        workspace: { textDocuments: [doc], getWorkspaceFolder: () => undefined,
+        workspace: { textDocuments: [doc], getWorkspaceFolder: () => workspace ? { uri: { fsPath: workspace } } : undefined,
           createFileSystemWatcher(pattern: any) {
             const events = new Map<string, (uri: any) => void>(); watchers.set(pattern.base, events);
             const on = (name: string) => (callback: (uri: any) => void) => { events.set(name, callback); return { dispose() {} }; };
@@ -28,7 +32,7 @@ suite('symbol document lifecycle', () => {
           onDidRenameFiles: subscribe('rename'), onDidChangeConfiguration: subscribe('configuration') } },
       '../anno/xml': { ASSETS_FILENAME_PATTERN_STRICT: '**/assets*.xml' },
       '../data/modRegistry': { ModRegistry: { findMod: () => own, useAsync: () => gate, get: () => dependency,
-        refreshMod: (root: string) => calls.push(['refreshMod', root]) } },
+        refreshMod: (root: string) => { calls.push(['refreshMod', root]); return manifestChanged; } } },
       '../data/symbols': { SymbolRegistry: registry }, '../editor': { getModsFolder: () => undefined,
         getGamePath: () => '/fixture/install', ModContext: { getForDocument: () => ({ version: 7 }) } },
       '../editor/formats': { isAnnoXml: (value: any) => value.languageId === 'anno-xml' },
@@ -40,9 +44,15 @@ suite('symbol document lifecycle', () => {
     };
     const exports: any = {};
     vm.runInNewContext(fs.readFileSync(filename, 'utf8') + '\nexports.subscribe = subscribeToDocumentChanges; exports.hover = provideHover;',
-      { exports, require: (name: string) => name in overrides ? overrides[name] : name.startsWith('.') ? {} : localRequire(name) });
-    exports.subscribe({ subscriptions: [] });
-    return { doc, own, dependency, calls, watchers, exports, flush: () => new Promise<void>(resolve => setImmediate(resolve)),
+      { exports, setTimeout: (callback: () => void) => { const timer = {}; timers.set(timer, callback); return timer; },
+        clearTimeout: (timer: object) => timers.delete(timer), require: (name: string) => name in overrides ? overrides[name] : name.startsWith('.') ? {} : localRequire(name) });
+    exports.subscribe({ subscriptions });
+    return { doc, own, dependency, calls, watchers, exports, setManifestChanged: (value: boolean) => { manifestChanged = value; },
+      dispose: () => subscriptions.forEach(subscription => subscription.dispose()),
+      flush: async () => {
+        const callbacks = [...timers.values()]; timers.clear(); callbacks.forEach(callback => callback());
+        await new Promise<void>(resolve => setImmediate(resolve));
+      },
       emit: (name: string, event: any) => callbacks.get(name)!(event) };
   }
 
@@ -81,6 +91,7 @@ suite('symbol document lifecycle', () => {
     h.emit('rename', { files: [{ oldUri: h.doc.uri, newUri: { fsPath: '/mods/own/assets_new.xml' } }] });
     assert.ok(h.calls.some(call => call[0] === 'refreshFile' && call[1] === '/mods/own/assets_new.xml'));
     h.emit('save', { uri: { fsPath: '/mods/own/modinfo.json' } });
+    await h.flush();
     assert.ok(h.calls.some(call => call[0] === 'invalidateMod' && call[1] === '/mods/own'));
   });
 
@@ -100,13 +111,50 @@ suite('symbol document lifecycle', () => {
     assert.ok(h.calls.some(call => call[0] === 'setModContext'));
     h.calls.length = 0;
     h.watchers.get('/mods/dependency')!.get('change')!({ fsPath: '/mods/dependency/modinfo.json' });
+    await h.flush();
     assert.deepStrictEqual(h.calls[0], ['refreshMod', '/mods/dependency']);
     assert.deepStrictEqual(h.calls[1], ['invalidateMod', '/mods/dependency']);
     for (const event of ['create', 'delete']) {
       h.calls.length = 0;
       h.watchers.get('/mods/dependency')!.get(event)!({ fsPath: '/mods/dependency/modinfo.jsonc' });
+      await h.flush();
       assert.deepStrictEqual(h.calls[0], ['refreshMod', '/mods/dependency']);
       assert.deepStrictEqual(h.calls[1], ['invalidateMod', '/mods/dependency']);
     }
+  });
+
+  test('overlapping workspace/mod watchers and saves batch each root and rebuild scopes once', async () => {
+    const h = harness(Promise.resolve(), '/mods');
+    await h.exports.refreshCustomAssets(h.doc);
+    h.calls.length = 0;
+    const own = { fsPath: '/mods/own/modinfo.json' };
+    const dependency = { fsPath: '/mods/dependency/modinfo.json' };
+    h.watchers.get('/mods')!.get('change')!(own);
+    h.watchers.get('/mods/own')!.get('change')!(own);
+    h.emit('save', { uri: own });
+    h.watchers.get('/mods')!.get('create')!(dependency);
+    h.watchers.get('/mods/dependency')!.get('change')!(dependency);
+    assert.strictEqual(h.calls.length, 0, 'wait for the manifest event batch');
+    await h.flush();
+    assert.deepStrictEqual(h.calls.filter(call => call[0] === 'refreshMod'), [
+      ['refreshMod', '/mods/own'], ['refreshMod', '/mods/dependency']
+    ]);
+    assert.strictEqual(h.calls.filter(call => call[0] === 'invalidateMod').length, 2);
+    assert.strictEqual(h.calls.filter(call => call[0] === 'setModContext').length, 1);
+
+    // A delayed duplicate reaches the registry, but unchanged contents need no scopes rebuilt.
+    h.calls.length = 0;
+    h.setManifestChanged(false);
+    h.watchers.get('/mods')!.get('change')!(own);
+    await h.flush();
+    assert.deepStrictEqual(h.calls, [['refreshMod', '/mods/own']]);
+  });
+
+  test('disposing cancels a pending manifest batch', async () => {
+    const h = harness();
+    h.emit('save', { uri: { fsPath: '/mods/own/modinfo.json' } });
+    h.dispose();
+    await h.flush();
+    assert.deepStrictEqual(h.calls, []);
   });
 });

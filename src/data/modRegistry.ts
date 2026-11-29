@@ -13,6 +13,25 @@ export namespace ModRegistry {
   let priority_ = 0;
   const pending_ = new Map<string, Promise<void>>();
   let revision_ = 0;
+  const refreshed_ = new Map<string, number>();
+  const manifests_ = new Map<string, string>();
+  const workspaces_ = new Set<string>();
+
+  function workspaceMod(root: string) {
+    return [...workspaces_].some(workspace => {
+      const relative = path.relative(workspace, root);
+      const parts = relative ? relative.split(path.sep) : [];
+      return !path.isAbsolute(relative) && parts.length <= 3
+        && parts.every(part => part !== '..' && !skipWorkspaceDirectory(part));
+    });
+  }
+
+  function manifestSignature(root: string) {
+    return JSON.stringify(['modinfo.json', 'modinfo.jsonc'].map(name => {
+      try { return fs.readFileSync(path.join(root, name), 'utf8'); }
+      catch (error: any) { return { error: error.code }; }
+    }));
+  }
 
   function rootOf(folder: string) {
     try { return fs.realpathSync(folder); } catch { return path.resolve(folder); }
@@ -30,6 +49,9 @@ export namespace ModRegistry {
 
   function register(mod: ModInfo, prioritize = false) {
     const root = rootOf(mod.path), previous = candidates_.get(root);
+    // Discovery must not acknowledge edits before the watcher can invalidate
+    // existing editor scopes. Seed the snapshot once, including for open documents.
+    if (!manifests_.has(root)) { manifests_.set(root, manifestSignature(root)); }
     candidates_.set(root, { mod, priority: prioritize ? ++priority_ : previous?.priority ?? 0 });
     if (previous && previous.mod.id !== mod.id) { select(previous.mod.id); }
     select(mod.id);
@@ -37,17 +59,18 @@ export namespace ModRegistry {
 
   /** Refresh one physical manifest without replacing a higher-priority copy elsewhere. */
   export function refreshMod(folder: string) {
-    revision_++;
-    const root = rootOf(folder), previous = candidates_.get(root);
+    const root = rootOf(folder), signature = manifestSignature(root);
+    if (manifests_.get(root) === signature) { return false; }
+    manifests_.set(root, signature);
+    refreshed_.set(root, ++revision_);
+    const previous = candidates_.get(root);
     let mod: ModInfo | undefined;
     try { mod = ModInfo.read(root, true); } catch { /* Deleted/temporarily invalid manifest. */ }
-    if (mod && mod.isValid !== false) { register(mod); }
+    if (mod && mod.isValid !== false) { register(mod, !previous?.priority && workspaceMod(root)); }
     else { candidates_.delete(root); if (previous) { select(previous.mod.id); } }
-    // A newly created dependency must be discoverable on the next use, too.
-    for (const folder of [...folders_]) {
-      const relative = path.relative(folder, root);
-      if (!relative || relative !== '..' && !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative)) { folders_.delete(folder); }
-    }
+    // Update this candidate directly, including newly created dependencies. Ancestor
+    // discovery caches remain valid; no directory traversal is needed for an event.
+    return true;
   }
 
   function scanWarning(folder: string, error: unknown) {
@@ -74,6 +97,7 @@ export namespace ModRegistry {
       return;
     }
 
+    if (prioritize) { workspaces_.add(folder); }
     if (folders_.has(folder)) {
       // already scanned
       return;
@@ -100,6 +124,7 @@ export namespace ModRegistry {
       if (error.code !== 'ENOENT' && error.code !== 'ENOTDIR') { scanWarning(folder, error); }
       return;
     }
+    if (prioritize) { workspaces_.add(folder); }
     if (folders_.has(folder)) { return; }
     const key = folder;
     const previous = pending_.get(key);
@@ -123,7 +148,13 @@ export namespace ModRegistry {
                   // Manifest files are small; yield between parsing them, too.
                   await new Promise<void>(resolve => setImmediate(resolve));
                   const mod = ModInfo.read(filename);
-                  if (mod) { register(mod, prioritize); manifests++; }
+                  const root = rootOf(path.dirname(filename));
+                  // A manifest event may have updated/deleted this candidate while
+                  // directory discovery was yielding. Never resurrect its old state.
+                  if (mod && (refreshed_.get(root) ?? 0) <= revision) {
+                    register(mod, prioritize);
+                    manifests++;
+                  }
                 }
               }
               else if (depth < 3 && !(prioritize && skipWorkspaceDirectory(entry.name))
@@ -135,7 +166,7 @@ export namespace ModRegistry {
         } catch (error) { complete = false; scanWarning(directory, error); }
       };
       await visit(key, 0);
-      if (complete && revision === revision_) { folders_.add(key); warnedFolders_.delete(key); }
+      if (complete) { folders_.add(key); warnedFolders_.delete(key); }
       logger.log(`[scan] Mod discovery: ${Date.now() - started}ms, ${directories} directories, ${manifests} manifests (${key}).`);
     })();
     pending_.set(key, scan);

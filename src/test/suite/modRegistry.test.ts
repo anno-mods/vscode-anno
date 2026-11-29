@@ -15,6 +15,7 @@ suite('mod registry activation safety', () => {
     const filename = require.resolve('../../data/modRegistry');
     const localRequire = createRequire(filename);
     const blocked = new Set<string>();
+    let onAsyncRead: ((directory: string) => void) | undefined;
     const reads: string[] = [], asyncReads: string[] = [], warnings: string[] = [];
     const filesystem = { ...fs, readdirSync(directory: string, options: any) {
       reads.push(directory);
@@ -26,7 +27,9 @@ suite('mod registry activation safety', () => {
       async readdir(directory: string, options: any) {
       asyncReads.push(directory);
       if (blocked.has(directory)) { const error: any = new Error('permission denied'); error.code = 'EPERM'; throw error; }
-      return fs.promises.readdir(directory, options);
+      const entries = await fs.promises.readdir(directory, options);
+      onAsyncRead?.(directory);
+      return entries;
     } } };
     const mocks = {
       fs: filesystem,
@@ -44,7 +47,8 @@ suite('mod registry activation safety', () => {
     };
     const exports: any = {};
     vm.runInNewContext(fs.readFileSync(filename, 'utf8'), { exports, setImmediate, require: (name: string) => name in mocks ? mocks[name as keyof typeof mocks] : localRequire(name) });
-    return { registry: exports.ModRegistry, blocked, reads, asyncReads, warnings };
+    return { registry: exports.ModRegistry, blocked, reads, asyncReads, warnings,
+      onAsyncRead: (callback: (directory: string) => void) => { onAsyncRead = callback; } };
   }
 
   function mod(relative: string, id: string, version = 1) {
@@ -188,7 +192,7 @@ suite('mod registry activation safety', () => {
     assert.strictEqual(h.registry.getPath('shared'), old);
   });
 
-  test('manifest ID changes and newly installed dependencies refresh scanned roots', () => {
+  test('manifest ID changes and newly installed dependencies update scanned roots', () => {
     const h = harness(), own = mod('own', 'original');
     h.registry.use(root);
     fs.writeFileSync(path.join(own, 'modinfo.json'), JSON.stringify({ id: 'renamed', version: 1 }));
@@ -199,5 +203,77 @@ suite('mod registry activation safety', () => {
     h.registry.refreshMod(added);
     h.registry.use(root);
     assert.strictEqual(h.registry.getPath('installed'), added);
+  });
+
+  test('manifest edits, additions, ID changes and deletions preserve ancestor discovery caches', async () => {
+    const h = harness(), own = mod('own', 'original');
+    h.registry.use(root);
+    await h.registry.useAsync(root);
+    const reads = h.reads.length, asyncReads = h.asyncReads.length;
+    const filename = path.join(own, 'modinfo.json');
+    assert.strictEqual(h.registry.refreshMod(own), false, 'unchanged scan result');
+    fs.writeFileSync(filename, JSON.stringify({ id: 'renamed', version: 2, dependencies: ['installed'] }));
+    assert.strictEqual(h.registry.refreshMod(own), true);
+    assert.strictEqual(h.registry.refreshMod(own), false, 'duplicate event');
+    assert.strictEqual(h.registry.get('original'), undefined);
+    assert.deepStrictEqual(h.registry.get('renamed').getAllDependencies(), ['installed']);
+    const dependency = mod('new/dependency', 'installed');
+    assert.strictEqual(h.registry.refreshMod(dependency), true);
+    assert.strictEqual(h.registry.getPath('installed'), dependency);
+    fs.unlinkSync(filename);
+    assert.strictEqual(h.registry.refreshMod(own), true);
+    assert.strictEqual(h.registry.refreshMod(own), false, 'duplicate deletion');
+    assert.strictEqual(h.registry.get('renamed'), undefined);
+    h.registry.use(root);
+    await h.registry.useAsync(root);
+    assert.strictEqual(h.reads.length, reads);
+    assert.strictEqual(h.asyncReads.length, asyncReads);
+  });
+
+  test('a manifest event during background discovery keeps the root cached and the fresh candidate', async () => {
+    const h = harness(), own = mod('own', 'original');
+    h.onAsyncRead(directory => {
+      if (directory !== root) { return; }
+      fs.writeFileSync(path.join(own, 'modinfo.json'), JSON.stringify({ id: 'updated', version: 2 }));
+      h.registry.refreshMod(own);
+    });
+    await h.registry.useAsync(root);
+    assert.strictEqual(h.registry.get('original'), undefined);
+    assert.strictEqual(h.registry.getPath('updated'), own);
+    const reads = h.asyncReads.length;
+    await h.registry.useAsync(root);
+    assert.strictEqual(h.asyncReads.length, reads, 'event must not invalidate the completed scan');
+  });
+
+  for (const initiallyOpened of [false, true]) {
+    test(`background discovery cannot consume a pending manifest change (${initiallyOpened ? 'open document' : 'previous scan'})`, async () => {
+      const h = harness(), own = mod('workspace/own', 'own');
+      if (initiallyOpened) { h.registry.findMod(own); }
+      else { h.registry.use(path.join(root, 'workspace')); }
+      fs.writeFileSync(path.join(own, 'modinfo.json'), JSON.stringify({ id: 'own', version: 2, dependencies: ['updated'] }));
+      // A newly opened parent workspace discovers the edit before the debounced watcher fires.
+      await h.registry.useAsync(root, true);
+      assert.strictEqual(h.registry.get('own').version.value, 2);
+      assert.strictEqual(h.registry.refreshMod(own), true, 'existing editor scopes still need invalidation');
+      assert.strictEqual(h.registry.refreshMod(own), false, 'subsequent watcher duplicates are ignored');
+    });
+  }
+
+  test('a newly created workspace copy keeps priority without rescanning', async () => {
+    const h = harness();
+    const installed = mod('installed/dependency', 'dependency');
+    await h.registry.useAsync(path.dirname(installed));
+    const workspace = path.join(root, 'workspace');
+    fs.mkdirSync(workspace);
+    await h.registry.useAsync(workspace, true);
+    const reads = h.asyncReads.length;
+    const source = mod('workspace/dependency', 'dependency');
+    h.registry.refreshMod(source);
+    assert.strictEqual(h.registry.getPath('dependency'), source);
+    await h.registry.useAsync(workspace, true);
+    assert.strictEqual(h.asyncReads.length, reads);
+    fs.unlinkSync(path.join(source, 'modinfo.json'));
+    h.registry.refreshMod(source);
+    assert.strictEqual(h.registry.getPath('dependency'), installed);
   });
 });

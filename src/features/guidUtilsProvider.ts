@@ -189,11 +189,25 @@ function subscribeToDocumentChanges(context: vscode.ExtensionContext): void {
   disposed = false;
   const watched = new Set<string>();
   const manifests = new Set<string>();
+  const pendingManifests = new Set<string>();
+  let manifestTimer: ReturnType<typeof setTimeout> | undefined;
   const manifestChanged = (filename: string) => {
-    const root = path.dirname(filename);
-    ModRegistry.refreshMod(root);
-    SymbolRegistry.invalidateMod(root);
-    vscode.workspace.textDocuments.forEach(refreshCustomAssets);
+    const folder = path.dirname(filename);
+    let root: string;
+    try { root = fs.realpathSync(folder); } catch { root = path.resolve(folder); }
+    pendingManifests.add(root);
+    if (manifestTimer) { clearTimeout(manifestTimer); }
+    manifestTimer = setTimeout(() => {
+      manifestTimer = undefined;
+      let changed = false;
+      for (const root of pendingManifests) {
+        if (!ModRegistry.refreshMod(root)) { continue; }
+        SymbolRegistry.invalidateMod(root);
+        changed = true;
+      }
+      pendingManifests.clear();
+      if (changed) { vscode.workspace.textDocuments.forEach(refreshCustomAssets); }
+    }, 50);
   };
   const isManifest = (filename: string) => /^modinfo\.jsonc?$/i.test(path.basename(filename));
   watchManifestFolder = folder => {
@@ -244,7 +258,12 @@ function subscribeToDocumentChanges(context: vscode.ExtensionContext): void {
         vscode.workspace.textDocuments.forEach(refreshCustomAssets);
       }
     }),
-    { dispose() { disposed = true; watched.clear(); manifests.clear(); watchModFolder = () => {}; watchManifestFolder = () => {}; } }
+    { dispose() {
+      disposed = true;
+      if (manifestTimer) { clearTimeout(manifestTimer); }
+      pendingManifests.clear();
+      watched.clear(); manifests.clear(); watchModFolder = () => {}; watchManifestFolder = () => {};
+    } }
   );
 }
 
