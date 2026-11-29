@@ -53,40 +53,42 @@ const infotipContentProvider = new (class implements vscode.TextDocumentContentP
   }
 })();
 
-function getLocationFromSymbol(symbol: IAsset) {
+function getLocationFromSymbol(symbol: IAsset, version: anno.GameVersion) {
   if (symbol.location) {
     return new vscode.Location(vscode.Uri.file(symbol.location.filePath), new vscode.Position(symbol.location.line, 0));
   }
   else if (symbol.template === 'InfoTip') {
-    const versionNumber = modContext.getVersion().toString();
+    const versionNumber = version.toString();
     return new vscode.Location(vscode.Uri.from({ scheme: "annoinfotip" + versionNumber, path: guidNamed(symbol) }), new vscode.Position(0, 0));
   }
   else {
-    const versionNumber = modContext.getVersion().toString();
+    const versionNumber = version.toString();
     return new vscode.Location(vscode.Uri.from({ scheme: "annoasset" + versionNumber, path: guidNamed(symbol) }), new vscode.Position(0, 0));
   }
 }
 
 export class WorkspaceSymbolProvider implements vscode.WorkspaceSymbolProvider {
   public async provideWorkspaceSymbols(search: string, token: vscode.CancellationToken): Promise<vscode.SymbolInformation[]> {
-    if (!modContext.getVersion()) {
+    const version = modContext.getVersion();
+    const sourceFilePath = modContext.get().document?.fileName;
+    if (!version) {
       return [];
     }
 
-    await SymbolRegistry.ensureLoaded(undefined, undefined, token);
+    await SymbolRegistry.ensureLoaded(version, sourceFilePath, token);
     if (token.isCancellationRequested) { return []; }
-    const matchingSymbols = SymbolRegistry.all();
+    const matchingSymbols = SymbolRegistry.all(version, sourceFilePath);
     let result: vscode.SymbolInformation[] = [];
 
     for (const [_, symbol] of matchingSymbols) {
-      SymbolRegistry.resolveTemplate(symbol);
+      SymbolRegistry.resolveTemplate(symbol, version, sourceFilePath);
 
       result.push(
         new vscode.SymbolInformation(
           (symbol.english ?? symbol.name ?? symbol.guid) + (symbol.template ? ` (${symbol.template})` : ''),
           vscode.SymbolKind.Class,
           symbol.modName ?? 'vanilla',
-          getLocationFromSymbol(symbol))
+          getLocationFromSymbol(symbol, version))
       );
     }
 
@@ -118,7 +120,7 @@ export class DefinitionProvider implements vscode.DefinitionProvider {
       return new vscode.Location(vscode.Uri.file(asset.location.filePath), new vscode.Position(asset.location.line, 0));
     }
     else if (asset) {
-      return getLocationFromSymbol(asset);
+      return getLocationFromSymbol(asset, version);
     }
 
     return undefined;
