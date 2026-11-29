@@ -43,10 +43,10 @@ Native packaging requires both texture tools and, on macOS/Linux, both license
 files. Each VSIX contains only its matching native binaries. Release validation
 also rejects packages missing a texture executable or portable texconv notices.
 
-Annotex is built from pinned source revision
+The build-tools bundle contains annotex built from pinned source revision
 `0b9798dde50a1c9bd3a7dc430eec451fb63c2b1b` (annotex `jakob/v1.3.0`).
 The portability fixes are part of the published source; no local patch is needed.
-The source revision and recipe checksum are recorded in the same
+The bundle version, source revision and executable checksum are recorded in the same
 manifest. `--annotex-source ../annotex` builds the local portable checkout instead.
 
 ## Tests

@@ -1,4 +1,4 @@
-"""Build pinned native tools."""
+"""Install versioned native tools; optionally build explicit local source checkouts."""
 import argparse
 import hashlib
 import json
@@ -16,6 +16,8 @@ SOURCES = {
     'annotex': ('https://github.com/jakobharder/annotex.git', '0b9798dde50a1c9bd3a7dc430eec451fb63c2b1b'),
     'annomod': ('https://github.com/jakobharder/anno-mod-loader.git', '090d9fd6972475216fc485d7b15b2d0d8e73f020'),
 }
+
+BUNDLE_VERSION = 'v3.0.0-alpha.1'
 
 FLOAT_SOURCE = ('https://github.com/fastfloat/fast_float.git', '00c8c7b0d5c722d2212568d915a39ea73b08b973')
 
@@ -69,8 +71,8 @@ def native(name, source, destination):
 
 def validate_annomod(destination):
     capabilities = json.loads(subprocess.check_output([str(destination), '--capabilities'], text=True))
-    if capabilities.get('tool') != 'annomod' or capabilities.get('fcVersion') != 1 or capabilities.get('rdpVersion') != 1 or capabilities.get('gameDataVersion') != 2 or not {'1800', '117'} <= capabilities.get('games', {}).keys():
-        raise RuntimeError('annomod does not support the required archive/database and FC/RDP protocols; build with --annomod-source ../anno-mod-loader until a release is pinned')
+    if capabilities.get('tool') != 'annomod' or capabilities.get('fcVersion') != 1 or capabilities.get('rdpVersion') != 1 or capabilities.get('gameDataVersion') != 2 or capabilities.get('buildVersion') != 1 or not {'1800', '117'} <= capabilities.get('games', {}).keys():
+        raise RuntimeError('annomod does not support the required native build, archive/database and FC/RDP protocols; install the current build-tools bundle or use --annomod-source ../anno-mod-loader')
 
 
 def windows_native(name, source, destination):
@@ -120,9 +122,39 @@ def model(source, destination, arch):
         raise RuntimeError(f'Unexpected rdm4 version: {version}')
 
 
+def install_bundle(selected, arch, version=BUNDLE_VERSION, archive=None):
+    """Use the shared installer, then map its flat layout into the VSIX layout."""
+    platform_name = ('windows' if sys.platform == 'win32' else sys.platform) + '-' + arch
+    installed = CACHE / 'bundles' / (version + '-' + platform_name)
+    command = [sys.executable, str(ROOT / 'tools/fetch_build_tools.py'), '--version', version,
+               '--output', str(installed), '--platform', platform_name]
+    if archive:
+        command += ['--archive', str(archive.resolve())]
+    run(command)
+    bundle = json.loads((installed / 'manifest.json').read_text())
+    if 'annomod' in selected:
+        validate_annomod(installed / bundle['tools']['annomod']['filename'])
+    external = ROOT / 'external'
+    manifest_path = external / 'native-tools.json'
+    manifest = json.loads(manifest_path.read_text()) if manifest_path.exists() else {}
+    manifest = {name: entry for name, entry in manifest.items() if name in SOURCES or name == 'texconv'}
+    for name in selected:
+        entry = bundle['tools'][name]
+        destination = external / entry['filename'] if sys.platform == 'win32' else external / 'bin' / f'{sys.platform}-{arch}' / entry['filename']
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(installed / entry['filename'], destination)
+        manifest[name] = {key: entry[key] for key in ('repository', 'revision', 'version', 'sourceModified', 'sourceOverride') if key in entry}
+        manifest[name].update({'bundle_version': bundle['version'], 'bundle_platform': bundle['platform'],
+            'files': {destination.relative_to(external).as_posix(): entry['sha256']}})
+    shutil.copytree(installed / 'licenses', external / 'licenses', dirs_exist_ok=True)
+    manifest_path.write_text(json.dumps(manifest, indent=2) + '\n')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--only', choices=[*SOURCES, 'texconv'], nargs='+', help='Build selected tools only')
+    parser.add_argument('--only', choices=[*SOURCES, 'texconv'], nargs='+', help='Install selected tools only')
+    parser.add_argument('--tools-version', default=BUNDLE_VERSION, help='Pinned annomod-tools release version')
+    parser.add_argument('--tools-archive', type=Path, default=os.environ.get('ANNO_BUILD_TOOLS_ARCHIVE'), help='Local unpublished bundle, with adjacent .sha256 file')
     parser.add_argument('--rdm4-source', type=Path, help='Build a local rdm4 checkout instead of the pinned upstream revision')
     parser.add_argument('--annotex-source', type=Path, help='Build a local portable annotex checkout instead of the pinned release source')
     parser.add_argument('--annomod-source', type=Path, help='Build this local annomod checkout instead of the pinned release')
@@ -136,16 +168,20 @@ def main():
     selected = args.only or (['annomod', 'annotex', 'rdm4'] if sys.platform == 'win32' else [*SOURCES, 'texconv'])
     if sys.platform == 'win32' and any(name not in ['annomod', 'annotex', 'rdm4'] for name in selected):
         parser.error('Windows converter binaries are supplied by npm run download')
-    needed = ['git']
-    if 'annotex' in selected: needed.append('cmake')
-    if 'rdm4' in selected: needed.append('cargo')
-    if any(name == 'annomod' for name in selected): needed.append('bazelisk' if sys.platform == 'win32' else os.environ.get('CXX', 'c++'))
+    local = [name for name in selected if name in SOURCES and getattr(args, name + '_source', None)]
+    packaged = [name for name in selected if name in SOURCES and name not in local]
+    if packaged:
+        install_bundle(packaged, arch, args.tools_version, args.tools_archive)
+    needed = ['git'] if local else []
+    if 'annotex' in local: needed.append('cmake')
+    if 'rdm4' in local: needed.append('cargo')
+    if 'annomod' in local: needed.append('bazelisk' if sys.platform == 'win32' else os.environ.get('CXX', 'c++'))
     for command in needed:
         if shutil.which(command) is None: parser.error(f'Missing build prerequisite: {command}')
     manifest_path = ROOT / 'external/native-tools.json'
     manifest = json.loads(manifest_path.read_text()) if manifest_path.exists() else {}
     manifest = {name: entry for name, entry in manifest.items() if name in SOURCES or name == 'texconv'}
-    for name in selected:
+    for name in local:
         if name == 'texconv':
             continue
         print(f'Building {name} for {sys.platform}-{arch}', flush=True)
@@ -171,7 +207,7 @@ def main():
             texture(source, destination)
             outputs = [destination]
             patches = []
-        for library in [source, source / 'third_party/pugixml', source / 'third_party/pugixml7', source / 'third_party/spdlog', source / 'third_party/json']:
+        for library in [source, source / 'third_party/pugixml', source / 'third_party/pugixml7', source / 'third_party/spdlog', source / 'third_party/json', source / 'third_party/libyaml']:
             if not library.exists(): continue
             for license in [*library.glob('LICENSE*'), *library.glob('COPYING*')]:
                 if license.is_file():
@@ -199,12 +235,12 @@ def main():
         if local_source:
             manifest[name]['local_source'] = str(source)
             manifest[name]['local_cli_files'] = {str(file.relative_to(source)): hashlib.sha256(file.read_bytes()).hexdigest()
-                for folder in (['src', 'rdm4lib/src', 'rdm_derive/src'] if name == 'rdm4' else ['annotex'] if name == 'annotex' else ['cmd/annomod', 'libs/annocodec', 'libs/xmlops7', 'libs/xmlops8', 'libs/modloader'])
+                for folder in (['src', 'rdm4lib/src', 'rdm_derive/src'] if name == 'rdm4' else ['annotex'] if name == 'annotex' else ['cmd/annomod', 'libs/annocodec', 'libs/annobuild', 'third_party/libyaml', 'libs/xmlops7', 'libs/xmlops8', 'libs/modloader'])
                 for file in sorted((source / folder).rglob('*')) if file.is_file()}
         manifest_path.write_text(json.dumps(manifest, indent=2) + '\n')
     if 'texconv' in selected:
         run([sys.executable, str(ROOT / 'tools/fetch-texconv.py'), '--target', f'{sys.platform}-{arch}'])
-    print('Native tools built. Reload the extension to refresh available commands.')
+    print('Native tools installed. Reload the extension to refresh available commands.')
 
 
 if __name__ == '__main__':

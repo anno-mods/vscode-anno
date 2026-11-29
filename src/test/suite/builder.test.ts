@@ -1,170 +1,175 @@
 /* eslint-disable @typescript-eslint/naming-convention */
 import * as assert from 'assert';
 import * as fs from 'fs';
-import * as os from 'os';
 import * as path from 'path';
+import * as vm from 'vm';
+import { createRequire } from 'module';
+import { EventEmitter } from 'events';
+import { PassThrough } from 'stream';
 
-import { ModBuilder } from '../../builder';
-import * as curltar from '../../tools/curltar';
-
-suite('builder configuration', () => {
-  let root: string;
-  let errors: string[];
-  let builder: ModBuilder;
-
-  setup(() => {
-    root = fs.mkdtempSync(path.join(os.tmpdir(), 'anno-builder-'));
-    errors = [];
-    builder = new ModBuilder({ log() {}, warn() {}, error(message) { errors.push(message); } },
-      relative => path.resolve(__dirname, '../../..', relative), { annoMods: path.join(root, 'out'), annoRda: '' });
-  });
-
-  teardown(() => {
-    fs.rmSync(root, { recursive: true, force: true });
-  });
-
-  function writeMod(folder: string, configuration: object) {
-    fs.mkdirSync(folder, { recursive: true });
-    const file = path.join(folder, 'modinfo.json');
-    fs.writeFileSync(file, JSON.stringify({ ModID: 'test', converter: [], ...configuration }));
-    return file;
-  }
-
-  for (const content of ['', 'null', '[]', '42', '{"ModID":"test","converter":[]']) {
-    test(`rejects invalid metadata ${JSON.stringify(content)} before writing output`, async () => {
-      const file = path.join(root, 'modinfo.json');
-      fs.writeFileSync(file, content);
-      const output = path.join(root, 'output');
-
-      assert.strictEqual(await builder.build(file, output), false);
-      assert.ok(errors.some(message => message.includes('Errors in modinfo.json')));
-      assert.ok(!fs.existsSync(output));
-      assert.ok(!fs.existsSync(path.join(root, '.modcache')));
-    });
-  }
-
-  test('accepts JSONC comments and trailing commas', async () => {
-    const file = path.join(root, 'modinfo.jsonc');
-    fs.writeFileSync(file, '{ // build configuration\n"ModID":"test", "converter":[], }');
-    assert.strictEqual(await builder.build(file, path.join(root, 'output')), true);
-    assert.deepStrictEqual(errors, []);
-  });
-
-  for (const src of ['src', '.', ['src', 'shared'], [], '', null]) {
-    test(`rejects configured src ${JSON.stringify(src)} before writing output`, async () => {
-      const file = writeMod(root, { src });
-      const output = path.join(root, 'output');
-
-      assert.strictEqual(await builder.build(file, output), false);
-      assert.ok(errors.some(message => message.includes('`src` setting is no longer supported') && message.includes('remove `src`')));
-      assert.ok(!fs.existsSync(output));
-      assert.ok(!fs.existsSync(path.join(root, '.modcache')));
-    });
-  }
-
-  test('builds from the mod folder when src is absent', async () => {
-    const file = writeMod(root, { converter: [{ action: 'static', pattern: 'data/**/*.txt' }] });
-    fs.mkdirSync(path.join(root, 'data'));
-    fs.writeFileSync(path.join(root, 'data/example.txt'), 'example');
-    const output = path.join(root, 'output');
-
-    assert.strictEqual(await builder.build(file, output), true);
-    assert.strictEqual(fs.readFileSync(path.join(output, 'data/example.txt'), 'utf8'), 'example');
-    assert.deepStrictEqual(errors, []);
-  });
-
-  test('uses distinct mod folder names as fallback deployment names', async () => {
-    for (const name of ['first-mod', 'second-mod']) {
-      const folder = path.join(root, 'mods', name);
-      const file = writeMod(folder, { converter: [{ action: 'static', pattern: 'data/**/*.txt' }] });
-      fs.mkdirSync(path.join(folder, 'data'));
-      fs.writeFileSync(path.join(folder, 'data/example.txt'), name);
-
-      assert.strictEqual(await builder.build(file), true);
-    }
-
-    for (const name of ['first-mod', 'second-mod']) {
-      assert.strictEqual(fs.readFileSync(path.join(root, 'out', name, 'data/example.txt'), 'utf8'), name);
-    }
-    assert.ok(!fs.existsSync(path.join(root, 'out/mods')));
-    assert.deepStrictEqual(errors, []);
-  });
-
-  test('fails the parent build when a bundled mod configures src', async () => {
-    const file = writeMod(root, { Development: { Bundle: ['./child'] } });
-    writeMod(path.join(root, 'child'), { src: 'src' });
-    const output = path.join(root, 'output');
-
-    assert.strictEqual(await builder.build(file, output), false);
-    assert.ok(errors.some(message => message.includes('`src` setting is no longer supported')));
-    assert.ok(!fs.existsSync(path.join(output, 'child')));
-  });
-
-  for (const existingFolder of [false, true]) {
-    test(`fails cleanly for a ${existingFolder ? 'bundle without metadata' : 'missing bundle folder'}`, async () => {
-      const file = writeMod(root, { Development: { Bundle: ['./child'] } });
-      if (existingFolder) {
-        fs.mkdirSync(path.join(root, 'child'));
+suite('native build bridge', () => {
+  function fixture(platform = 'linux', capabilities: object = { tool: 'annomod', buildVersion: 1, commands: ['build'] }) {
+    const calls: { file: string; args: string[]; options: any }[] = [];
+    const messages = { log: [] as string[], error: [] as string[], warn: [] as string[] };
+    const logger = { log: (s: string) => messages.log.push(s), error: (s: string) => messages.error.push(s), warn: (s: string) => messages.warn.push(s) };
+    const child: any = new EventEmitter();
+    child.pid = 42; child.stdout = new PassThrough(); child.stderr = new PassThrough();
+    child.kill = () => child.emit('close', null, 'SIGTERM');
+    const kills: any[] = [];
+    const directories: string[] = [];
+    let probe: () => Promise<string> = async () => JSON.stringify(capabilities);
+    let spawned: () => void = () => {
+      child.stdout.write(Buffer.from('first\npartial'));
+      child.stderr.write(Buffer.from('diagnostic\n'));
+      child.emit('close', 0, null);
+    };
+    const filename = path.resolve(__dirname, '../../tools/build.js');
+    const nativeRequire = createRequire(filename), exports: any = {};
+    vm.runInNewContext(fs.readFileSync(filename, 'utf8'), {
+      exports, console, Buffer,
+      process: { platform, kill(pid: number, signal: string) { kills.push([pid, signal]); child.kill(); } },
+      require(name: string) {
+        if (name === './runtime') {
+          return { runTool: () => probe(), resolveTool: () => ({ file: '/tools/annomod', args: [] }) };
+        }
+        if (name === 'fs') {
+          return { ...fs, mkdtempSync(prefix: string) { const directory = fs.mkdtempSync(prefix); directories.push(directory); return directory; } };
+        }
+        if (name === 'child_process') {
+          return { spawn(file: string, args: string[], options: any) {
+            calls.push({ file, args: Array.from(args), options });
+            if (file === 'taskkill') { kills.push(Array.from(args)); child.kill(); return new EventEmitter(); }
+            setImmediate(() => spawned()); return child;
+          } };
+        }
+        return nativeRequire(name);
       }
-      const output = path.join(root, 'output');
+    }, { filename });
+    return { module: exports, calls, messages, logger, child, kills, directories, failProbe(error: Error) { probe = () => Promise.reject(error); }, onSpawn(callback: () => void) { spawned = callback; } };
+  }
 
-      assert.strictEqual(await builder.build(file, output), false);
-      assert.ok(errors.some(message => message.includes('cannot bundle ./child')));
-      assert.ok(!fs.existsSync(path.join(output, 'child')));
+  test('forwards literal paths/options and streams stdout/stderr including trailing lines', async () => {
+    const f = fixture();
+    assert.strictEqual(await f.module.buildMods('/tools', ['mod folder/modinfo.json', 'mods/**/modinfo.json'], {
+      output: '/game/mods with spaces', annoRda: '/extracted/data', refreshAssets: true
+    }, f.logger), true);
+    assert.deepStrictEqual([f.calls[0].args[0], ...f.calls[0].args.slice(3)], ['build', 'mod folder/modinfo.json', 'mods/**/modinfo.json', '--output', '/game/mods with spaces', '--anno-rda', '/extracted/data', '--refresh-assets']);
+    assert.strictEqual(f.calls[0].options.shell, undefined);
+    assert.strictEqual(f.calls[0].args[1], '--cancel-file');
+    assert.strictEqual(f.calls[0].options.detached, true);
+    assert.ok(f.directories.every(directory => !fs.existsSync(directory)));
+    assert.deepStrictEqual(f.messages.log, ['first', 'partial']);
+    assert.deepStrictEqual(f.messages.error, ['diagnostic']);
+  });
+
+  test('the private cancellation option precedes raw CLI literal-path delimiters', async () => {
+    const f = fixture();
+    assert.strictEqual(await f.module.runNativeBuild('/tools', ['--', '-literal-mod/modinfo.json'], f.logger), true);
+    assert.strictEqual(f.calls[0].args[0], 'build');
+    assert.strictEqual(f.calls[0].args[1], '--cancel-file');
+    assert.deepStrictEqual(f.calls[0].args.slice(3), ['--', '-literal-mod/modinfo.json']);
+  });
+
+  test('does not pass an empty game source', async () => {
+    const f = fixture();
+    assert.strictEqual(await f.module.buildMods('/tools', ['modinfo.json'], { output: 'out', annoRda: '' }, f.logger), true);
+    assert.ok(!f.calls[0].args.includes('--anno-rda'));
+  });
+
+  test('rejects old native builds before spawning or writing anything', async () => {
+    const f = fixture('linux', { tool: 'annomod', commands: ['patch'] });
+    assert.strictEqual(await f.module.buildMods('/tools', ['modinfo.json'], { output: 'out' }, f.logger), false);
+    assert.deepStrictEqual(f.calls, []);
+    assert.ok(f.messages.error[0].includes('buildVersion: 1'));
+  });
+
+  test('reports a nonzero native exit', async () => {
+    const f = fixture();
+    f.onSpawn(() => f.child.emit('close', 9, null));
+    assert.strictEqual(await f.module.buildMods('/tools', ['modinfo.json'], { output: 'out' }, f.logger), false);
+    assert.ok(f.messages.error.some(line => line.includes('exit 9')));
+  });
+
+  for (const platform of ['linux', 'darwin', 'win32']) {
+    test(`${platform}: cooperative cancellation lets native clean staging without killing the parent`, async () => {
+      const f = fixture(platform);
+      let callback: () => void = () => {};
+      let cancelled = false, disposed = false;
+      const token = { get isCancellationRequested() { return cancelled; }, onCancellationRequested(listener: () => void) {
+        callback = listener; return { dispose() { disposed = true; } };
+      } };
+      f.onSpawn(() => {
+        const marker = f.calls[0].args[f.calls[0].args.indexOf('--cancel-file') + 1];
+        assert.ok(!fs.existsSync(marker));
+        cancelled = true; callback();
+        assert.strictEqual(fs.readFileSync(marker, 'utf8'), 'cancel\n');
+        assert.deepStrictEqual(f.kills, []);
+        f.child.emit('close', 1, null);
+      });
+      assert.strictEqual(await f.module.buildMods('/tools', ['modinfo.json'], { output: 'out', cancellation: token }, f.logger), false);
+      assert.strictEqual(disposed, true);
+      assert.ok(f.messages.warn.includes('Build cancelled.'));
+      assert.deepStrictEqual(f.kills, []);
+      assert.strictEqual(f.calls.length, 1);
+      assert.strictEqual(f.calls[0].options.detached, true);
+      assert.ok(f.directories.every(directory => !fs.existsSync(directory)));
     });
   }
 
-  test('fails cleanly for a missing metadata file', async () => {
-    const output = path.join(root, 'output');
-    assert.strictEqual(await builder.build(path.join(root, 'modinfo.json'), output), false);
-    assert.ok(errors.some(message => message.includes('Errors in modinfo.json')));
-    assert.ok(!fs.existsSync(output));
+  test('pre-cancelled requests do not start a build', async () => {
+    const f = fixture();
+    const token = { isCancellationRequested: true, onCancellationRequested() { return { dispose() {} }; } };
+    assert.strictEqual(await f.module.buildMods('/tools', ['modinfo.json'], { output: 'out', cancellation: token }, f.logger), false);
+    assert.deepStrictEqual(f.calls, []);
+    assert.deepStrictEqual(f.directories, []);
   });
 
-  for (const game of [7, 8]) {
-    for (const explicitBundle of [false, true]) {
-      test(`Anno ${game}: deploys a URL dependency${explicitBundle ? ' also listed as an explicit bundle' : ''}`, async () => {
-        const url = 'https://example.com/v1/shared-resources.zip?token=example';
-        const file = writeMod(root, {
-          Anno: game, Category: { English: 'Test' }, ModName: { English: 'Example' },
-          converter: [{ action: 'modinfo' }],
-          ...(game === 8 ? { Dependencies: { Require: [url, 'existing-mod'] } } : { ModDependencies: [url, 'existing-mod'] }),
-          ...(explicitBundle ? { Development: { Bundle: [url] } } : {})
-        });
-        const source = fs.readFileSync(file, 'utf8');
-        const output = path.join(root, 'output');
-        const downloads: string[] = [];
-        const extractions: string[] = [];
-        const original = { downloadFile: curltar.downloadFile, extractZip: curltar.extractZip };
-        Object.assign(curltar, {
-          downloadFile(sourceUrl: string, target: string) {
-            downloads.push(sourceUrl);
-            assert.ok(target.endsWith('shared-resources-v1.zip'));
-            fs.mkdirSync(path.dirname(target), { recursive: true });
-            fs.writeFileSync(target, 'test archive');
-          },
-          extractZip(archive: string, target: string) {
-            assert.strictEqual(fs.readFileSync(archive, 'utf8'), 'test archive');
-            extractions.push(archive);
-            writeMod(path.join(target, 'downloaded-mod'), { ModID: 'shared-resources', Anno: game });
-          }
-        });
-        try {
-          assert.strictEqual(await builder.build(file, output), true);
-        }
-        finally {
-          Object.assign(curltar, original);
-        }
+  test('a completed commit wins a late cancellation and returns success', async () => {
+    const f = fixture();
+    let callback: () => void = () => {};
+    let cancelled = false;
+    const token = { get isCancellationRequested() { return cancelled; }, onCancellationRequested(listener: () => void) {
+      callback = listener; return { dispose() {} };
+    } };
+    f.onSpawn(() => { cancelled = true; callback(); f.child.emit('close', 0, null); });
+    assert.strictEqual(await f.module.buildMods('/tools', ['modinfo.json'], { output: 'out', cancellation: token }, f.logger), true);
+    assert.ok(f.messages.log.includes('Build finished before cancellation.'));
+    assert.deepStrictEqual(f.messages.warn, []);
+    assert.deepStrictEqual(f.kills, []);
+    assert.ok(f.directories.every(directory => !fs.existsSync(directory)));
+  });
 
-        assert.deepStrictEqual(downloads, [url]);
-        assert.strictEqual(extractions.length, 1);
-        assert.ok(fs.existsSync(path.join(output, 'shared-resources/modinfo.json')));
-        const deployed = JSON.parse(fs.readFileSync(path.join(output, 'modinfo.json'), 'utf8'));
-        assert.deepStrictEqual(game === 8 ? deployed.Dependencies.Require : deployed.ModDependencies, ['shared-resources', 'existing-mod']);
-        assert.strictEqual(deployed.Development, undefined);
-        assert.strictEqual(fs.readFileSync(file, 'utf8'), source);
-        assert.deepStrictEqual(errors, []);
-      });
-    }
-  }
+  test('capability probe failures do not create cancellation directories', async () => {
+    const f = fixture();
+    f.failProbe(new Error('capability probe failed'));
+    assert.strictEqual(await f.module.buildMods('/tools', ['modinfo.json'], { output: 'out' }, f.logger), false);
+    assert.deepStrictEqual(f.directories, []);
+    assert.deepStrictEqual(f.calls, []);
+  });
+
+  test('launch errors clean cancellation directories', async () => {
+    const f = fixture();
+    f.onSpawn(() => f.child.emit('error', new Error('launch failed')));
+    assert.strictEqual(await f.module.buildMods('/tools', ['modinfo.json'], { output: 'out' }, f.logger), false);
+    assert.ok(f.messages.error.some(line => line.includes('launch failed')));
+    assert.ok(f.directories.every(directory => !fs.existsSync(directory)));
+  });
+
+  test('the ModBuilder facade delegates all orchestration to the native bridge', async () => {
+    const calls: any[][] = [];
+    const filename = path.resolve(__dirname, '../../builder/index.js');
+    const exports: any = {}, nativeRequire = createRequire(filename);
+    vm.runInNewContext(fs.readFileSync(filename, 'utf8'), { exports, require(name: string) {
+      if (name === '../tools/build') { return { buildMods(...args: any[]) { calls.push(args); return Promise.resolve(true); } }; }
+      return nativeRequire(name);
+    } }, { filename });
+    const logger = { log() {}, error() {}, warn() {} };
+    const builder = new exports.ModBuilder(logger, (relative: string) => path.resolve('/extension', relative), { annoMods: '/mods', annoRda: '/rda' });
+    assert.strictEqual(await builder.build('modinfo.json', { refreshAssets: true }), true);
+    assert.strictEqual(calls[0][0], path.resolve('/extension/external'));
+    assert.deepStrictEqual(Array.from(calls[0][1]), [path.resolve('modinfo.json')]);
+    assert.strictEqual(calls[0][2].output, '/mods');
+    assert.strictEqual(calls[0][2].annoRda, '/rda');
+    assert.strictEqual(calls[0][2].refreshAssets, true);
+  });
 });

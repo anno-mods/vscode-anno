@@ -3,7 +3,8 @@
 ??? info "Requires mods folder configuration."
     --8<-- "snippets/mods-folder-required.md"
 
-Automatically convert and copy mod files using a json description.
+Build and Deploy uses the same native `annomod build` command as pipelines.
+It converts and copies files according to `modinfo.json` or `modinfo.jsonc`.
 
 - automatically convert files like `.png` or `.gltf` to their Anno formats
 - copy only wanted files into a separate mod folder (keeps mod output clean)
@@ -19,9 +20,47 @@ Automatically convert and copy mod files using a json description.
 
 ### From Terminal or GitHub actions
 
-You can use the build command also in command line.
+Download the matching platform bundle from the
+[annomod releases](https://github.com/jakobharder/anno-mod-loader/releases).
+Keep `annomod`, `rdm4-bin`, and `annotex` together; the build command finds its
+converters beside the executable. No Node or npm installation is needed.
 
-Have a look at [New World Cities' GitHub publish pipeline](https://github.com/anno-mods/new-world-cities/blob/main/.github/workflows/publish.yml) to get some hints how to do it.
+```sh
+.tools/annomod build "mods/**/modinfo.json" --output out
+```
+
+On Windows, use `.tools/annomod.exe`. For CI, vendor the release's
+`tools/fetch_build_tools.py` helper into your mod repository and pin the version:
+
+```yaml
+- uses: actions/checkout@v4
+- uses: actions/setup-python@v5
+  with:
+    python-version: '3.x'
+- run: python .github/fetch_build_tools.py --version v3.0.0-alpha.1 --output .tools
+- run: .tools/annomod build "mods/**/modinfo.json" --output out
+```
+
+Add `--zip "{name}-{version}.zip"` to build release archives in the same command.
+The filename template is required and supports `{id}`, `{name}`, and `{version}`.
+One archive per explicitly selected mod is written under `--output`, using that
+mod's metadata version and containing its deployed folder and nested bundles.
+The old npm `buildMod` entry point is deprecated and forwards to the same native
+command.
+
+`--output` supplies `${annoMods}`: pointing it at the game's mods directory
+performs deployment. Existing `Development.DeployPath` configuration still
+controls the individual mod's destination. The VS Code action supplies its
+configured mods folder and `--refresh-assets` to invalidate the game cache.
+Build logs stream to **Anno Modding Tools**; cancel the progress notification to
+request native cleanup and stop active converters. If the final deployment commit
+has already started, it finishes to keep installed output consistent. Mods completed
+earlier in a multi-mod deployment remain installed.
+
+Source-local `.modcache/` stores fingerprints, downloaded bundles and temporary
+conversion results. Native builds use a separate `native-v1` cache namespace.
+`.vanilla/` provides referenced game files when extracted game data is unavailable.
+An extracted source supplied with `--anno-rda` can refresh those snapshots.
 
 ## Download Sub-Mods
 
@@ -129,5 +168,5 @@ Models | `.gltf` | Extract and convert models with the name `_lod0` etc. to indi
 Skin | `.cfg.yaml` | Generate `.cfg`, `.ifo`, `.fc`.
 Other | `.cfg`, `.ifo`, `.prp`, `.fc`, `.rdm`, `.dds`, `.rdp`, `.fx`, `.bnk` | Copy.
 Config | `data/config/*` | Copy.
-Readme | `README.md` | Insert text into `Description.English` in the modinfo.json.
+Readme | `README.md` | Copy; the default description references `file::README.md`.
 Banner | `banner.png`, `banner.jpg` | Copy.

@@ -26,6 +26,7 @@ def main():
     if windows and arch != 'x64':
         parser.error('Bundled Windows converters require win32-x64')
     required = [ROOT / 'external/annomod.exe' if windows else ROOT / 'external/bin' / target / 'annomod']
+    required.append(ROOT / 'external/licenses/annomod/libyaml/LICENSE')
     required.append(ROOT / 'external/annotex.exe' if windows else ROOT / 'external/bin' / target / 'annotex')
     required.append(ROOT / 'external/texconv.exe' if windows else ROOT / 'external/bin' / target / 'texconv')
     required.append(ROOT / 'external/rdm4-bin.exe' if windows else ROOT / 'external/bin' / target / 'rdm4-bin')
@@ -39,9 +40,9 @@ def main():
         try:
             capabilities = json.loads(subprocess.check_output([str(tool), '--capabilities'], text=True, stderr=subprocess.PIPE))
         except (OSError, subprocess.CalledProcessError, ValueError):
-            parser.error(f'{tool.name} needs rebuilding with archive, FC and RDP support')
-        if capabilities.get('tool') != 'annomod' or capabilities.get('fcVersion') != 1 or capabilities.get('rdpVersion') != 1 or capabilities.get('gameDataVersion') != 2 or not {'1800', '117'} <= capabilities.get('games', {}).keys():
-            parser.error(f'{tool.name} needs rebuilding with archive, FC and RDP support')
+            parser.error(f'{tool.name} needs rebuilding with native build, archive, FC and RDP support')
+        if capabilities.get('tool') != 'annomod' or capabilities.get('fcVersion') != 1 or capabilities.get('rdpVersion') != 1 or capabilities.get('gameDataVersion') != 2 or capabilities.get('buildVersion') != 1 or not {'1800', '117'} <= capabilities.get('games', {}).keys():
+            parser.error(f'{tool.name} needs rebuilding with native build, archive, FC and RDP support')
 
     rdm = ROOT / 'external/rdm4-bin.exe' if windows else ROOT / 'external/bin' / target / 'rdm4-bin'
     try:

@@ -8,6 +8,12 @@ Tools to create mods for Anno 1800 and Anno 117: Pax Romana.
 
 Also checkout the tutorials and guides in the [community modding guide](https://github.com/anno-mods/modding-guide#readme).
 
+## Native mod builds
+
+Build and Deploy invokes `annomod build`, using the same native tools as pipelines.
+Mod repositories can download the versioned annomod-tools bundle and build without
+Node/npm. See [Deploy Mods](docs/tools/deploy.md) and [native tool setup](docs/platforms.md).
+
 ## Credits
 
 This is a personal project and not an official product of Ubisoft.
