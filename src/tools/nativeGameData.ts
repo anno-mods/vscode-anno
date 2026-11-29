@@ -8,7 +8,7 @@ interface Capabilities { available: boolean; }
 const capabilities = new Map<string, Capabilities>();
 export function gameDataTool(version: number): Tool {
   if (version !== 7 && version !== 8) { throw new Error(`Unsupported game version: ${version}`); }
-  return version === 8 ? 'xmltest117' : 'xmltest1800';
+  return 'annokit';
 }
 
 function readCapabilities(external: string, version: number): Capabilities {
@@ -20,8 +20,8 @@ function readCapabilities(external: string, version: number): Capabilities {
     let result: Capabilities = { available: false };
     try {
       const data = JSON.parse(runToolSync(external, tool, ['--capabilities'], { encoding: 'utf8', stdio: 'pipe', timeout: 5000 }));
-      result = { available: data.gameDataVersion === 2 };
-    } catch { /* Legacy xmltest has no capability endpoint. */ }
+      result = { available: Boolean(data.tool === 'annokit' && data.gameDataVersion === 2 && data.games?.['1800'] && data.games?.['117']) };
+    } catch { /* Missing or invalid capability response. */ }
     capabilities.set(key, result);
     return result;
   } catch { return { available: false }; }
@@ -32,7 +32,7 @@ export function nativeGameDataAvailable(external: string, version: number): bool
 
 export function requireNativeGameData(external: string, version: number): void {
   if (!nativeGameDataAvailable(external, version)) {
-    throw new Error(`${gameDataTool(version)} requires an update for archive access. Install or rebuild the current xmltest tools.`);
+    throw new Error(`${gameDataTool(version)} requires an update for archive access. Install or rebuild the current annokit executable.`);
   }
 }
 
@@ -53,7 +53,7 @@ export function readGameFileSync(external: string, version: number, source: stri
   let descriptor: number | undefined;
   try {
     descriptor = fs.openSync(staging, 'wx');
-    runToolSync(external, gameDataTool(version), ['-c', 'read', '--source', source, relative],
+    runToolSync(external, gameDataTool(version), ['read', '--source', source, relative],
       { stdio: ['ignore', descriptor, 'pipe'], timeout: 120000, maxBuffer: 10 * 1024 * 1024 });
     fs.closeSync(descriptor); descriptor = undefined;
     fs.renameSync(staging, target);

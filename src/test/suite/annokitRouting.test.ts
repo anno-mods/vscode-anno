@@ -8,15 +8,15 @@ import { createRequire } from 'module';
 
 import { GameVersion } from '../../anno/gameVersion';
 
-suite('xmltest game selection', () => {
+suite('annokit game selection', () => {
   let root: string;
-  setup(() => { root = fs.mkdtempSync(path.join(os.tmpdir(), 'anno-xmltest-routing-')); });
+  setup(() => { root = fs.mkdtempSync(path.join(os.tmpdir(), 'anno-annokit-routing-')); });
   teardown(() => { fs.rmSync(root, { recursive: true, force: true }); });
 
   for (const platform of ['win32', 'darwin', 'linux']) {
     for (const game of [GameVersion.Anno7, GameVersion.Anno8]) {
-      test(`all commands use the correct executable for game ${game} on ${platform}`, () => {
-        const calls: string[] = [];
+      test(`all commands select the correct game for game ${game} on ${platform}`, () => {
+        const calls: { binary: string; args: string[] }[] = [];
         const gameName = game === GameVersion.Anno8 ? '117' : '1800';
         const modPath = path.join(root, 'mod');
         const tempPath = path.join(root, 'cache');
@@ -27,7 +27,7 @@ suite('xmltest game selection', () => {
         const xml = '<Test />';
         fs.writeFileSync(path.join(testPath, 'simple-input.xml'), xml);
         fs.writeFileSync(path.join(testPath, 'simple-expectation.xml'), xml);
-        const modulePath = path.resolve(__dirname, '../../tools/xmltest.js');
+        const modulePath = path.resolve(__dirname, '../../tools/annokit.js');
         const nativeRequire = createRequire(modulePath);
         const exports: any = {};
         const require = (name: string) => {
@@ -39,7 +39,7 @@ suite('xmltest game selection', () => {
           }
           if (name === 'child_process') {
             return { execFileSync(binary: string, args: string[]) {
-              calls.push(binary);
+              calls.push({ binary, args: Array.from(args) });
               if (args.includes('-o')) {
                 fs.writeFileSync(args[args.indexOf('-o') + 1], xml);
               }
@@ -78,8 +78,9 @@ suite('xmltest game selection', () => {
         const diff = exports.diff(patch, '<ModOps />', patch, modPath, undefined);
         assert.strictEqual(diff.patched, 'patched');
         assert.strictEqual(diff.original, 'original');
-        const expected = path.join(root, 'external', `xmltest${gameName}${platform === 'win32' ? '.exe' : ''}`);
-        assert.deepStrictEqual(calls, [expected, expected, expected, expected]);
+        const expected = path.join(root, 'external', `annokit${platform === 'win32' ? '.exe' : ''}`);
+        assert.deepStrictEqual(calls.map(call => call.binary), [expected, expected, expected, expected]);
+        assert.deepStrictEqual(calls.map(call => call.args.slice(0, 2)), [['patch', gameName], ['show', gameName], ['patch', gameName], ['diff', gameName]]);
       });
     }
   }

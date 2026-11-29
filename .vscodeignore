@@ -15,8 +15,6 @@ src/**
 node_modules/**
 docs/**
 mkdocs.yml
-external/xmltest1800
-external/xmltest117
 external/download.sh
 
 build/**
@@ -36,8 +34,10 @@ external/managed/**
 external/build/**
 external/RdaConsole*
 external/licenses/**
-!external/licenses/xmltest117/**
-!external/licenses/xmltest1800/**
+!external/licenses/annokit/**
 !external/licenses/FileDBReader/**
 !external/licenses/AnnoFCConverter/**
 !external/licenses/fast_float/**
+
+external/xmltest*
+external/bin/**/xmltest*

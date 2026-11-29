@@ -68,7 +68,7 @@ suite('native game database', () => {
         assert.strictEqual((await runGameDataJob<Database>({ ...job, revision: '2' })).assets[0].name, 'Changed');
         for (const file of fs.readdirSync(path.join(job.storage, 'native-game-data'))) { fs.writeFileSync(path.join(job.storage, 'native-game-data', file), '{broken'); }
         assert.strictEqual((await runGameDataJob<Database>({ ...job, revision: '2' })).assets[0].name, 'Changed', 'corrupt cache rebuilds');
-        const read = runToolSync(external, version === 8 ? 'xmltest117' : 'xmltest1800', ['-c', 'read', '--source', root, files.assets], { encoding: 'utf8' });
+        const read = runToolSync(external, 'annokit', ['read', '--source', root, files.assets], { encoding: 'utf8' });
         assert.ok(read.includes('Changed'));
       } finally { fs.rmSync(root, { recursive: true, force: true }); }
     });
@@ -127,8 +127,8 @@ suite('native game database', () => {
       const tools = path.join(root, 'tools'), source = path.join(root, 'source'), storage = path.join(root, 'cache');
       fs.mkdirSync(tools); const relative = 'data/base/config/export/assets.xml';
       writeRda(path.join(source, 'config.rda'), { [relative]: 'complete' }, 3);
-      fs.writeFileSync(path.join(tools, 'xmltest117'), `#!/bin/sh
-if [ "$1" = "--capabilities" ]; then printf '%s' '{"gameDataVersion":2}'; exit 0; fi
+      fs.writeFileSync(path.join(tools, 'annokit'), `#!/bin/sh
+if [ "$1" = "--capabilities" ]; then printf '%s' '{"tool":"annokit","gameDataVersion":2,"games":{"1800":{},"117":{}}}'; exit 0; fi
 printf 'partial output'
 exit 1
 `, { mode: 0o755 });
@@ -162,7 +162,7 @@ exit 1
     if (process.platform === 'win32') { this.skip(); }
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'anno-full-profile-'));
     try {
-      fs.writeFileSync(path.join(root, 'xmltest117'), `#!/bin/sh
+      fs.writeFileSync(path.join(root, 'annokit'), `#!/bin/sh
 printf '%s' '{"gameDataVersion":1}'
 `, { mode: 0o755 });
       assert.strictEqual(nativeGameDataAvailable(root, 8), false);

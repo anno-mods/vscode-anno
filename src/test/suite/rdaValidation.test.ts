@@ -34,7 +34,7 @@ suite('live validation from 1800 archives', () => {
     assert.strictEqual(textDiagnostics.length, 0, JSON.stringify(textDiagnostics));
   });
 
-  (available ? test : test.skip)('publishes actual xmltest warnings from an archive-backed target', () => {
+  (available ? test : test.skip)('publishes actual annokit warnings from an archive-backed target', () => {
     const folder = archives();
     const invalid = '<ModOps>\n<ModOp Type="remove" Path="/AssetList/Absent"/>\n</ModOps>';
     const diagnostics = validateRdaPatch(folder, root, assets, invalid);

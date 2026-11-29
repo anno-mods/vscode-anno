@@ -15,25 +15,25 @@ class WindowsToolBuild(unittest.TestCase):
     def test_builds_the_game_target_and_validates_the_copied_executable(self):
         with tempfile.TemporaryDirectory() as temporary:
             source = Path(temporary) / 'source'
-            built = source / 'bazel-bin/cmd/xmltest/xmltest117.exe'
+            built = source / 'bazel-bin/cmd/annokit/annokit.exe'
             built.parent.mkdir(parents=True)
             built.write_bytes(b'fixture executable')
-            destination = Path(temporary) / 'external/xmltest117.exe'
-            with patch.object(build, 'run') as run, patch.object(build.subprocess, 'check_output', return_value=json.dumps({'gameDataVersion': 2})) as probe:
-                build.windows_native('xmltest117', source, destination)
+            destination = Path(temporary) / 'external/annokit.exe'
+            with patch.object(build, 'run') as run, patch.object(build.subprocess, 'check_output', return_value=json.dumps({'tool': 'annokit', 'gameDataVersion': 2, 'games': {'1800': {}, '117': {}}})) as probe:
+                build.windows_native('annokit', source, destination)
             self.assertEqual(destination.read_bytes(), built.read_bytes())
-            self.assertEqual(run.call_args_list[1].args[0], ['bazel', 'build', '//cmd/xmltest:xmltest117', '-c', 'opt'])
+            self.assertEqual(run.call_args_list[1].args[0], ['bazel', 'build', '//cmd/annokit:annokit', '-c', 'opt'])
             self.assertEqual(probe.call_args.args[0], [str(destination), '--capabilities'])
 
     def test_rejects_executables_without_archive_support(self):
         with tempfile.TemporaryDirectory() as temporary:
             source = Path(temporary)
-            built = source / 'bazel-bin/cmd/xmltest/xmltest1800.exe'
+            built = source / 'bazel-bin/cmd/annokit/annokit.exe'
             built.parent.mkdir(parents=True)
             built.write_bytes(b'outdated executable')
             with patch.object(build, 'run'), patch.object(build.subprocess, 'check_output', return_value=json.dumps({'gameDataVersion': 1})):
                 with self.assertRaisesRegex(RuntimeError, 'required archive/database protocol'):
-                    build.windows_native('xmltest1800', source, source / 'external/xmltest1800.exe')
+                    build.windows_native('annokit', source, source / 'external/annokit.exe')
 
 
 if __name__ == '__main__':

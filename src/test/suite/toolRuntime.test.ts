@@ -24,11 +24,11 @@ suite('portable tool selection', () => {
   });
   for (const platform of ['darwin', 'linux'] as const) {
     test(`selects the matching ${platform} architecture without running Windows tools`, () => {
-      write('xmltest117.exe');
-      write(`bin/${platform}-x64/xmltest117`);
-      assert.throws(() => resolveTool(root, 'xmltest117', platform, 'arm64'), /not installed/);
-      const file = write(`bin/${platform}-arm64/xmltest117`);
-      assert.deepStrictEqual(resolveTool(root, 'xmltest117', platform, 'arm64'), { file, args: [] });
+      write('annokit.exe');
+      write(`bin/${platform}-x64/annokit`);
+      assert.throws(() => resolveTool(root, 'annokit', platform, 'arm64'), /not installed/);
+      const file = write(`bin/${platform}-arm64/annokit`);
+      assert.deepStrictEqual(resolveTool(root, 'annokit', platform, 'arm64'), { file, args: [] });
     });
     test(`uses the portable managed assembly on ${platform}`, () => {
       write('FileDBReader/FileDBReader.exe');

@@ -5,7 +5,7 @@ import * as path from 'path';
 
 import * as anno from '../../anno';
 import * as fsutils from '../../utils/fsutils';
-import * as xmltest from '../../tools/xmltest';
+import * as annokit from '../../tools/annokit';
 
 export class RunTests {
 	public static register(context: vscode.ExtensionContext): vscode.Disposable[] {
@@ -26,7 +26,7 @@ export class RunTests {
             return;
           }
 
-          if (!xmltest.test(testInputPath, sourcePath, patchFilePath, cachePath)) {
+          if (!annokit.test(testInputPath, sourcePath, patchFilePath, cachePath)) {
             return false;
           }
         }

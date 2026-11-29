@@ -35,8 +35,8 @@ jobs:
           npm ci --no-audit --no-fund
           npm run download
       - uses: bazelbuild/setup-bazelisk@v3
-      - name: Build current archive-capable xmltest tools
-        run: python tools/build-native.py --only xmltest117 xmltest1800
+      - name: Build annokit
+        run: python tools/build-native.py --only annokit
       - name: Get package version
         id: package-version
         run: |

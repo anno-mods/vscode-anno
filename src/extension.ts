@@ -15,7 +15,7 @@ import * as xml from './languages/xml';
 import * as statusBar from './features/statusBar';
 import * as rda from './data/rda';
 import * as editor from './editor';
-import * as xmltest from './tools/xmltest';
+import * as annokit from './tools/annokit';
 
 import * as logger from './utils/logger';
 import * as channel from './features/channel';
@@ -27,7 +27,7 @@ export function activate(context: vscode.ExtensionContext) {
 	logger.set(channel);
 
 	rda.init(context);
-	xmltest.init(context.asAbsolutePath);
+	annokit.init(context.asAbsolutePath);
 	assetMetadata.activate(context);
 
 	annoContext.activate(context);

@@ -1,4 +1,4 @@
-import { runToolSync, Tool } from './runtime';
+import { runToolSync } from './runtime';
 import * as fs from 'fs';
 import * as glob from 'glob';
 import * as path from 'path';
@@ -14,7 +14,7 @@ export function init(asAbsolutePath: (relative: string) => string) {
 }
 
 export function test(testFolder: string, modFolder: string, patchFile: string, tempFolder: string) {
-  const tester: Tool = anno.ModInfo.readVersion(modFolder) === anno.GameVersion.Anno8 ? 'xmltest117' : 'xmltest1800';
+  const game = anno.ModInfo.readVersion(modFolder) === anno.GameVersion.Anno8 ? '117' : '1800';
   let result = true;
 
   const inputFiles = glob.sync('**/*-input.xml', { cwd: testFolder, nodir: true });
@@ -26,7 +26,8 @@ export function test(testFolder: string, modFolder: string, patchFile: string, t
     try {
       const root = anno.findModRoot(patchFile);
 
-      testerOutput = runToolSync(_asAbsolutePath('./external'), tester, [
+      testerOutput = runToolSync(_asAbsolutePath('./external'), 'annokit', [
+        'patch', game,
         '-o', path.join(tempFolder, 'patched.xml'),
         '-v',
         '-m', root,
@@ -116,7 +117,7 @@ export function fetchIssues(vanillaXml: string, modPath: string, mainPatchFile: 
     const modInfo = anno.ModInfo.read(modPath);
     const root = modInfo ? [ '-m', modInfo.path ] : [];
     const version = modInfo?.game || anno.GameVersion.Auto;
-    const tester: Tool = version === anno.GameVersion.Anno8 ? 'xmltest117' : 'xmltest1800';
+    const game = version === anno.GameVersion.Anno8 ? '117' : '1800';
 
     let prepatch = modInfo?.getRequiredLoadAfter().map(e => ['-p', e]) ?? [];
 
@@ -125,7 +126,8 @@ export function fetchIssues(vanillaXml: string, modPath: string, mainPatchFile: 
     }
 
     const maxBuffer = 20;
-    testerOutput = runToolSync(_asAbsolutePath('./external'), tester, [
+    testerOutput = runToolSync(_asAbsolutePath('./external'), 'annokit', [
+      'patch', game,
       '-s',
       '-v',
       '-i', patchFile,
@@ -187,7 +189,7 @@ export function diff(originalPath: string, patchContent: string, patchFilePath: 
   // TODO modInfo is usually already available, pass as argument
   const modInfo = anno.ModInfo.read(modPath);
   const version = modInfo?.game || anno.GameVersion.Auto;
-  const differ: Tool = version === anno.GameVersion.Anno8 ? 'xmltest117' : 'xmltest1800';
+  const game = version === anno.GameVersion.Anno8 ? '117' : '1800';
 
   let prepatch = modInfo?.getRequiredLoadAfter().map(e => ['-p', e]) ?? [];
   if (prepatch && modsFolder) {
@@ -197,8 +199,8 @@ export function diff(originalPath: string, patchContent: string, patchFilePath: 
   try {
     const modRelativePath = path.relative(modPath, patchFilePath);
 
-    const res = runToolSync(_asAbsolutePath('./external'), differ, [
-        '-c', 'diff',
+    const res = runToolSync(_asAbsolutePath('./external'), 'annokit', [
+        'diff', game,
         '-i', modRelativePath,
         ...prepatch.flat(),
         originalPath,
@@ -276,10 +278,10 @@ function _sameWhenMinimized(expectation: string, patched: string) {
 }
 
 export function show(guid: string|number, filePath: string, version: anno.GameVersion) {
-  const differ: Tool = version === anno.GameVersion.Anno8 ? 'xmltest117' : 'xmltest1800';
+  const game = version === anno.GameVersion.Anno8 ? '117' : '1800';
 
   try {
-    const res = runToolSync(_asAbsolutePath('./external'), differ, ['-c', 'show', filePath, guid.toString()]);
+    const res = runToolSync(_asAbsolutePath('./external'), 'annokit', ['show', game, filePath, guid.toString()]);
     return res.toString();
   }
   catch (e)

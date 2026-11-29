@@ -1,7 +1,7 @@
 import type { IAsset } from '../anno/xml';
 
 /** Worker-side baseline preparation for native databases and partial extracted sources.
- * New xmltest databases already contain resolved templates, including unresolved cycles.
+ * New annokit databases already contain resolved templates, including unresolved cycles.
  */
 export function prepareVanillaAssets(assets: IAsset[], alreadyResolved = false): void {
   if (!alreadyResolved) {

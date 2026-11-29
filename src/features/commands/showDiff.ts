@@ -8,7 +8,7 @@ import * as rda from '../../data/rda';
 import * as editor from '../../editor';
 import * as modContext from '../../editor/modContext';
 import * as text from '../../editor/text';
-import * as xmltest from '../../tools/xmltest';
+import * as annokit from '../../tools/annokit';
 
 class DiffRequest {
   originalPath: string;
@@ -48,7 +48,7 @@ class DiffRequest {
   }
 
   diff(originalPath: string, patchContent: string, patchFilePath: string, modPath: string, modsFolder?: string) {
-    return xmltest.diff(originalPath, patchContent, patchFilePath, modPath, modsFolder);
+    return annokit.diff(originalPath, patchContent, patchFilePath, modPath, modsFolder);
   }
 
 

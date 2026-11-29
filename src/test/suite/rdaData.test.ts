@@ -55,7 +55,7 @@ suite('game data routing', () => {
     assert.strictEqual(jobs.length, 2, 'source changes issue one new combined request');
   });
 
-  test('routes patch targets through xmltest with the explicit game and source root', () => {
+  test('routes patch targets through annokit with the explicit game and source root', () => {
     const { rda, calls } = harness();
     for (const [patch, relative, version] of [
       ['assets.xml', assets, GameVersion.Anno7],

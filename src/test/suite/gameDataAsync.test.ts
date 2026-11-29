@@ -36,10 +36,10 @@ suite('background game data work', () => {
     if (process.platform === 'win32') { this.skip(); }
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'anno-native-async-'));
     try {
-      const executable = path.join(root, 'xmltest1800');
+      const executable = path.join(root, 'annokit');
       fs.writeFileSync(executable, '#!/bin/sh\nsleep 0.1\ncat\n', { mode: 0o755 });
       let ticks = 0; const timer = setInterval(() => ticks++, 5);
-      try { assert.strictEqual(await runTool(root, 'xmltest1800', [], { input: 'patch-input', timeout: 1000 }), 'patch-input'); }
+      try { assert.strictEqual(await runTool(root, 'annokit', [], { input: 'patch-input', timeout: 1000 }), 'patch-input'); }
       finally { clearInterval(timer); }
       assert.ok(ticks > 2);
     } finally { fs.rmSync(root, { recursive: true, force: true }); }

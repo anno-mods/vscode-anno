@@ -17,7 +17,7 @@ class PackageTools(unittest.TestCase):
     def fixture(self, root):
         (root / 'package.json').write_text(json.dumps({'version': '2.4.6'}))
         (root / '.vscodeignore').write_text('')
-        for file in ['external/bin/darwin-arm64/xmltest117', 'external/bin/darwin-arm64/xmltest1800',
+        for file in ['external/bin/darwin-arm64/annokit',
                      'external/managed/FileDBReader/FileDBReader.dll', 'external/managed/AnnoFCConverter/AnnoFCConverter.dll']:
             target = root / file
             target.parent.mkdir(parents=True, exist_ok=True)
@@ -27,10 +27,13 @@ class PackageTools(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             self.fixture(root)
-            with patch.object(package, 'ROOT', root), patch.object(package.sys, 'platform', 'darwin'), patch.object(package.sys, 'argv', ['package-native.py']), patch.object(package.platform, 'machine', return_value='arm64'), patch.object(package.subprocess, 'check_output', return_value=json.dumps({'gameDataVersion': 2})), patch.object(package.subprocess, 'run') as run, contextlib.redirect_stdout(io.StringIO()):
+            with patch.object(package, 'ROOT', root), patch.object(package.sys, 'platform', 'darwin'), patch.object(package.sys, 'argv', ['package-native.py']), patch.object(package.platform, 'machine', return_value='arm64'), patch.object(package.subprocess, 'check_output', return_value=json.dumps({'tool': 'annokit', 'gameDataVersion': 2, 'games': {'1800': {}, '117': {}}})), patch.object(package.subprocess, 'run') as run, contextlib.redirect_stdout(io.StringIO()):
                 package.main()
             self.assertEqual(run.call_count, 1)
             self.assertIn('darwin-arm64', run.call_args.args[0])
+            ignore = (root / 'build/native-tools/package-darwin-arm64.ignore').read_text()
+            self.assertIn('!external/bin/darwin-arm64/annokit\n', ignore)
+            self.assertNotIn('!external/bin/darwin-arm64/**', ignore)
 
     def test_old_tools_cannot_be_packaged(self):
         with tempfile.TemporaryDirectory() as temporary:

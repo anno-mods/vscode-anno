@@ -1,4 +1,4 @@
-"""Build pinned native XML tools and portable .NET converters for macOS/Linux."""
+"""Build pinned annokit and portable .NET converters for macOS/Linux."""
 import argparse
 import hashlib
 import json
@@ -14,8 +14,7 @@ import xml.etree.ElementTree as ET
 ROOT = Path(__file__).resolve().parents[1]
 CACHE = ROOT / 'build/native-tools'
 SOURCES = {
-    'xmltest117': ('https://github.com/jakobharder/anno-mod-loader.git', '9570b1061097b5cdf8998832c3e65fdc6008b495'),
-    'xmltest1800': ('https://github.com/jakobharder/anno-mod-loader.git', 'd788d7bcaa083f1b99aafbaad92f98fb8d8bb36a'),
+    'annokit': ('https://github.com/jakobharder/anno-mod-loader.git', '70957a288828ce46793d1d5e6ce565074d9916e0'),
     'FileDBReader': ('https://github.com/jakobharder/FileDBReader.git', 'b11ebfeff308711bc0cff032d7d89be54d87399d'),
     'AnnoFCConverter': ('https://github.com/taubenangriff/AnnoFCConverter.git', '58226f3358186c509c3c4ffaa4e73f5ad22a077a'),
 }
@@ -61,60 +60,30 @@ def native(name, source, destination):
     run(['git', 'submodule', 'update', '--init', '--depth', '1',
          'third_party/pugixml', 'third_party/spdlog', 'third_party/json'], cwd=source,
         log=CACHE / (name + '-dependencies.log'))
-    float_source, _ = checkout('fast_float', FLOAT_SOURCE)
-    main = CACHE / 'work' / name / 'main.cc'
-    main.parent.mkdir(parents=True, exist_ok=True)
-    # This unused legacy include otherwise requires installing all of Abseil.
-    main.write_text((source / 'cmd/xmltest/src/main.cc').read_text().replace('#include "absl/strings/str_cat.h"', ''))
-    includes = ['cmd/xmltest/src', 'libs/xml-operations/include', 'libs/xml-operations/src', 'third_party/pugixml/src',
-                'third_party/spdlog/include', 'third_party/json/single_include']
-    sources = [main, *sorted((source / 'cmd/xmltest/src').glob('*.cc')),
-               *sorted((source / 'libs/xml-operations/src').glob('*.cc')),
-               source / 'third_party/pugixml/src/pugixml.cpp']
-    sources = [file for file in sources if file == main or file != source / 'cmd/xmltest/src/main.cc']
-    # libc++ only exposes floating-point from_chars starting with macOS 26.
-    # fast_float preserves from_chars semantics on older supported macOS releases.
-    reader = source / 'libs/xml-operations/src/xml_filedb_reader.cc'
-    portable_reader = main.parent / 'xml_filedb_reader.cc'
-    original = 'std::from_chars(value.data(), value.data() + value.size(), *reinterpret_cast<float*>(buffer.data()));'
-    code = reader.read_text()
-    if code.count(original) != 1:
-        raise RuntimeError('Unexpected FileDB float parser source')
-    portable_reader.write_text('#include "fast_float/fast_float.h"\n' + code.replace(original, original.replace('std::', 'fast_float::', 1)))
-    sources = [portable_reader if file == reader else file for file in sources]
-    operations = source / 'libs/xml-operations/src/xml_operations.cc'
-    portable_operations = main.parent / 'xml_operations.cc'
-    code = operations.read_text()
-    include_path = 'const auto file = GetXmlPropString(node, "File");'
-    if code.count(include_path) != 1:
-        raise RuntimeError('Unexpected Include path parser source')
-    replacement = r'''auto file = GetXmlPropString(node, "File");
-                std::replace(file.begin(), file.end(), '\\', '/');'''
-    if name == 'xmltest117':
-        timing = 'const bool log_times_group = log_times_group && remaining_repeats == max_repeat_;'
-        if code.count(timing) != 1: raise RuntimeError('Unexpected group timing source')
-        code = code.replace(timing, 'const bool log_times_group = log_times && remaining_repeats == max_repeat_;')
-    portable_operations.write_text('#include <algorithm>\n' + code.replace(include_path, replacement))
-    sources = [portable_operations if file == operations else file for file in sources]
-    flags = ['-mmacosx-version-min=11.0'] if sys.platform == 'darwin' else ['-static-libstdc++', '-static-libgcc']
-    destination.parent.mkdir(parents=True, exist_ok=True)
-    run([os.environ.get('CXX', 'c++'), '-std=c++17', '-O2', '-pthread', *flags,
-         *['-I' + str(source / file) for file in includes], '-I' + str(float_source / 'include'), *map(str, sources), *(['-lz'] if (source / 'cmd/xmltest/src/rda.cc').exists() else []), '-o', str(destination)],
-        log=CACHE / (name + '-build.log'))
-    run([str(destination), '--version'])
+    args = [sys.executable, str(source / 'tools/build_annokit.py'), '--source', str(source),
+            '--output', str(destination), '--build-dir', str(CACHE / 'work/annokit')]
+    if sys.platform == 'darwin':
+        float_source, _ = checkout('fast_float', FLOAT_SOURCE)
+        args += ['--fast-float-include', str(float_source / 'include')]
+    run(args, log=CACHE / (name + '-build.log'))
+    validate_annokit(destination)
+
+
+def validate_annokit(destination):
+    capabilities = json.loads(subprocess.check_output([str(destination), '--capabilities'], text=True))
+    if capabilities.get('tool') != 'annokit' or capabilities.get('gameDataVersion') != 2 or not {'1800', '117'} <= capabilities.get('games', {}).keys():
+        raise RuntimeError('annokit does not support the required archive/database protocol and games')
 
 
 def windows_native(name, source, destination):
     run(['git', 'submodule', 'update', '--init', '--depth', '1',
          'third_party/pugixml', 'third_party/spdlog', 'third_party/json'], cwd=source,
         log=CACHE / (name + '-dependencies.log'))
-    run(['bazel', 'build', '//cmd/xmltest:' + name, '-c', 'opt'], cwd=source,
+    run(['bazel', 'build', '//cmd/annokit:annokit', '-c', 'opt'], cwd=source,
         log=CACHE / (name + '-build.log'))
     destination.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(source / 'bazel-bin/cmd/xmltest' / (name + '.exe'), destination)
-    capabilities = json.loads(subprocess.check_output([str(destination), '--capabilities'], text=True))
-    if capabilities.get('gameDataVersion') != 2:
-        raise RuntimeError(name + ' does not support the required archive/database protocol')
+    shutil.copyfile(source / 'bazel-bin/cmd/annokit' / (name + '.exe'), destination)
+    validate_annokit(destination)
 
 
 def managed(name, source, destination):
@@ -166,8 +135,7 @@ def managed(name, source, destination):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--only', choices=list(SOURCES), nargs='+', help='Build selected tools only')
-    parser.add_argument('--xmltest117-source', type=Path, help='Build this local 117 checkout instead of the pinned release')
-    parser.add_argument('--xmltest1800-source', type=Path, help='Build this local 1800 checkout instead of the pinned release')
+    parser.add_argument('--annokit-source', type=Path, help='Build this local annokit checkout instead of the pinned release')
     args = parser.parse_args()
     if sys.platform not in ['darwin', 'linux', 'win32']:
         parser.error('Supported platforms: Windows, macOS and Linux')
@@ -177,12 +145,12 @@ def main():
         parser.error('Supported architectures: arm64 and x64')
     os.environ.setdefault('DOTNET_CLI_HOME', str(CACHE / 'dotnet-home'))
     os.environ.setdefault('NUGET_PACKAGES', str(CACHE / 'nuget'))
-    selected = args.only or (['xmltest117', 'xmltest1800'] if sys.platform == 'win32' else list(SOURCES))
-    if sys.platform == 'win32' and any(not name.startswith('xmltest') for name in selected):
+    selected = args.only or (['annokit'] if sys.platform == 'win32' else list(SOURCES))
+    if sys.platform == 'win32' and any(name != 'annokit' for name in selected):
         parser.error('Windows converter binaries are supplied by npm run download')
     needed = ['git']
-    if any(name.startswith('xmltest') for name in selected): needed.append('bazel' if sys.platform == 'win32' else os.environ.get('CXX', 'c++'))
-    if any(not name.startswith('xmltest') for name in selected): needed.append('dotnet')
+    if any(name == 'annokit' for name in selected): needed.append('bazel' if sys.platform == 'win32' else os.environ.get('CXX', 'c++'))
+    if any(name != 'annokit' for name in selected): needed.append('dotnet')
     for command in needed:
         if shutil.which(command) is None: parser.error(f'Missing build prerequisite: {command}')
     manifest_path = ROOT / 'external/native-tools.json'
@@ -196,15 +164,12 @@ def main():
             revision = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=source, text=True).strip()
         else:
             source, revision = checkout(name)
-        if name.startswith('xmltest'):
+        if name == 'annokit':
             destination = ROOT / 'external' / (name + '.exe') if sys.platform == 'win32' else ROOT / 'external/bin' / f'{sys.platform}-{arch}' / name
             if sys.platform == 'win32': windows_native(name, source, destination)
             else: native(name, source, destination)
             outputs = [destination]
-            patches = ['Use fast_float v6.1.6 for portable float parsing', 'Normalize Include path separators']
-            if name == 'xmltest1800': patches.append('Remove unused Abseil include')
-            else: patches.append('Fix self-referencing group timing flag')
-            if sys.platform == 'win32': patches = []
+            patches = ['Use pinned fast_float for macOS 11 compatibility'] if sys.platform == 'darwin' else []
         else:
             destination = ROOT / 'external/managed' / name
             managed(name, source, destination)
@@ -212,14 +177,14 @@ def main():
             patches = ['Target .NET 10 / AnyCPU', 'No apphost', 'Portable output paths', 'Invariant numeric culture']
             if name == 'FileDBReader':
                 patches += ['SharpZipLib 1.4.2', 'Allow obsolete IFormatter interface for custom serializer']
-        for library in [source, source / 'third_party/pugixml', source / 'third_party/spdlog', source / 'third_party/json']:
+        for library in [source, source / 'third_party/pugixml', source / 'third_party/pugixml7', source / 'third_party/spdlog', source / 'third_party/json']:
             if not library.exists(): continue
             for license in [*library.glob('LICENSE*'), *library.glob('COPYING*')]:
                 if license.is_file():
                     target = ROOT / 'external/licenses' / name / library.name / license.name
                     target.parent.mkdir(parents=True, exist_ok=True)
                     shutil.copyfile(license, target)
-        if name.startswith('xmltest') and sys.platform != 'win32':
+        if name == 'annokit' and sys.platform == 'darwin':
             float_root, _ = checkout('fast_float', FLOAT_SOURCE)
             for license in float_root.glob('LICENSE*'):
                 if license.is_file():
@@ -232,7 +197,8 @@ def main():
         if local_source:
             manifest[name]['local_source'] = str(source)
             manifest[name]['local_cli_files'] = {str(file.relative_to(source)): hashlib.sha256(file.read_bytes()).hexdigest()
-                for file in sorted((source / 'cmd/xmltest/src').glob('*')) if file.is_file()}
+                for folder in ['cmd/annokit', 'libs/xmlops7', 'libs/xmlops8', 'libs/modloader']
+                for file in sorted((source / folder).rglob('*')) if file.is_file()}
         manifest_path.write_text(json.dumps(manifest, indent=2) + '\n')
     print('Native tools built. Reload the extension to refresh available commands.')
 

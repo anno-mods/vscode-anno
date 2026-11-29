@@ -16,38 +16,40 @@ suite('native tool integration', () => {
   setup(() => { root = fs.mkdtempSync(path.join(os.tmpdir(), 'anno native ')); });
   teardown(() => { fs.rmSync(root, { recursive: true, force: true }); });
 
-  for (const tool of ['xmltest1800', 'xmltest117'] as const) {
-    (toolAvailable(external, tool) ? test : test.skip)(`${tool} applies a real patch from paths with spaces`, () => {
+  for (const game of ['1800', '117']) {
+    const tool = 'annokit';
+    (toolAvailable(external, tool) ? test : test.skip)(`annokit ${game} applies a real patch from paths with spaces`, () => {
       const target = path.join(root, 'target.xml'), patch = path.join(root, 'patch.xml'), output = path.join(root, 'output.xml');
       fs.writeFileSync(target, '<Test><Value>original</Value></Test>');
       fs.writeFileSync(patch, '<ModOps><ModOp Type="replace" Path="/Test/Value"><Value>patched</Value></ModOp></ModOps>');
-      runToolSync(external, tool, ['-m', root, '-o', output, target, patch], { timeout: 30000 });
+      runToolSync(external, tool, ['patch', game, '-m', root, '-o', output, target, patch], { timeout: 30000 });
       assert.ok(fs.readFileSync(output, 'utf8').includes('<Value>patched</Value>'));
       assert.ok(fs.readFileSync(target, 'utf8').includes('original'));
     });
   }
 
-  for (const tool of ['xmltest1800', 'xmltest117'] as const) {
+  for (const game of ['1800', '117']) {
+    const tool = 'annokit';
     for (const reference of ['fragments/outer.xml', 'fragments\\outer.xml', '/fragments/outer.xml']) {
-      (toolAvailable(external, tool) ? test : test.skip)(`${tool} follows nested includes using ${reference}`, () => {
+      (toolAvailable(external, tool) ? test : test.skip)(`annokit ${game} follows nested includes using ${reference}`, () => {
         const target = path.join(root, 'target.xml'), patch = path.join(root, 'patch.xml'), output = path.join(root, 'output.xml');
         fs.mkdirSync(path.join(root, 'fragments'));
         fs.writeFileSync(target, '<Test/>');
         fs.writeFileSync(patch, `<ModOps><Include File="${reference}" /></ModOps>`);
         fs.writeFileSync(path.join(root, 'fragments/outer.xml'), '<ModOps><Include File="inner.xml" /></ModOps>');
         fs.writeFileSync(path.join(root, 'fragments/inner.xml'), '<ModOps><ModOp Type="add" Path="/Test"><Nested/></ModOp></ModOps>');
-        runToolSync(external, tool, ['-m', root, '-o', output, target, patch], { timeout: 30000 });
+        runToolSync(external, tool, ['patch', game, '-m', root, '-o', output, target, patch], { timeout: 30000 });
         assert.ok(fs.readFileSync(output, 'utf8').includes('<Nested'));
       });
     }
   }
 
-  (toolAvailable(external, 'xmltest117') ? test : test.skip)('native groups repeat and respect conditions', () => {
+  (toolAvailable(external, 'annokit') ? test : test.skip)('native groups repeat and respect conditions', () => {
     const target = path.join(root, 'target.xml'), patch = path.join(root, 'patch.xml'), output = path.join(root, 'output.xml');
     fs.writeFileSync(target, '<Test/>');
     fs.writeFileSync(patch, '<ModOps><Group MaxRepeat="2"><ModOp Type="add" Path="/Test"><Repeated/></ModOp></Group>'
       + '<Group Condition="false()"><ModOp Type="add" Path="/Test"><Blocked/></ModOp></Group></ModOps>');
-    runToolSync(external, 'xmltest117', ['-m', root, '-o', output, target, patch], { timeout: 30000 });
+    runToolSync(external, 'annokit', ['patch', '117', '-m', root, '-o', output, target, patch], { timeout: 30000 });
     const result = fs.readFileSync(output, 'utf8');
     assert.strictEqual((result.match(/<Repeated/g) ?? []).length, 2);
     assert.ok(!result.includes('Blocked'));
@@ -83,17 +85,17 @@ suite('native tool integration', () => {
   const cases = [7, 8].flatMap(version => [false, true].flatMap(legacy =>
     [0, 1, 2, 3, 4, 5, 6, 7].map(flags => ({ version, legacy, flags }))));
   for (const { version, legacy, flags } of cases) {
-    (nativeGameDataAvailable(external, version) ? test : test.skip)(`xmltest ${version} reads/lists RDA ${legacy ? '2.0' : '2.2'} flags ${flags}`, () => {
+    (nativeGameDataAvailable(external, version) ? test : test.skip)(`annokit ${version} reads/lists RDA ${legacy ? '2.0' : '2.2'} flags ${flags}`, () => {
       const archive = path.join(root, 'test.rda');
       const payload = Buffer.from('RDA round trip\0 日本語\r\n');
       writeRda(archive, { 'nested/example.txt': payload, 'nested/exampleXtxt': 'Should not match a literal path' }, flags, legacy);
-      const files = JSON.parse(runToolSync(external, gameDataTool(version), ['-c', 'list', '--source', archive, '--json'], { encoding: 'utf8' }));
+      const files = JSON.parse(runToolSync(external, gameDataTool(version), ['list', '--source', archive, '--json'], { encoding: 'utf8' }));
       assert.deepStrictEqual(files.map((file: any) => file.path), ['nested/example.txt', 'nested/exampleXtxt']);
       const target = readGameFileSync(external, version, archive, 'nested/example.txt', path.join(root, 'cache'));
       assert.deepStrictEqual(fs.readFileSync(target), payload);
       assert.strictEqual(readGameFileSync(external, version, archive, 'nested/example.txt', path.join(root, 'cache')), target);
       const output = path.join(root, 'extracted');
-      runToolSync(external, gameDataTool(version), ['-c', 'extract', '--source', archive, '--filter', 'nested/example.txt', '-o', output]);
+      runToolSync(external, gameDataTool(version), ['extract', '--source', archive, '--filter', 'nested/example.txt', '-o', output]);
       assert.deepStrictEqual(fs.readdirSync(path.join(output, 'nested')), ['example.txt']);
       assert.deepStrictEqual(fs.readFileSync(path.join(output, 'nested/example.txt')), payload);
     });

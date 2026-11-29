@@ -48,13 +48,13 @@ async function execute(job: GameDataJob): Promise<unknown> {
       if (nativeGameDataAvailable(job.external, job.version)) {
         try {
           database = JSON.parse(runToolSync(job.external, gameDataTool(job.version), [
-            '-c', 'index', '--source', job.gamePath, '-o', '-'
+            'index', job.version === 8 ? '117' : '1800', '--source', job.gamePath, '-o', '-'
           ], { encoding: 'utf8', stdio: 'pipe', timeout: 120000, maxBuffer: 128 * 1024 * 1024 }));
           if (database.formatVersion !== 2 || database.templatesResolved !== true || !validAssets(database.assets) || !validMetadata(database.metadata)) {
             throw new Error('Unsupported native game database format');
           }
           prepareVanillaAssets(database.assets, true);
-        } catch { database = undefined; /* Partial sources use the combined XML reader; archive reads still require xmltest. */ }
+        } catch { database = undefined; /* Partial sources use the combined XML reader; archive reads still require annokit. */ }
       }
       if (!database) {
         const base = job.version === 8 ? 'data/base/config/export' : 'data/config/export/main/asset';

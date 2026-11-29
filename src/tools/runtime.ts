@@ -3,8 +3,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 
 export const tools = {
-  xmltest1800: { windows: 'xmltest1800.exe', native: 'xmltest1800' },
-  xmltest117: { windows: 'xmltest117.exe', native: 'xmltest117' },
+  annokit: { windows: 'annokit.exe', native: 'annokit' },
   filedb: { windows: 'FileDBReader/FileDBReader.exe', native: 'FileDBReader', managed: 'FileDBReader' },
   fc: { windows: 'AnnoFCConverter.exe', native: 'AnnoFCConverter', managed: 'AnnoFCConverter' },
   annotex: { windows: 'annotex.exe', native: 'annotex' },
