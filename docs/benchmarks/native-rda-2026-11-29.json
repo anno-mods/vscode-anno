@@ -1,0 +1,141 @@
+{
+  "description": "Fresh application cache and cached startup medians; five isolated trials per game, production workers; full symbol and metadata equality verified. OS caches were not flushed.",
+  "results": [
+    {
+      "game": "117",
+      "gamePath": "/Users/jakob/projects/anno/rda-117",
+      "runs": 5,
+      "node": "v24.19.0",
+      "platform": "darwin-arm64",
+      "note": "Rebuild uses fresh app caches; OS file caches are not flushed. Cached runs restart workers/processes.",
+      "timings": {
+        "javascript-rebuild": [
+          2492.2540830000003,
+          2491.882583,
+          2479.04525,
+          2479.172,
+          2497.0098749999997
+        ],
+        "javascript-cached": [
+          129.525209,
+          129.269041,
+          129.820333,
+          128.822667,
+          129.614208
+        ],
+        "native-rebuild": [
+          798.27525,
+          793.572875,
+          794.620708,
+          796.363125,
+          797.151333
+        ],
+        "native-cached": [
+          153.58545800000002,
+          154.367084,
+          154.303333,
+          154.481958,
+          153.410333
+        ]
+      },
+      "mediansMs": {
+        "javascript-rebuild": 2491.882583,
+        "javascript-cached": 129.525209,
+        "native-rebuild": 796.363125,
+        "native-cached": 154.303333
+      },
+      "parity": true,
+      "counts": {
+        "assets": 42413,
+        "templates": 1046,
+        "properties": 1057,
+        "datasets": 604
+      },
+      "os": "macOS-26.7.3-arm64-arm-64bit-Mach-O",
+      "date": "2026-11-29",
+      "cpu": "Apple M4",
+      "archives": [
+        {
+          "path": "maindata/config.rda",
+          "bytes": 171808674
+        }
+      ]
+    },
+    {
+      "game": "1800",
+      "gamePath": "/Users/jakob/projects/anno/rda-1800",
+      "runs": 5,
+      "node": "v24.19.0",
+      "platform": "darwin-arm64",
+      "note": "Rebuild uses fresh app caches; OS file caches are not flushed. Cached runs restart workers/processes.",
+      "timings": {
+        "javascript-rebuild": [
+          7765.474375,
+          7639.407625,
+          7658.327834,
+          7569.920708,
+          7665.68025
+        ],
+        "javascript-cached": [
+          243.96450000000002,
+          242.09416599999997,
+          244.195583,
+          242.95175,
+          242.51125000000002
+        ],
+        "native-rebuild": [
+          1874.03575,
+          1841.791291,
+          1821.8732499999999,
+          1817.41975,
+          1855.487208
+        ],
+        "native-cached": [
+          254.555416,
+          253.31108400000002,
+          255.13062499999998,
+          253.591125,
+          254.891709
+        ]
+      },
+      "mediansMs": {
+        "javascript-rebuild": 7658.327834,
+        "javascript-cached": 242.95175,
+        "native-rebuild": 1841.791291,
+        "native-cached": 254.555416
+      },
+      "parity": true,
+      "counts": {
+        "assets": 96102,
+        "templates": 988,
+        "properties": 926,
+        "datasets": 472
+      },
+      "os": "macOS-26.7.3-arm64-arm-64bit-Mach-O",
+      "date": "2026-11-29",
+      "cpu": "Apple M4",
+      "archives": [
+        {
+          "path": "data0.rda",
+          "bytes": 228816703
+        },
+        {
+          "path": "data19.rda",
+          "bytes": 2176628214
+        },
+        {
+          "path": "data27.rda",
+          "bytes": 1616931701
+        },
+        {
+          "path": "data31.rda",
+          "bytes": 992290243
+        },
+        {
+          "path": "data33.rda",
+          "bytes": 988121770
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,111 @@
+{
+  "date": "2026-11-29",
+  "formatVersion": 2,
+  "description": "Combined English database with native resolved vanilla templates. Historical JS/RdaConsole baseline includes eager template resolution for equivalent output. Five trials per game; isolated application caches, warm OS file caches; full effective symbol and metadata parity verified.",
+  "results": [
+    {
+      "game": "117",
+      "gamePath": "/Users/jakob/projects/anno/rda-117",
+      "runs": 5,
+      "node": "v24.19.0",
+      "platform": "darwin-arm64",
+      "cpu": "Apple M4",
+      "counts": {
+        "assets": 42413,
+        "templates": 1046,
+        "properties": 1057,
+        "datasets": 604
+      },
+      "note": "Rebuild uses fresh app caches; OS file caches are not flushed. Cached runs restart workers/processes.",
+      "timings": {
+        "javascript-rebuild": [
+          2938.800042,
+          2770.0046669999997,
+          2693.5811249999997,
+          2691.0625,
+          2738.881375
+        ],
+        "javascript-cached": [
+          182.354417,
+          171.70608299999998,
+          180.302625,
+          159.553042,
+          170.717333
+        ],
+        "native-rebuild": [
+          967.7207500000001,
+          938.715,
+          958.921083,
+          921.751708,
+          901.566375
+        ],
+        "native-cached": [
+          202.421958,
+          179.82850000000002,
+          172.611541,
+          168.495708,
+          170.551083
+        ]
+      },
+      "mediansMs": {
+        "javascript-rebuild": 2738.881375,
+        "javascript-cached": 171.70608299999998,
+        "native-rebuild": 938.715,
+        "native-cached": 172.611541
+      },
+      "parity": true
+    },
+    {
+      "game": "1800",
+      "gamePath": "/Users/jakob/projects/anno/rda-1800",
+      "runs": 5,
+      "node": "v24.19.0",
+      "platform": "darwin-arm64",
+      "cpu": "Apple M4",
+      "counts": {
+        "assets": 96102,
+        "templates": 988,
+        "properties": 926,
+        "datasets": 472
+      },
+      "note": "Rebuild uses fresh app caches; OS file caches are not flushed. Cached runs restart workers/processes.",
+      "timings": {
+        "javascript-rebuild": [
+          8037.218542,
+          8459.466417,
+          8516.853458,
+          8396.600417000001,
+          8051.233125000001
+        ],
+        "javascript-cached": [
+          339.743584,
+          309.960334,
+          319.614875,
+          371.224,
+          326.321916
+        ],
+        "native-rebuild": [
+          2002.206334,
+          2144.60475,
+          2164.567708,
+          2221.3671249999998,
+          1953.862209
+        ],
+        "native-cached": [
+          270.900958,
+          289.39770899999996,
+          287.329625,
+          277.31458399999997,
+          281.700916
+        ]
+      },
+      "mediansMs": {
+        "javascript-rebuild": 8396.600417000001,
+        "javascript-cached": 326.321916,
+        "native-rebuild": 2144.60475,
+        "native-cached": 281.700916
+      },
+      "parity": true
+    }
+  ]
+}
