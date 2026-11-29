@@ -23,6 +23,5 @@ Big thanks go to the external projects I'm using for this extension:
 - annotex - forked from https://github.com/richgel999/bc7enc_rdo
 - FileDBReader - https://github.com/anno-mods/FileDBReader
 - gltf-import-export - https://github.com/najadojo/gltf-import-export
-- RDAConsole - https://github.com/anno-mods/RdaConsole
 - rdm4 - https://github.com/lukts30/rdm4
 - xmltest - https://github.com/jakobharder/anno-mod-loader

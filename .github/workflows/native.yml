@@ -35,6 +35,8 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y g++ zlib1g-dev unzip xvfb libgtk-3-0 libnss3 libasound2 libgbm1 libsecret-1-0
       - run: npm ci --no-audit --no-fund
+      - name: Test tool build and package recipes
+        run: python3 -B -m unittest discover -s tools/tests -p '*_test.py'
       - name: Build native tools
         run: npm run tools:build
       - name: Test on macOS

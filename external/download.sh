@@ -11,9 +11,7 @@ mkdir -p dl
 # texconv.exe, MIT
 curl -fL https://github.com/microsoft/DirectXTex/releases/download/sept2021/texconv.exe > ./texconv.exe
 
-# xmltest1800.exe / xmltest117.exe, MIT
-curl -fL https://github.com/jakobharder/anno-mod-loader/releases/download/v11.2/xmltest.zip > ./dl/xmltest.zip
-unzip -o ./dl/xmltest.zip xmltest1800.exe xmltest117.exe
+# xmltest executables are built from pinned sources with tools/build-native.py.
 
 # FileDBReader.exe, 2.3+2, informal permission to bundle with the extension
 curl -fL https://github.com/jakobharder/FileDBReader/releases/download/v2.3%2B2/FileDBReader.zip > ./dl/FileDBReader.zip
@@ -28,10 +26,6 @@ curl -fL https://github.com/jakobharder/rdm4/releases/download/jakob%2F0.8.0-alp
 
 # annotex / bc7enc, MIT
 curl -fL https://github.com/jakobharder/annotex/releases/download/jakob%2Fv1.2.0/annotex.exe > ./annotex.exe
-
-# RdaConsole, 1.2
-curl -fL https://github.com/anno-mods/RdaConsole/releases/download/v1.2/RdaConsole.zip > ./dl/RdaConsole.zip
-unzip -o ./dl/RdaConsole.zip
 
 rm -r ./dl
 

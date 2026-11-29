@@ -3,9 +3,8 @@ import * as assert from 'assert';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { parseAssetMetadata, serializeMetadata } from '../../data/assetMetadataModel';
+import { parseAssetMetadata } from '../../data/assetMetadataModel';
 import { runGameDataJob } from '../../data/gameDataWorkerClient';
-import { loadMetadataCache, metadataCacheVersion } from '../../data/assetMetadataCache';
 import { createRequire } from 'module';
 import * as vm from 'vm';
 
@@ -77,47 +76,6 @@ suite('asset metadata and persistent cache', () => {
     const owner = metadata.properties.get('Factory')!.fields[0];
     assert.strictEqual(owner.variableType, 'Asset');
     assert.strictEqual(owner.neededProperty, 'Participant');
-  });
-
-  test('reuses normalized disk data without reparsing unchanged XML across fresh loads', async () => {
-    const cache = path.join(root, 'metadata.json');
-    let parses = 0;
-    const load = async () => { parses++; return parseAssetMetadata(sources); };
-    const first = await loadMetadataCache(cache, 'config revision 1', load);
-    const second = await loadMetadataCache(cache, 'config revision 1', load);
-    assert.strictEqual(parses, 1);
-    assert.strictEqual(JSON.stringify(serializeMetadata(second)), JSON.stringify(serializeMetadata(first)));
-    await loadMetadataCache(cache, 'config revision 2', load);
-    assert.strictEqual(parses, 2);
-  });
-
-  test('rebuilds corrupt or obsolete caches and tolerates unwritable cache storage', async () => {
-    const cache = path.join(root, 'metadata.json');
-    fs.writeFileSync(cache, '{broken');
-    assert.ok((await loadMetadataCache(cache, 'revision', async () => parseAssetMetadata(sources))).templates.has('Building'));
-    fs.writeFileSync(cache, JSON.stringify({ formatVersion: -1, signature: 'revision' }));
-    let called = false;
-    await loadMetadataCache(cache, 'revision', async () => { called = true; return parseAssetMetadata(sources); });
-    assert.ok(called);
-    fs.writeFileSync(path.join(root, 'file'), 'cannot be a directory');
-    assert.ok((await loadMetadataCache(path.join(root, 'file/cache.json'), 'revision', async () => parseAssetMetadata(sources))).templates.has('Building'));
-  });
-
-  test('rebuilds snapshots containing malformed nested fields or datasets', async () => {
-    const cache = path.join(root, 'metadata.json');
-    for (const corrupt of [
-      (metadata: any) => { metadata.properties[0][1].fields[0].children = null; },
-      (metadata: any) => { metadata.datasets[0][1] = [42]; },
-      (metadata: any) => { metadata.templates[0][1].properties = null; }
-    ]) {
-      const metadata = serializeMetadata(parseAssetMetadata(sources));
-      corrupt(metadata);
-      fs.writeFileSync(cache, JSON.stringify({ formatVersion: metadataCacheVersion, signature: 'revision', metadata }));
-      let rebuilt = false;
-      const result = await loadMetadataCache(cache, 'revision', async () => { rebuilt = true; return parseAssetMetadata(sources); });
-      assert.ok(rebuilt);
-      assert.strictEqual(result.properties.get('Factory')!.fields[0].children[0].name, 'Product');
-    }
   });
 
   test('checks configured sources without open editors and retries temporary metadata failures', async () => {

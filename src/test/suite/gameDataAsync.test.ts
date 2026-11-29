@@ -4,6 +4,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { runGameDataJob } from '../../data/gameDataWorkerClient';
+import { writeGameData } from '../rdaFixture';
 import { runTool } from '../../tools/runtime';
 import type { IAsset } from '../../anno/xml';
 
@@ -12,9 +13,8 @@ suite('background game data work', () => {
     this.timeout(10000);
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'anno-background-'));
     try {
-      const filename = path.join(root, 'assets.xml'), cacheFile = path.join(root, 'symbols.json');
-      fs.writeFileSync(filename, '<Assets>' + Array.from({ length: 20000 }, (_, i) => `<Asset><Template>Product</Template><Values><Standard><GUID>${i + 1}</GUID><Name>P${i}</Name></Standard><Product/></Values></Asset>`).join('') + '</Assets>');
-      const job = { type: 'symbols' as const, filename, cacheFile, revision: 'test' };
+      writeGameData(root, 8, '<Assets>' + Array.from({ length: 20000 }, (_, i) => `<Asset><Template>Product</Template><Values><Standard><GUID>${i + 1}</GUID><Name>P${i}</Name></Standard><Product/></Values></Asset>`).join('') + '</Assets>');
+      const job = { type: 'database' as const, version: 8, gamePath: root, storage: path.join(root, 'cache'), external: root, revision: 'test', extracted: true };
       let ticks = 0;
       const timer = setInterval(() => ticks++, 5);
       let cold: { assets: IAsset[]; cacheHit: boolean };

@@ -1,10 +1,3 @@
-import * as fs from 'fs';
-import * as path from 'path';
-import { AssetMetadata, deserializeMetadata, serializeMetadata } from './assetMetadataModel';
-
-// Bump when normalization changes; game-source revisions are checked separately.
-export const metadataCacheVersion = 4;
-
 function strings(value: unknown): value is string[] { return Array.isArray(value) && value.every(item => typeof item === 'string'); }
 
 function validField(value: any, depth = 0): boolean {
@@ -32,28 +25,4 @@ export function validMetadata(value: any): boolean {
     && validEntries(value.properties, property => !!property && typeof property.name === 'string'
       && Array.isArray(property.fields) && property.fields.every((field: unknown) => validField(field)))
     && validEntries(value.datasets, strings);
-}
-
-export async function loadMetadataCache(filename: string, signature: string, load: () => Promise<AssetMetadata>): Promise<AssetMetadata> {
-  try {
-    const cached = JSON.parse(await fs.promises.readFile(filename, 'utf8'));
-    if (cached.formatVersion === metadataCacheVersion && cached.signature === signature
-      && validMetadata(cached.metadata)) {
-      const result = deserializeMetadata(cached.metadata);
-      if (result.templates.size && result.properties.size) { return result; }
-    }
-  } catch { /* Missing, corrupt or obsolete caches are rebuilt from the game. */ }
-
-  const metadata = await load();
-  const staging = `${filename}.${process.pid}.${Math.random().toString(16).slice(2)}.tmp`;
-  try {
-    await fs.promises.mkdir(path.dirname(filename), { recursive: true });
-    await fs.promises.writeFile(staging, JSON.stringify({ formatVersion: metadataCacheVersion, signature, metadata: serializeMetadata(metadata) }));
-    await fs.promises.rename(staging, filename);
-  } catch {
-    // Read-only/full cache storage must not prevent completion from working.
-  } finally {
-    await fs.promises.unlink(staging).catch(() => {});
-  }
-  return metadata;
 }

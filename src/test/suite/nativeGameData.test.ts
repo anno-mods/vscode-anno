@@ -7,8 +7,9 @@ import { parseAssetMetadata, serializeMetadata } from '../../data/assetMetadataM
 import type { AssetMetadata } from '../../data/assetMetadataModel';
 import { prepareVanillaAssets } from '../../data/vanillaTemplateBaseline';
 import { parseAssetSymbols } from '../../data/symbolIndex';
-import { nativeGameDataAvailable } from '../../tools/nativeGameData';
-import { runToolSync, toolAvailable } from '../../tools/runtime';
+import { nativeGameDataAvailable, readGameFileSync } from '../../tools/nativeGameData';
+import { runToolSync } from '../../tools/runtime';
+import { writeRda } from '../rdaFixture';
 import type { IAsset } from '../../anno/xml';
 
 const external = path.resolve(__dirname, '../../../external');
@@ -50,6 +51,16 @@ suite('native game database', () => {
         const rebuilt = await runGameDataJob<Database>(job);
         assert.strictEqual(rebuilt.assets[1].template, 'Building', 'old unresolved snapshots rebuild');
         assert.ok(rebuilt.assets.every(asset => asset.templateResolved));
+        for (const corrupt of [
+          (snapshot: any) => { snapshot.metadata.properties[0][1].fields[0].children = null; },
+          (snapshot: any) => { snapshot.metadata.templates[0][1].properties = null; },
+          (snapshot: any) => { snapshot.metadata.datasets[0][1] = [42]; }
+        ]) {
+          const snapshot = JSON.parse(fs.readFileSync(cacheFile, 'utf8')); corrupt(snapshot);
+          fs.writeFileSync(cacheFile, JSON.stringify(snapshot));
+          assert.strictEqual((await runGameDataJob<Database>(job)).metadata.properties.get('Object')!.fields[0].name, 'Count');
+        }
+
         assert.strictEqual(database.assets[0].properties, database.assets[1].properties);
         assert.deepStrictEqual(serializeMetadata(database.metadata), JSON.parse(JSON.stringify(serializeMetadata(parseAssetMetadata(sources)))));
         fs.writeFileSync(path.join(root, files.assets), sources.assets.replace('A &amp; B', 'Changed'));
@@ -63,18 +74,13 @@ suite('native game database', () => {
     });
   }
   for (const version of [7, 8]) {
-    (nativeGameDataAvailable(external, version) && toolAvailable(external, 'rda') ? test : test.skip)(`${version}: reads archive bytes through the worker and invalidates extracted files`, async () => {
+    (nativeGameDataAvailable(external, version) ? test : test.skip)(`${version}: reads archive bytes through the worker and invalidates extracted files`, async () => {
       const root = fs.mkdtempSync(path.join(os.tmpdir(), 'anno-native-file-'));
       try {
         const relative = version === 8 ? 'data/base/config/export/assets.xml' : 'data/config/export/main/asset/assets.xml';
-        const input = path.join(root, 'input'), gamePath = path.join(root, 'game');
-        const source = path.join(input, relative);
-        fs.mkdirSync(path.dirname(source), { recursive: true }); fs.mkdirSync(gamePath);
+        const gamePath = path.join(root, 'game'); fs.mkdirSync(gamePath);
         const archive = path.join(gamePath, version === 8 ? 'config.rda' : 'data10.rda');
-        const pack = (text: string) => {
-          fs.writeFileSync(source, text);
-          runToolSync(external, 'rda', ['pack', '-v', '2', '-f', 'data', '-r', '-y', '-o', archive, '-n'], { cwd: input, stdio: 'pipe', timeout: 30000 });
-        };
+        const pack = (text: string) => writeRda(archive, { [relative]: text }, 7);
         const job = { type: 'file' as const, version, gamePath, relative, external, storage: path.join(root, 'storage'), extracted: false };
         pack('<Assets>original</Assets>');
         const first = await runGameDataJob<string>(job);
@@ -87,6 +93,54 @@ suite('native game database', () => {
       } finally { fs.rmSync(root, { recursive: true, force: true }); }
     });
   }
+  for (const version of [7, 8]) {
+    (nativeGameDataAvailable(external, version) ? test : test.skip)(`${version}: sync and worker reads share a binary cache isolated by installation and archive revision`, async () => {
+      const root = fs.mkdtempSync(path.join(os.tmpdir(), 'anno-file-cache-'));
+      try {
+        const storage = path.join(root, 'cache'), first = path.join(root, 'first'), second = path.join(root, 'second');
+        const relative = version === 8 ? 'data/base/config/export/assets.xml' : 'data/config/export/main/asset/assets.xml';
+        const name = version === 8 ? 'config.rda' : 'data10.rda';
+        const payload = Buffer.from([0, 10, 13, 255, 128, 1]);
+        writeRda(path.join(first, 'maindata', name), { [relative]: payload }, 3);
+        writeRda(path.join(second, 'maindata', name), { [relative]: 'second installation' }, 7);
+        const sync = readGameFileSync(external, version, first, relative, storage);
+        const asyncTarget = await runGameDataJob<string>({ type: 'file', relative, version, gamePath: first, storage, external, extracted: false });
+        assert.strictEqual(sync, asyncTarget); assert.deepStrictEqual(fs.readFileSync(sync), payload);
+        const other = readGameFileSync(external, version, second, relative, storage);
+        assert.notStrictEqual(other, sync); assert.strictEqual(fs.readFileSync(other, 'utf8'), 'second installation');
+        const patch = path.join(first, 'maindata', version === 8 ? 'zz_patchfiles_20.rda' : 'data20.rda');
+        writeRda(patch, { [relative]: 'patched' }, 7);
+        const patched = readGameFileSync(external, version, first, relative, storage);
+        assert.notStrictEqual(patched, sync); assert.strictEqual(fs.readFileSync(patched, 'utf8'), 'patched');
+        fs.unlinkSync(patch);
+        assert.strictEqual(readGameFileSync(external, version, first, relative, storage), sync);
+        for (const invalid of ['../escape.xml', '/absolute.xml', 'C:\\drive.xml', 'data/../../escape', 'data/zero\0.xml']) {
+          assert.throws(() => readGameFileSync(external, version, first, invalid, storage), /Invalid game data path/);
+        }
+      } finally { fs.rmSync(root, { recursive: true, force: true }); }
+    });
+  }
+  test('failed native stdout is never retained as a cached game file', async function () {
+    if (process.platform === 'win32' || !nativeGameDataAvailable(external, 8)) { this.skip(); }
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'anno-failed-read-'));
+    try {
+      const tools = path.join(root, 'tools'), source = path.join(root, 'source'), storage = path.join(root, 'cache');
+      fs.mkdirSync(tools); const relative = 'data/base/config/export/assets.xml';
+      writeRda(path.join(source, 'config.rda'), { [relative]: 'complete' }, 3);
+      fs.writeFileSync(path.join(tools, 'xmltest117'), `#!/bin/sh
+if [ "$1" = "--capabilities" ]; then printf '%s' '{"gameDataVersion":2}'; exit 0; fi
+printf 'partial output'
+exit 1
+`, { mode: 0o755 });
+      assert.throws(() => readGameFileSync(tools, 8, source, relative, storage));
+      const files = (directory: string): string[] => fs.readdirSync(directory, { withFileTypes: true }).flatMap(entry => {
+        const file = path.join(directory, entry.name); return entry.isDirectory() ? files(file) : [file];
+      });
+      assert.deepStrictEqual(files(storage), []);
+      const recovered = readGameFileSync(external, 8, source, relative, storage);
+      assert.strictEqual(fs.readFileSync(recovered, 'utf8'), 'complete');
+    } finally { fs.rmSync(root, { recursive: true, force: true }); }
+  });
   test('partial extractions provide symbols and retry metadata without caching the failure', async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'anno-partial-database-'));
     try {
@@ -104,21 +158,26 @@ suite('native game database', () => {
       assert.ok(recovered.metadata); assert.strictEqual(recovered.assets.length, 1);
     } finally { fs.rmSync(root, { recursive: true, force: true }); }
   });
-  test('version 1 capabilities remain supported without profile negotiation', function () {
+  test('outdated archive tools are rejected with an update message', async function () {
     if (process.platform === 'win32') { this.skip(); }
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'anno-full-profile-'));
     try {
       fs.writeFileSync(path.join(root, 'xmltest117'), `#!/bin/sh
 printf '%s' '{"gameDataVersion":1}'
 `, { mode: 0o755 });
-      assert.strictEqual(nativeGameDataAvailable(root, 8), true);
+      assert.strictEqual(nativeGameDataAvailable(root, 8), false);
+      await assert.rejects(runGameDataJob({ type: 'file', version: 8, gamePath: root, storage: root, external: root,
+        relative: 'data/base/config/export/assets.xml', extracted: false }), /requires an update/);
     } finally { fs.rmSync(root, { recursive: true, force: true }); }
   });
-  test('a missing or old binary leaves the JavaScript fallback available', async () => {
+  test('missing tools cannot read archives but extracted files remain usable', async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'anno-legacy-'));
     try {
       assert.strictEqual(nativeGameDataAvailable(root, 8), false);
-      await assert.rejects(runGameDataJob({ type: 'database', version: 8, gamePath: root, storage: root, external: root, revision: '1', extracted: true }), /ENOENT/);
+      await assert.rejects(runGameDataJob({ type: 'database', version: 8, gamePath: root, storage: root, external: root, revision: '1', extracted: false }), /requires an update/);
+      const relative = 'data/base/config/export/assets.xml';
+      fs.mkdirSync(path.dirname(path.join(root, relative)), { recursive: true }); fs.writeFileSync(path.join(root, relative), '<Assets/>');
+      assert.strictEqual(await runGameDataJob({ type: 'file', version: 8, gamePath: root, storage: root, external: root, relative, extracted: true }), path.join(root, relative));
     } finally { fs.rmSync(root, { recursive: true, force: true }); }
   });
 });

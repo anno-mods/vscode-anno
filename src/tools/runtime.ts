@@ -7,7 +7,6 @@ export const tools = {
   xmltest117: { windows: 'xmltest117.exe', native: 'xmltest117' },
   filedb: { windows: 'FileDBReader/FileDBReader.exe', native: 'FileDBReader', managed: 'FileDBReader' },
   fc: { windows: 'AnnoFCConverter.exe', native: 'AnnoFCConverter', managed: 'AnnoFCConverter' },
-  rda: { windows: 'build/RdaConsole.exe', native: 'RdaConsole', managed: 'RdaConsole' },
   annotex: { windows: 'annotex.exe', native: 'annotex' },
   texconv: { windows: 'texconv.exe', native: 'texconv' },
   rdm: { windows: 'rdm4-bin.exe', native: 'rdm4-bin' },

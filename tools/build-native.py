@@ -14,11 +14,10 @@ import xml.etree.ElementTree as ET
 ROOT = Path(__file__).resolve().parents[1]
 CACHE = ROOT / 'build/native-tools'
 SOURCES = {
-    'xmltest117': ('https://github.com/jakobharder/anno-mod-loader.git', '38766035ce124f53598b9091f4437f48407c732b'),
-    'xmltest1800': ('https://github.com/jakobharder/anno-mod-loader.git', 'c6bd496b19c7f135658e1419535c46ab5212b3b7'),
+    'xmltest117': ('https://github.com/jakobharder/anno-mod-loader.git', '9570b1061097b5cdf8998832c3e65fdc6008b495'),
+    'xmltest1800': ('https://github.com/jakobharder/anno-mod-loader.git', 'd788d7bcaa083f1b99aafbaad92f98fb8d8bb36a'),
     'FileDBReader': ('https://github.com/jakobharder/FileDBReader.git', 'b11ebfeff308711bc0cff032d7d89be54d87399d'),
     'AnnoFCConverter': ('https://github.com/taubenangriff/AnnoFCConverter.git', '58226f3358186c509c3c4ffaa4e73f5ad22a077a'),
-    'RdaConsole': ('https://github.com/anno-mods/RdaConsole.git', '97ec11e98394bf1a4ee2c478b91271e6e066731b'),
 }
 
 FLOAT_SOURCE = ('https://github.com/fastfloat/fast_float.git', '00c8c7b0d5c722d2212568d915a39ea73b08b973')
@@ -105,6 +104,19 @@ def native(name, source, destination):
     run([str(destination), '--version'])
 
 
+def windows_native(name, source, destination):
+    run(['git', 'submodule', 'update', '--init', '--depth', '1',
+         'third_party/pugixml', 'third_party/spdlog', 'third_party/json'], cwd=source,
+        log=CACHE / (name + '-dependencies.log'))
+    run(['bazel', 'build', '//cmd/xmltest:' + name, '-c', 'opt'], cwd=source,
+        log=CACHE / (name + '-build.log'))
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    shutil.copyfile(source / 'bazel-bin/cmd/xmltest' / (name + '.exe'), destination)
+    capabilities = json.loads(subprocess.check_output([str(destination), '--capabilities'], text=True))
+    if capabilities.get('gameDataVersion') != 2:
+        raise RuntimeError(name + ' does not support the required archive/database protocol')
+
+
 def managed(name, source, destination):
     folder = worktree(name, source)
     if name == 'AnnoFCConverter':
@@ -114,10 +126,9 @@ def managed(name, source, destination):
 <AssemblyName>AnnoFCConverter</AssemblyName><EnableDefaultCompileItems>false</EnableDefaultCompileItems>
 </PropertyGroup><ItemGroup><Compile Include="AnnoFCConverter/FCConverter.cs" /></ItemGroup></Project>''')
     else:
-        project = folder / ('FileDBReader.csproj' if name == 'FileDBReader' else 'RdaConsole/RdaConsole.csproj')
+        project = folder / 'FileDBReader.csproj'
         projects = [project]
-        if name == 'FileDBReader':
-            projects.append(folder / 'FileDBSerializer/FileDBSerializer/FileDBSerializer.csproj')
+        projects.append(folder / 'FileDBSerializer/FileDBSerializer/FileDBSerializer.csproj')
         for file in projects:
             tree = ET.parse(file)
             root = tree.getroot()
@@ -129,27 +140,8 @@ def managed(name, source, destination):
                 if node.get('Include') == 'SharpZipLib':
                     node.set('Version', '1.4.2')
             tree.write(file, encoding='unicode')
-        if name == 'RdaConsole':
-            tree = ET.parse(project)
-            group = ET.SubElement(tree.getroot(), 'ItemGroup')
-            reference = ET.SubElement(group, 'Reference', Include='ICSharpCode.SharpZipLib')
-            ET.SubElement(reference, 'HintPath').text = 'lib/ICSharpCode.SharpZipLib.dll'
-            tree.write(project, encoding='unicode')
-            file = folder / 'RdaConsole/RdaUnpacker.cs'
-            code = file.read_text(encoding='utf-8-sig')
-            code = code.replace('!regex.IsMatch(f.FileName)', "!regex.IsMatch(f.FileName.Replace('\\\\', '/'))")
-            code = code.replace('RDAExplorer.RDAFileExtension.ExtractAll(files, Path);', '''var root = System.IO.Path.GetFullPath(Path) + System.IO.Path.DirectorySeparatorChar;
-            foreach (var file in files) {
-                var destination = System.IO.Path.GetFullPath(System.IO.Path.Combine(root, file.FileName.Replace('\\\\', '/')));
-                if (!destination.StartsWith(root, StringComparison.Ordinal)) throw new IOException("Archive path escapes output directory");
-                Directory.CreateDirectory(System.IO.Path.GetDirectoryName(destination)!);
-                file.Extract(destination);
-                if ((ulong)new FileInfo(destination).Length != file.UncompressedSize) throw new IOException("Extracted size mismatch");
-            }
-            Console.WriteLine($"Extracted {files.Count} files");''')
-            file.write_text(code)
     entry = folder / ({'AnnoFCConverter': 'AnnoFCConverter/FCConverter.cs',
-                       'FileDBReader': 'CommandLineHandler.cs', 'RdaConsole': 'RdaConsole/Program.cs'}[name])
+                       'FileDBReader': 'CommandLineHandler.cs'}[name])
     code = entry.read_text(encoding='utf-8-sig')
     code, count = re.subn(r'(static void Main\(string\[\] args\)\s*\{)',
         r'\1\nSystem.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.InvariantCulture;\nSystem.Globalization.CultureInfo.DefaultThreadCurrentCulture = System.Globalization.CultureInfo.InvariantCulture;', code, count=1)
@@ -177,22 +169,25 @@ def main():
     parser.add_argument('--xmltest117-source', type=Path, help='Build this local 117 checkout instead of the pinned release')
     parser.add_argument('--xmltest1800-source', type=Path, help='Build this local 1800 checkout instead of the pinned release')
     args = parser.parse_args()
-    if sys.platform not in ['darwin', 'linux']:
-        parser.error('Windows uses npm run download')
+    if sys.platform not in ['darwin', 'linux', 'win32']:
+        parser.error('Supported platforms: Windows, macOS and Linux')
     machine = platform.machine().lower()
     arch = {'arm64': 'arm64', 'aarch64': 'arm64', 'x86_64': 'x64', 'amd64': 'x64'}.get(machine)
     if arch is None:
         parser.error('Supported architectures: arm64 and x64')
     os.environ.setdefault('DOTNET_CLI_HOME', str(CACHE / 'dotnet-home'))
     os.environ.setdefault('NUGET_PACKAGES', str(CACHE / 'nuget'))
-    selected = args.only or list(SOURCES)
+    selected = args.only or (['xmltest117', 'xmltest1800'] if sys.platform == 'win32' else list(SOURCES))
+    if sys.platform == 'win32' and any(not name.startswith('xmltest') for name in selected):
+        parser.error('Windows converter binaries are supplied by npm run download')
     needed = ['git']
-    if any(name.startswith('xmltest') for name in selected): needed.append(os.environ.get('CXX', 'c++'))
+    if any(name.startswith('xmltest') for name in selected): needed.append('bazel' if sys.platform == 'win32' else os.environ.get('CXX', 'c++'))
     if any(not name.startswith('xmltest') for name in selected): needed.append('dotnet')
     for command in needed:
         if shutil.which(command) is None: parser.error(f'Missing build prerequisite: {command}')
     manifest_path = ROOT / 'external/native-tools.json'
     manifest = json.loads(manifest_path.read_text()) if manifest_path.exists() else {}
+    manifest = {name: entry for name, entry in manifest.items() if name in SOURCES}
     for name in selected:
         print(f'Building {name} for {sys.platform}-{arch}', flush=True)
         local_source = getattr(args, name + '_source', None)
@@ -202,12 +197,14 @@ def main():
         else:
             source, revision = checkout(name)
         if name.startswith('xmltest'):
-            destination = ROOT / 'external/bin' / f'{sys.platform}-{arch}' / name
-            native(name, source, destination)
+            destination = ROOT / 'external' / (name + '.exe') if sys.platform == 'win32' else ROOT / 'external/bin' / f'{sys.platform}-{arch}' / name
+            if sys.platform == 'win32': windows_native(name, source, destination)
+            else: native(name, source, destination)
             outputs = [destination]
             patches = ['Use fast_float v6.1.6 for portable float parsing', 'Normalize Include path separators']
             if name == 'xmltest1800': patches.append('Remove unused Abseil include')
             else: patches.append('Fix self-referencing group timing flag')
+            if sys.platform == 'win32': patches = []
         else:
             destination = ROOT / 'external/managed' / name
             managed(name, source, destination)
@@ -222,7 +219,7 @@ def main():
                     target = ROOT / 'external/licenses' / name / library.name / license.name
                     target.parent.mkdir(parents=True, exist_ok=True)
                     shutil.copyfile(license, target)
-        if name.startswith('xmltest'):
+        if name.startswith('xmltest') and sys.platform != 'win32':
             float_root, _ = checkout('fast_float', FLOAT_SOURCE)
             for license in float_root.glob('LICENSE*'):
                 if license.is_file():

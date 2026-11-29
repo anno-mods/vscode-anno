@@ -84,38 +84,4 @@ suite('document game data paths', () => {
     assert.strictEqual(GamePaths.getModsFolder(options), path.join(folder, 'mods'));
   });
 
-  test('keeps extracted RDA caches separate for different installations', () => {
-    let extractions = 0;
-    const roots = new Map<string, string>();
-    for (const name of ['first', 'second']) {
-      const folder = path.join(root, name);
-      fs.mkdirSync(path.join(folder, 'maindata'), { recursive: true });
-      const archive = path.join(folder, 'maindata/config.rda');
-      writeRda(archive, ['data/base/config/export/assets.xml']);
-      fs.utimesSync(archive, new Date(2000, 0, 1), new Date(2000, 0, 1));
-      roots.set(name + '.xml', folder);
-    }
-    const rda = load('../../data/rda', {
-      vscode: {},
-      '../editor': {
-        getGamePath: (options: any) => roots.get(options.filePath),
-        isGamePathExtracted: () => false, getGamePathSetting: () => '117.gamePath'
-      },
-      '../tools/rdaConsole': { extract(archive: string, output: string, filter: string) {
-        extractions++;
-        const file = path.join(output, filter);
-        fs.mkdirSync(path.dirname(file), { recursive: true });
-        fs.writeFileSync(file, path.basename(path.dirname(path.dirname(archive))));
-        return true;
-      } }
-    });
-    rda.init({ globalStorageUri: { fsPath: path.join(root, 'storage') }, asAbsolutePath: (file: string) => file });
-    const first = rda.getPatchTarget('first.xml', GameVersion.Anno8);
-    const second = rda.getPatchTarget('second.xml', GameVersion.Anno8);
-    assert.notStrictEqual(first, second);
-    assert.strictEqual(fs.readFileSync(first, 'utf8'), 'first');
-    assert.strictEqual(fs.readFileSync(second, 'utf8'), 'second');
-    assert.strictEqual(rda.getPatchTarget('first.xml', GameVersion.Anno8), first);
-    assert.strictEqual(extractions, 2);
-  });
 });

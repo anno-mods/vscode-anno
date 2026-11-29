@@ -9,15 +9,14 @@ import { GameVersion } from '../../anno/gameVersion';
 import { writeRda } from '../rdaFixture';
 import { hasGraphicsFile } from '../../anno';
 
-suite('1800 archive game data', () => {
+suite('game data routing', () => {
   const assets = 'data/config/export/main/asset/assets.xml';
   let root: string;
-  setup(() => { root = fs.mkdtempSync(path.join(os.tmpdir(), 'anno rda data ')); });
+  setup(() => { root = fs.mkdtempSync(path.join(os.tmpdir(), 'anno game data ')); });
   teardown(() => { fs.rmSync(root, { recursive: true, force: true }); });
 
   function harness(extracted = false) {
-    const calls: string[] = [];
-    const jobs: any[] = [];
+    const calls: { source: string; relative: string; version: number; external: string }[] = [], jobs: any[] = [];
     const database = { assets: [{ guid: '1' }], metadata: { templates: new Map(), properties: new Map(), datasets: new Map() }, durationMs: 1, cacheHit: false };
     let fail = false;
     const filename = require.resolve('../../data/rda'), localRequire = createRequire(filename);
@@ -25,17 +24,15 @@ suite('1800 archive game data', () => {
     vm.runInNewContext(fs.readFileSync(filename, 'utf8'), {
       exports, require: (name: string) => ({
         vscode: {},
-        '../editor': {
-          getGamePath: () => root, isGamePathExtracted: () => extracted, getGamePathSetting: () => 'rdaFolder'
-        },
+        '../editor': { getGamePath: () => root, isGamePathExtracted: () => extracted, getGamePathSetting: () => 'rdaFolder' },
         '../utils/logger': { error() {} },
         './gameDataWorkerClient': { runGameDataJob(job: any) { jobs.push(job); return Promise.resolve(database); } },
-        '../tools/rdaConsole': { extract(archive: string, output: string, relative: string) {
-          calls.push(archive);
-          const file = path.join(output, relative);
-          fs.mkdirSync(path.dirname(file), { recursive: true });
-          fs.writeFileSync(file, fail ? 'incomplete' : path.basename(archive));
-          return !fail;
+        '../tools/nativeGameData': { readGameFileSync(external: string, version: number, source: string, relative: string, storage: string) {
+          relative = relative.replace(/\\/g, '/'); calls.push({ external, version, source, relative });
+          if (fail) { throw new Error('Cannot read game file'); }
+          const file = path.join(storage, 'mock-native-files', relative);
+          fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, relative);
+          return file;
         } }
       } as Record<string, unknown>)[name] ?? localRequire(name)
     }, { filename });
@@ -46,51 +43,31 @@ suite('1800 archive game data', () => {
   test('symbol and metadata consumers share one combined source request and snapshot', async () => {
     writeRda(path.join(root, 'data33.rda'), [assets]);
     const { rda, jobs, database } = harness();
-    const symbols = rda.getDatabaseAsync(GameVersion.Anno7);
-    const metadata = rda.getDatabaseAsync(GameVersion.Anno7);
-    assert.strictEqual(symbols, metadata);
-    assert.strictEqual(jobs.length, 1);
+    const symbols = rda.getDatabaseAsync(GameVersion.Anno7), metadata = rda.getDatabaseAsync(GameVersion.Anno7);
+    assert.strictEqual(symbols, metadata); assert.strictEqual(jobs.length, 1);
     assert.strictEqual(jobs[0].type, 'database');
     assert.strictEqual((await symbols)!.assets, database.assets);
     assert.strictEqual((await metadata)!.metadata, database.metadata);
     assert.strictEqual(await rda.getDatabaseAsync(GameVersion.Anno7), database);
-    assert.strictEqual(jobs.length, 1, 'unchanged sources reuse the complete snapshot');
+    assert.strictEqual(jobs.length, 1);
     writeRda(path.join(root, 'data34.rda'), [assets]);
     await rda.getDatabaseAsync(GameVersion.Anno7);
-    assert.strictEqual(jobs.length, 2, 'source updates issue one new combined request');
+    assert.strictEqual(jobs.length, 2, 'source changes issue one new combined request');
   });
 
-  test('resolves assets and language patches independently from a partial archive folder', () => {
-    writeRda(path.join(root, 'data0.rda'), ['data/config/gui/texts_brazilian.xml']);
-    writeRda(path.join(root, 'data19.rda'), [assets, 'data/config/gui/texts_portuguese.xml']);
-    writeRda(path.join(root, 'data33.rda'), [assets, 'data/config/gui/texts_english.xml']);
+  test('routes patch targets through xmltest with the explicit game and source root', () => {
     const { rda, calls } = harness();
-    for (const [patch, archive] of [['assets.xml', 'data33.rda'], ['texts_english.xml', 'data33.rda'],
-      ['texts_portuguese.xml', 'data19.rda'], ['texts_brazilian.xml', 'data0.rda']]) {
-      assert.strictEqual(fs.readFileSync(rda.getPatchTarget(patch, GameVersion.Anno7), 'utf8'), archive);
+    for (const [patch, relative, version] of [
+      ['assets.xml', assets, GameVersion.Anno7],
+      ['texts_english.xml', 'data/config/gui/texts_english.xml', GameVersion.Anno7],
+      ['templates.xml', 'data/base/config/export/templates.xml', GameVersion.Anno8],
+      ['data/infotips/export.bin.xml', 'data/infotips/export.bin', GameVersion.Anno8]
+    ] as const) {
+      assert.strictEqual(fs.readFileSync(rda.getPatchTarget(patch, version), 'utf8'), relative);
+      assert.strictEqual(calls[calls.length - 1].source, root);
+      assert.strictEqual(calls[calls.length - 1].version, version);
+      assert.strictEqual(calls[calls.length - 1].external, './external');
     }
-    assert.strictEqual(calls.length, 4);
-    rda.getAssetsXml(GameVersion.Anno7);
-    assert.strictEqual(calls.length, 4, 'reuse extracted assets');
-    const missing = rda.get('data/config/absent.xml', GameVersion.Anno7);
-    assert.ok(!fs.existsSync(missing));
-    assert.strictEqual(calls.length, 4, 'do not attempt extraction of absent files');
-  });
-
-  test('does not reuse cached files after archives are added, removed or updated', () => {
-    const old = path.join(root, 'data9.rda'), newer = path.join(root, 'data33.rda');
-    writeRda(old, [assets]);
-    const { rda, calls } = harness();
-    const first = rda.getAssetsXml(GameVersion.Anno7);
-    writeRda(newer, [assets]);
-    const second = rda.getAssetsXml(GameVersion.Anno7);
-    assert.notStrictEqual(first, second);
-    assert.strictEqual(fs.readFileSync(second, 'utf8'), 'data33.rda');
-    fs.unlinkSync(newer);
-    assert.strictEqual(rda.getAssetsXml(GameVersion.Anno7), first);
-    writeRda(old, [assets, 'data/config/gui/texts_english.xml']);
-    assert.notStrictEqual(rda.getAssetsXml(GameVersion.Anno7), first);
-    assert.strictEqual(calls.length, 3);
   });
 
   test('leaves extracted folders untouched', () => {
@@ -99,26 +76,16 @@ suite('1800 archive game data', () => {
     assert.strictEqual(calls.length, 0);
   });
 
-  test('never reuses a failed partial extraction', () => {
-    writeRda(path.join(root, 'data33.rda'), [assets]);
-    const { rda, calls, fail } = harness();
-    fail();
+  test('reports unavailable archive targets without throwing or returning partial output', () => {
+    const { rda, calls, fail } = harness(); fail();
     assert.ok(!fs.existsSync(rda.getAssetsXml(GameVersion.Anno7)));
-    assert.ok(!fs.existsSync(rda.getAssetsXml(GameVersion.Anno7)));
-    assert.strictEqual(calls.length, 2);
-    const cache = path.join(root, 'cache/rda7');
-    assert.ok(fs.readdirSync(cache).every(folder => fs.readdirSync(path.join(cache, folder)).length === 0));
-  });
-
-  test('missing 117 archives produce a missing target without throwing', () => {
-    const { rda } = harness();
     assert.ok(!fs.existsSync(rda.getAssetsXml(GameVersion.Anno8)));
+    assert.strictEqual(calls.length, 2);
   });
 
   test('partial archive sets do not imply that omitted vanilla graphics are missing', () => {
     writeRda(path.join(root, 'data33.rda'), [assets]);
-    const mod = path.join(root, 'mod');
-    fs.mkdirSync(mod);
+    const mod = path.join(root, 'mod'); fs.mkdirSync(mod);
     assert.deepStrictEqual(hasGraphicsFile([mod], 'data/graphics/building.cfg', root), []);
     assert.deepStrictEqual(hasGraphicsFile([mod], 'data/ui/icon.png', root), []);
     assert.ok(hasGraphicsFile([mod], 'data/my-mod/missing.cfg', root).length > 0);

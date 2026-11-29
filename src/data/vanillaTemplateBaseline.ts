@@ -1,10 +1,10 @@
 import type { IAsset } from '../anno/xml';
 
-/** Worker-side compatibility for old native tools and the JavaScript reader.
+/** Worker-side baseline preparation for native databases and partial extracted sources.
  * New xmltest databases already contain resolved templates, including unresolved cycles.
  */
-export function prepareVanillaAssets(assets: IAsset[], resolved?: Record<string, string>, alreadyResolved = false): void {
-  if (!alreadyResolved && !resolved) {
+export function prepareVanillaAssets(assets: IAsset[], alreadyResolved = false): void {
+  if (!alreadyResolved) {
     const byGuid = new Map(assets.map(asset => [asset.guid, asset]));
     const finished = new Set<string>();
     for (const asset of assets) {
@@ -23,7 +23,6 @@ export function prepareVanillaAssets(assets: IAsset[], resolved?: Record<string,
     }
   }
   for (const asset of assets) {
-    if (resolved?.[asset.guid]) { asset.template = resolved[asset.guid]; }
     asset.templateResolved = true;
   }
 }

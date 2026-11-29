@@ -1,11 +1,12 @@
+/* eslint-disable @typescript-eslint/naming-convention */
 import * as assert from 'assert';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as xml2js from 'xml2js';
 import { runToolSync, toolAvailable, resolveTool } from '../../tools/runtime';
-import { readRdaDirectory } from '../../data/rdaIndex';
-import * as rdaConsole from '../../tools/rdaConsole';
+import { writeRda } from '../rdaFixture';
+import { nativeGameDataAvailable, gameDataTool, readGameFileSync } from '../../tools/nativeGameData';
 
 const external = path.resolve(__dirname, '../../../external');
 const fixtures = path.resolve(__dirname, '../../../src/test/suite/data');
@@ -79,24 +80,23 @@ suite('native tool integration', () => {
     });
   }
 
-  for (const version of [1, 2]) {
-    (toolAvailable(external, 'rda') ? test : test.skip)(`RDA converter and index read real version ${version} archives`, () => {
-      const input = path.join(root, 'input'), output = path.join(root, 'output'), archive = path.join(root, 'test.rda');
-      fs.mkdirSync(path.join(input, 'nested'), { recursive: true });
-      fs.writeFileSync(path.join(input, 'nested/example.txt'), 'RDA round trip');
-      fs.writeFileSync(path.join(input, 'nested/exampleXtxt'), 'Should not match a literal path');
-      runToolSync(external, 'rda', ['pack', '-v', String(version), '-f', 'nested', '-r', '-y', '-o', archive, '-n'], { cwd: input, timeout: 30000 });
-      assert.ok(fs.existsSync(archive));
-      assert.deepStrictEqual(readRdaDirectory(archive).sort(), ['nested/example.txt', 'nested/exampleXtxt']);
-      assert.ok(rdaConsole.extract(archive, output, 'nested/example.txt', () => external));
-      const files: string[] = [];
-      const walk = (folder: string) => { for (const entry of fs.readdirSync(folder, { withFileTypes: true })) {
-        const file = path.join(folder, entry.name);
-        if (entry.isDirectory()) { walk(file); } else { files.push(file); }
-      } };
-      walk(output);
-      assert.strictEqual(files.length, 1);
-      assert.strictEqual(fs.readFileSync(files[0], 'utf8'), 'RDA round trip');
+  const cases = [7, 8].flatMap(version => [false, true].flatMap(legacy =>
+    [0, 1, 2, 3, 4, 5, 6, 7].map(flags => ({ version, legacy, flags }))));
+  for (const { version, legacy, flags } of cases) {
+    (nativeGameDataAvailable(external, version) ? test : test.skip)(`xmltest ${version} reads/lists RDA ${legacy ? '2.0' : '2.2'} flags ${flags}`, () => {
+      const archive = path.join(root, 'test.rda');
+      const payload = Buffer.from('RDA round trip\0 日本語\r\n');
+      writeRda(archive, { 'nested/example.txt': payload, 'nested/exampleXtxt': 'Should not match a literal path' }, flags, legacy);
+      const files = JSON.parse(runToolSync(external, gameDataTool(version), ['-c', 'list', '--source', archive, '--json'], { encoding: 'utf8' }));
+      assert.deepStrictEqual(files.map((file: any) => file.path), ['nested/example.txt', 'nested/exampleXtxt']);
+      const target = readGameFileSync(external, version, archive, 'nested/example.txt', path.join(root, 'cache'));
+      assert.deepStrictEqual(fs.readFileSync(target), payload);
+      assert.strictEqual(readGameFileSync(external, version, archive, 'nested/example.txt', path.join(root, 'cache')), target);
+      const output = path.join(root, 'extracted');
+      runToolSync(external, gameDataTool(version), ['-c', 'extract', '--source', archive, '--filter', 'nested/example.txt', '-o', output]);
+      assert.deepStrictEqual(fs.readdirSync(path.join(output, 'nested')), ['example.txt']);
+      assert.deepStrictEqual(fs.readFileSync(path.join(output, 'nested/example.txt')), payload);
     });
   }
+
 });

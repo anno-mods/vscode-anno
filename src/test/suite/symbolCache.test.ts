@@ -5,8 +5,7 @@ import * as os from 'os';
 import * as path from 'path';
 import * as vm from 'vm';
 import { createRequire } from 'module';
-import { createHash } from 'crypto';
-import { prepareVanillaAssets } from '../../data/vanillaTemplateBaseline';
+import { writeGameData } from '../rdaFixture';
 import { runGameDataJob } from '../../data/gameDataWorkerClient';
 import { GameVersion } from '../../anno/gameVersion';
 import { parseAssetPatchTargets, parseAssetSymbols, readAssetSymbols } from '../../data/symbolIndex';
@@ -27,12 +26,12 @@ suite('persistent document-scoped symbols', async () => {
       './rda': { async getDatabaseAsync(version: number, filePath: string) {
         requests.push(filePath);
         const filename = paths[filePath], stat = fs.statSync(filename);
-        // Keep this registry harness independent of metadata parsing; the combined worker is tested separately.
-        const result = await runGameDataJob<{ assets: any[]; cacheHit: boolean }>({ type: 'symbols', filename,
-          revision: JSON.stringify([5, version, [filename, stat.size, stat.mtimeMs, stat.ctimeMs]]), cacheFile: path.join(root, 'storage', 'symbols',
-            createHash('sha256').update(JSON.stringify([version, path.dirname(filename)])).digest('hex') + '.json') });
+        const gamePath = path.join(path.dirname(filename), '.database-' + version);
+        writeGameData(gamePath, version, fs.readFileSync(filename, 'utf8'));
+        const result = await runGameDataJob<{ assets: any[]; cacheHit: boolean }>({ type: 'database', version, gamePath,
+          storage: path.join(root, 'storage'), external: path.join(root, 'missing-tools'), extracted: true,
+          revision: JSON.stringify([version, filename, stat.size, stat.mtimeMs, stat.ctimeMs]) });
         if (!result.cacheHit) { parses++; }
-        prepareVanillaAssets(result.assets);
         return result;
       },
         sourceRevision(_version: number, filePath: string) { try { const s = fs.statSync(paths[filePath]); return JSON.stringify([s.size, s.mtimeMs, s.ctimeMs]); } catch { return 'missing'; } } },
@@ -122,12 +121,10 @@ suite('persistent document-scoped symbols', async () => {
   test('old pool-graph snapshots rebuild without retaining unused target lists', async () => {
     const filename = data('pool-cache', [{ guid: '1', template: 'AssetPool' }]), paths = { 'doc.xml': filename };
     await harness(paths).ready();
-    const folder = path.join(root, 'storage', 'symbols');
+    const folder = path.join(root, 'storage', 'native-game-data');
     const cacheFile = path.join(folder, fs.readdirSync(folder)[0]);
     const cached = JSON.parse(fs.readFileSync(cacheFile, 'utf8'));
-    const revision = JSON.parse(cached.revision);
-    revision[0] = 4;
-    cached.revision = JSON.stringify(revision);
+    cached.formatVersion = 2;
     cached.assets[0].poolTargets = ['15'];
     cached.assets[0].poolTargetsUncertain = true;
     fs.writeFileSync(cacheFile, JSON.stringify(cached));
@@ -137,7 +134,7 @@ suite('persistent document-scoped symbols', async () => {
     assert.strictEqual(current.parses, 1, 'pool-graph caches must be invalidated once');
     assert.ok(!('poolTargets' in asset) && !('poolTargetsUncertain' in asset));
     const refreshed = JSON.parse(fs.readFileSync(cacheFile, 'utf8'));
-    assert.strictEqual(JSON.parse(refreshed.revision)[0], 5);
+    assert.strictEqual(refreshed.formatVersion, 3);
     assert.ok(!('poolTargets' in refreshed.assets[0]) && !('poolTargetsUncertain' in refreshed.assets[0]));
     const warm = harness(paths);
     await warm.ready();

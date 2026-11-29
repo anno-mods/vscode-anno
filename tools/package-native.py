@@ -20,9 +20,17 @@ def main():
         parser.error('Supported architectures: arm64 and x64')
     target = f'{sys.platform}-{arch}'
     required = [ROOT / 'external/bin' / target / name for name in ['xmltest1800', 'xmltest117']]
-    required += [ROOT / 'external/managed' / name / (name + '.dll') for name in ['FileDBReader', 'AnnoFCConverter', 'RdaConsole']]
+    required += [ROOT / 'external/managed' / name / (name + '.dll') for name in ['FileDBReader', 'AnnoFCConverter']]
     if any(not file.is_file() for file in required):
         parser.error('Native tools are incomplete. Run npm run tools:build first.')
+    for tool in required[:2]:
+        try:
+            capabilities = json.loads(subprocess.check_output([str(tool), '--capabilities'], text=True, stderr=subprocess.PIPE))
+        except (OSError, subprocess.CalledProcessError, ValueError):
+            parser.error(f'{tool.name} needs rebuilding with archive support')
+        if capabilities.get('gameDataVersion') != 2:
+            parser.error(f'{tool.name} needs rebuilding with archive support')
+
     version = json.loads((ROOT / 'package.json').read_text())['version']
     output = (args.out or ROOT / f'anno-modding-tools-{target}-{version}.vsix').resolve()
     output.parent.mkdir(parents=True, exist_ok=True)

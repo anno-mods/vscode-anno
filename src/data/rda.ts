@@ -1,16 +1,15 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import { createHash } from 'crypto';
 import * as vscode from 'vscode';
 
 import * as anno from '../anno';
-import * as rdaConsole from '../tools/rdaConsole';
+import { readGameFileSync } from '../tools/nativeGameData';
 import * as logger from '../utils/logger';
 import type { IAsset } from '../anno/xml';
 import type { AssetMetadata } from './assetMetadataModel';
 import * as editor from '../editor';
 import { runGameDataJob } from './gameDataWorkerClient';
-import { anno1800Archives, anno117ConfigArchives, archiveSignature, findAnno1800File, findAnno117File, initializeRdaIndexStorage } from './rdaIndex';
+import { anno1800Archives, archiveSignature } from './rdaIndex';
 
 let _storageFolder: string;
 let _asAbsolutePath: (relative: string) => string;
@@ -19,7 +18,6 @@ export function init(context: vscode.ExtensionContext) {
   databases.clear();
   _storageFolder = context.globalStorageUri.fsPath;
   _asAbsolutePath = context.asAbsolutePath;
-  initializeRdaIndexStorage(path.join(_storageFolder, 'rda-indices'));
 }
 
 export function get(relativePath: string, version: anno.GameVersion, sourceFilePath?: string): string {
@@ -36,7 +34,7 @@ export function sourceRevision(version: anno.GameVersion, sourceFilePath?: strin
   const options = { version, filePath: sourceFilePath }, folder = editor.getGamePath(options) ?? '';
   const files = editor.isGamePathExtracted(options) ? [path.join(folder,
     version === anno.GameVersion.Anno8 ? anno.ANNO8_ASSETS_PATH : anno.ANNO7_ASSETS_PATH, 'assets.xml')]
-    : version === anno.GameVersion.Anno8 ? anno117ConfigArchives(folder) : anno1800Archives(folder);
+    : anno1800Archives(folder);
   return JSON.stringify(files.map(filename => { try { return archiveSignature(filename); } catch { return [filename, 'missing']; } }));
 }
 
@@ -116,38 +114,7 @@ function extractFromRda(relativePath: string, version: anno.GameVersion, sourceF
   const missing = `<anno.${editor.getGamePathSetting(options)}>/${relativePath}`;
   if (!gamePath) { return missing; }
   try {
-    relativePath = relativePath.replace(/\\/g, '/');
-    let rdaPath: string;
-    if (version === anno.GameVersion.Anno7) {
-      const match = findAnno1800File(gamePath, relativePath);
-      if (!match) { return missing; }
-      rdaPath = match.archive;
-      relativePath = match.relativePath;
-    } else if (relativePath.toLowerCase().startsWith('data/base/config/')) {
-      const match = findAnno117File(gamePath, relativePath);
-      if (!match) { return missing; }
-      rdaPath = match.archive;
-      relativePath = match.relativePath;
-    } else {
-      const rdaName = path.posix.dirname(relativePath).endsWith('/infotips') ? 'infotips.rda' : 'config.rda';
-      rdaPath = path.join(gamePath, 'maindata', rdaName);
-    }
-    if (relativePath.startsWith('/') || relativePath.split('/').includes('..') || /^[a-z]:/i.test(relativePath)) {
-      throw new Error(`Invalid game data path: ${relativePath}`);
-    }
-    // Archive identity and metadata invalidate old files even after a change of archive selection.
-    const identity = createHash('sha256').update(archiveSignature(rdaPath)).digest('hex').slice(0, 24);
-    const cache = path.join(_storageFolder, 'rda' + version.toString(), identity);
-    const absolutePath = path.join(cache, relativePath);
-    if (fs.existsSync(absolutePath)) { return absolutePath; }
-    fs.mkdirSync(cache, { recursive: true });
-    const staging = fs.mkdtempSync(path.join(cache, '.extract-'));
-    try {
-      if (!rdaConsole.extract(rdaPath, staging, relativePath, _asAbsolutePath, version)) { return missing; }
-      fs.mkdirSync(path.dirname(absolutePath), { recursive: true });
-      fs.renameSync(path.join(staging, relativePath), absolutePath);
-    } finally { fs.rmSync(staging, { recursive: true, force: true }); }
-    return absolutePath;
+    return readGameFileSync(_asAbsolutePath('./external'), version, gamePath, relativePath, _storageFolder);
   } catch (error: any) {
     logger.error(`Couldn't read '${relativePath}' from '${gamePath}': ${error.message}`);
     return missing;

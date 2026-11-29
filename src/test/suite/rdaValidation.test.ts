@@ -1,29 +1,26 @@
+/* eslint-disable @typescript-eslint/naming-convention */
 import * as assert from 'assert';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
-import { runToolSync, toolAvailable } from '../../tools/runtime';
+import { nativeGameDataAvailable } from '../../tools/nativeGameData';
+import { writeRda } from '../rdaFixture';
 import { validateRdaPatch } from '../rdaValidation';
 
 suite('live validation from 1800 archives', () => {
   const external = path.resolve(__dirname, '../../../external');
-  const available = toolAvailable(external, 'rda') && toolAvailable(external, 'xmltest1800');
+  const available = nativeGameDataAvailable(external, 7);
   const assets = 'data/config/export/main/asset/assets.xml';
   let root: string;
   setup(() => { root = fs.mkdtempSync(path.join(os.tmpdir(), 'anno rda validation ')); });
   teardown(() => { fs.rmSync(root, { recursive: true, force: true }); });
 
   function archives() {
-    const input = path.join(root, 'input'), archives = path.join(root, 'archives');
-    fs.mkdirSync(path.join(input, path.dirname(assets)), { recursive: true });
-    fs.mkdirSync(path.join(input, 'data/config/gui'), { recursive: true });
-    fs.mkdirSync(archives);
-    fs.writeFileSync(path.join(input, assets), '<AssetList><Current/></AssetList>');
-    fs.writeFileSync(path.join(input, 'data/config/gui/texts_portuguese.xml'), '<TextExport><Texts/></TextExport>');
-    runToolSync(external, 'rda', ['pack', '-v', '2', '-f', 'data', '-r', '-y', '-o', path.join(archives, 'data19.rda'), '-n'], { cwd: input });
-    fs.writeFileSync(path.join(input, assets), '<AssetList><Latest/></AssetList>');
-    fs.unlinkSync(path.join(input, 'data/config/gui/texts_portuguese.xml'));
-    runToolSync(external, 'rda', ['pack', '-v', '2', '-f', 'data', '-r', '-y', '-o', path.join(archives, 'data33.rda'), '-n'], { cwd: input });
+    const archives = path.join(root, 'archives');
+    writeRda(path.join(archives, 'data19.rda'), {
+      [assets]: '<AssetList><Current/></AssetList>', 'data/config/gui/texts_portuguese.xml': '<TextExport><Texts/></TextExport>'
+    }, 3);
+    writeRda(path.join(archives, 'data33.rda'), { [assets]: '<AssetList><Latest/></AssetList>' }, 7);
     return archives;
   }
 

@@ -5,7 +5,7 @@ import * as anno from '../anno';
 import * as editor from '../editor';
 import { getForDocument } from '../editor/modContext';
 import * as rda from './rda';
-import { anno1800Archives, anno117ConfigArchives, archiveSignature } from './rdaIndex';
+import { anno1800Archives, archiveSignature } from './rdaIndex';
 import * as logger from '../utils/logger';
 import { AssetMetadata } from './assetMetadataModel';
 import { effectiveTemplateMetadata } from './modTemplateMetadata';
@@ -50,9 +50,7 @@ function sourcePaths(version: anno.GameVersion) {
 /** Cheap revision check: no content hashing, XML parsing or RDA extraction. */
 export function metadataSourceSignature(gamePath: string, version: anno.GameVersion, extracted: boolean): string {
   const files = extracted ? Object.values(sourcePaths(version)).map(relative => path.join(gamePath, relative))
-    : version === anno.GameVersion.Anno8
-      ? anno117ConfigArchives(gamePath)
-      : anno1800Archives(gamePath);
+    : anno1800Archives(gamePath);
   return JSON.stringify([version, path.resolve(gamePath), extracted, files.map(filename => {
     try { return archiveSignature(filename); } catch { return [path.resolve(filename), 'missing']; }
   })]);
