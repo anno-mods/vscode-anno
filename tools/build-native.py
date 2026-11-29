@@ -80,7 +80,8 @@ def windows_native(name, source, destination):
     run(['git', 'submodule', 'update', '--init', '--depth', '1',
          'third_party/pugixml', 'third_party/spdlog', 'third_party/json'], cwd=source,
         log=CACHE / (name + '-dependencies.log'))
-    run(['bazelisk', 'build', '//cmd/annomod:annomod', '-c', 'opt'], cwd=source,
+    # The pinned source relies on a transitive <string> include absent in current MSVC.
+    run(['bazelisk', 'build', '//cmd/annomod:annomod', '-c', 'opt', '--cxxopt=/FIstring'], cwd=source,
         log=CACHE / (name + '-build.log'))
     destination.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(source / 'bazel-bin/cmd/annomod' / (name + '.exe'), destination)
