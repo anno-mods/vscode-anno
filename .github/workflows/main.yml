@@ -1,23 +1,63 @@
-name: Build & Upload
+name: Build & Release
 
 on:
   push:
-    tags:
-      - "v*"
-    branches:
-      - "**"
+    tags: ['v*']
+    branches: ['**']
   pull_request:
-    branches:
-      - main
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      publish_marketplace:
+        description: 'Publish all three pre-release VSIX packages (select a matching vVERSION tag)'
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 jobs:
-  create-packages:
-    runs-on: windows-2022
-    permissions:
-      contents: write
+  metadata:
+    runs-on: ubuntu-22.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check version and release ref
+        id: version
+        shell: bash
+        env:
+          PUBLISH_MARKETPLACE: ${{ inputs.publish_marketplace || false }}
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            test "$GITHUB_REF_NAME" = "v$VERSION"
+          elif [[ "$PUBLISH_MARKETPLACE" == true ]]; then
+            echo 'Marketplace publishing requires selecting a vVERSION tag.' >&2
+            exit 1
+          fi
+
+  packages:
+    name: Package ${{ matrix.target }}
+    needs: metadata
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-2022
+            target: win32-x64
+            dotnet: '6.0.x'
+          - os: macos-15
+            target: darwin-arm64
+            dotnet: '10.0.x'
+          - os: ubuntu-22.04
+            target: linux-x64
+            dotnet: '10.0.x'
+    runs-on: ${{ matrix.os }}
     defaults:
       run:
         shell: bash
@@ -27,50 +67,137 @@ jobs:
         with:
           node-version: '22'
           cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
       - uses: actions/setup-dotnet@v4
         with:
-          dotnet-version: '6.0.x'
+          dotnet-version: ${{ matrix.dotnet }}
+      - uses: dtolnay/rust-toolchain@1.100.1
+      - name: Linux prerequisites
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake g++ zlib1g-dev unzip xvfb libgtk-3-0 libnss3 libasound2 libgbm1 libsecret-1-0
       - name: Install dependencies
-        run: |
-          npm ci --no-audit --no-fund
-          npm run download
+        run: npm ci --no-audit --no-fund
+      - name: Download Windows converters
+        if: runner.os == 'Windows'
+        run: npm run download
       - uses: bazelbuild/setup-bazelisk@v3
-      - name: Build annomod
-        run: python tools/build-native.py --only annomod
-      - name: Get package version
-        id: package-version
-        run: |
-          VERSION=$(node -p "require('./package.json').version")
-          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
-            test "$GITHUB_REF_NAME" = "v$VERSION"
-          fi
+        if: runner.os == 'Windows'
       - name: Test tool build and package recipes
         run: python -B -m unittest discover -s tools/tests -p '*_test.py'
-      - name: Test
+      - name: Build native tools
+        run: npm run tools:build
+      - name: Test native model conversions
+        run: npm run test:models
+      - name: Test native texture conversions
+        run: npm run test:textures
+      - name: Test on Windows and macOS
+        if: runner.os != 'Linux'
         run: npm test
-      - name: Build extension prerelease
-        run: npx --no-install vsce package --pre-release
-      - name: Build command line tool
-        run: npm run buildmod:pack
+      - name: Test on Linux
+        if: runner.os == 'Linux'
+        run: xvfb-run -a npm test
+      - name: Build platform prerelease package
+        run: npm run package:native -- --target "${{ matrix.target }}" --out "anno-modding-tools-${{ needs.metadata.outputs.version }}-${{ matrix.target }}.vsix"
       - uses: actions/upload-artifact@v4
         with:
-          name: anno-modding-tools-${{ steps.package-version.outputs.version }}
-          path: |
-            anno-modding-tools-${{ steps.package-version.outputs.version }}.vsix
-            anno-modding-tools-${{ steps.package-version.outputs.version }}.tgz
+          name: vsix-${{ matrix.target }}
+          path: anno-modding-tools-${{ needs.metadata.outputs.version }}-${{ matrix.target }}.vsix
           if-no-files-found: error
-      - name: Create draft prerelease
+      - name: Build command line tool
+        if: runner.os == 'Windows'
+        run: npm run buildmod:pack
+      - uses: actions/upload-artifact@v4
+        if: runner.os == 'Windows'
+        with:
+          name: command-line-package
+          path: '*.tgz'
+          if-no-files-found: error
+
+  collect:
+    name: Validate release packages
+    needs: [metadata, packages]
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: vsix-*
+          path: release-packages
+          merge-multiple: true
+      - name: Check extension identity, version, targets and prerelease channel
+        run: python tools/validate-vsix.py release-packages
+      - uses: actions/upload-artifact@v4
+        with:
+          name: marketplace-packages
+          path: release-packages/*.vsix
+          if-no-files-found: error
+
+  draft-release:
+    needs: [metadata, collect]
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-22.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: marketplace-packages
+          path: release-packages
+      - uses: actions/download-artifact@v4
+        with:
+          name: command-line-package
+          path: release-packages
+      - name: Create draft prerelease with all platforms
         uses: softprops/action-gh-release@v2
-        if: startsWith(github.ref, 'refs/tags/')
         with:
           draft: true
           prerelease: true
           body: |
             [Full Changelog](https://github.com/anno-mods/vscode-anno/blob/${{ github.sha }}/CHANGELOG.md)
 
-            Download the pre-release `.vsix` below and install it with `Extensions: Install from VSIX...`.
+            Download the `.vsix` for your platform and install it with `Extensions: Install from VSIX...`.
           files: |
-            anno-modding-tools-${{ steps.package-version.outputs.version }}.vsix
-            anno-modding-tools-${{ steps.package-version.outputs.version }}.tgz
+            release-packages/*.vsix
+            release-packages/*.tgz
           fail_on_unmatched_files: true
+
+  publish-marketplace:
+    name: Publish platform prereleases to Marketplace
+    needs: [metadata, collect]
+    # Pushes, tags, PRs, and ordinary manual builds never publish to Marketplace.
+    if: github.event_name == 'workflow_dispatch' && inputs.publish_marketplace && startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-22.04
+    environment: marketplace
+    concurrency:
+      group: marketplace-publish
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.x'
+      - uses: actions/download-artifact@v4
+        with:
+          name: marketplace-packages
+          path: release-packages
+      - name: Validate complete package set before publishing any platform
+        run: python tools/validate-vsix.py release-packages
+      - name: Install Marketplace publishing CLI
+        # The legacy packaging CLI in package-lock predates Trusted Publishing.
+        run: npm install --prefix "$RUNNER_TEMP/marketplace-tools" --no-package-lock @vscode/vsce
+      - name: Publish the existing platform packages under one extension version
+        shell: bash
+        run: node "$RUNNER_TEMP/marketplace-tools/node_modules/@vscode/vsce/vsce" publish --oidc --pre-release --packagePath release-packages/*.vsix

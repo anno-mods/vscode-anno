@@ -250,12 +250,12 @@ export class GltfConverter extends Converter {
           name: gltf.nodes[child].name.slice()
         });
         if (gltf.nodes[child].children) {
-          addStack.push([...gltf.nodes[child].children]);
+          addStack.push(...gltf.nodes[child].children);
         }
       }
 
       animations.push({
-        name: animParent.name || animParent.idx.toString(),
+        name: animParent.name || animParent.index.toString(),
         // bonesIdx: animParent.idx,
         animIdx: i,
         children 
@@ -291,7 +291,7 @@ export class GltfConverter extends Converter {
       try {
         ConvertToGLB(gltf, path.join(resourceDirectory, 'fake.gltf'), tempFile);
 
-        const stdout = runToolSync(this._asAbsolutePath('./external'), 'rdmPlant', [
+        const stdout = runToolSync(this._asAbsolutePath('./external'), 'rdm', [
           '--gltf-mesh-index', meshIdx.toString(),
           '-g', VertexFormatStrings.get(vertexFormat) ?? 'P4h_N4b_G4b_B4b_T2h',
           '-n', '-o', path.dirname(targetFile),

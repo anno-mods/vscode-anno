@@ -4,7 +4,7 @@ import * as os from 'os';
 import * as path from 'path';
 import * as vm from 'vm';
 import { createRequire } from 'module';
-import { resolveTool } from '../../tools/runtime';
+import { resolveTool, tools } from '../../tools/runtime';
 
 suite('portable tool selection', () => {
   let root: string;
@@ -41,6 +41,15 @@ suite('portable tool selection', () => {
     write('annotex.exe');
     assert.throws(() => resolveTool(root, 'annotex', 'darwin', 'arm64'), /annotex is not installed for darwin-arm64/);
   });
+  for (const [platform, arch] of [['win32', 'x64'], ['darwin', 'arm64'], ['linux', 'x64']] as const) {
+    test(`models use one upstream binary on ${platform}-${arch}`, () => {
+      write('rdm4-bin-plant.exe');
+      write(`bin/${platform}-${arch}/rdm4-bin-plant`);
+      const file = write(platform === 'win32' ? 'rdm4-bin.exe' : `bin/${platform}-${arch}/rdm4-bin`);
+      assert.deepStrictEqual(resolveTool(root, 'rdm', platform, arch), { file, args: [] });
+      assert.ok(!('rdmPlant' in tools));
+    });
+  }
   test('passes the managed assembly and user arguments separately, including spaces', () => {
     const assembly = write('managed/FileDBReader/FileDBReader.dll');
     const filename = require.resolve('../../tools/runtime');

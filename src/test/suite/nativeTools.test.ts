@@ -70,13 +70,13 @@ suite('native tool integration', () => {
     assert.ok(!result.includes('Blocked'));
   });
 
-  (toolAvailable(external, 'fc') ? test : test.skip)('FC converter round-trips decoded feedback without changing the source', async () => {
+  (toolAvailable(external, 'annomod') ? test : test.skip)('FC converter round-trips decoded feedback without changing the source', async () => {
     const source = path.join(fixtures, 'simple.cf7');
     const original = fs.readFileSync(source, 'utf8');
     const binary = path.join(root, 'simple.fc'), decoded = path.join(root, 'roundtrip.cf7');
-    runToolSync(external, 'fc', ['-w', source, '-o', binary, '-y'], { timeout: 30000 });
+    runToolSync(external, 'annomod', ['fc', '-w', source, '-o', binary, '-y'], { timeout: 30000 });
     assert.ok(fs.existsSync(binary));
-    runToolSync(external, 'fc', ['-r', binary, '-o', decoded, '-y'], { timeout: 30000 });
+    runToolSync(external, 'annomod', ['fc', '-r', binary, '-o', decoded, '-y'], { timeout: 30000 });
     assert.deepStrictEqual(await xml2js.parseStringPromise(fs.readFileSync(decoded, 'utf8')),
       await xml2js.parseStringPromise(original));
     assert.strictEqual(fs.readFileSync(source, 'utf8'), original);

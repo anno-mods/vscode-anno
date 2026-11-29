@@ -17,7 +17,7 @@ export class Cf7Converter extends Converter {
           fs.mkdirSync(path.dirname(path.join(outFolder, file)), { recursive: true });
         }
         const fcFilePath = path.join(path.dirname(file), path.basename(file, '.cf7') + '.fc');
-        const res = runToolSync(this._asAbsolutePath('./external'), 'fc', ['-y', '-o', path.join(outFolder, fcFilePath), '-w', path.join(sourceFolder, file)]);
+        const res = runToolSync(this._asAbsolutePath('./external'), 'annomod', ['fc', '-y', '-o', path.join(outFolder, fcFilePath), '-w', path.join(sourceFolder, file)]);
         // TODO handle errors
         this._logger.log(`  <= ${fcFilePath}`);
       }

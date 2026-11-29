@@ -41,6 +41,7 @@ external/managed/**
 !external/managed/AnnoFCConverter/**
 external/licenses/**
 !external/licenses/annomod/**
+!external/licenses/rdm4/**
 !external/licenses/FileDBReader/**
 !external/licenses/AnnoFCConverter/**
 !external/licenses/fast_float/**
@@ -50,3 +51,7 @@ external/bin/**/xmltest*
 
 external/annokit*
 external/bin/**/annokit*
+
+# One upstream rdm4 handles every model format.
+external/rdm4-bin-plant*
+external/bin/**/rdm4-bin-plant*

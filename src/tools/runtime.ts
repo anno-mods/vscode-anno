@@ -5,11 +5,9 @@ import * as path from 'path';
 export const tools = {
   annomod: { windows: 'annomod.exe', native: 'annomod' },
   filedb: { windows: 'FileDBReader/FileDBReader.exe', native: 'FileDBReader', managed: 'FileDBReader' },
-  fc: { windows: 'AnnoFCConverter.exe', native: 'AnnoFCConverter', managed: 'AnnoFCConverter' },
   annotex: { windows: 'annotex.exe', native: 'annotex' },
   texconv: { windows: 'texconv.exe', native: 'texconv' },
-  rdm: { windows: 'rdm4-bin.exe', native: 'rdm4-bin' },
-  rdmPlant: { windows: 'rdm4-bin-plant.exe', native: 'rdm4-bin-plant' }
+  rdm: { windows: 'rdm4-bin.exe', native: 'rdm4-bin' }
 };
 export type Tool = keyof typeof tools;
 export interface ToolCommand { file: string; args: string[]; managed?: boolean; }

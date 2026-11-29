@@ -1,0 +1,110 @@
+diff --git a/CMakeLists.txt b/CMakeLists.txt
+index 49bb941..b5b2107 100644
+--- a/CMakeLists.txt
++++ b/CMakeLists.txt
+@@ -1,6 +1,7 @@
+-project(bc7enc)
+-
+-cmake_minimum_required(VERSION 2.8)
++cmake_minimum_required(VERSION 3.16)
++project(annotex LANGUAGES CXX)
++set(CMAKE_CXX_STANDARD 14)
++set(CMAKE_CXX_STANDARD_REQUIRED ON)
+ option(BUILD_X64 "build 64-bit" TRUE)
+ option(SUPPORT_BC7E "support BC7E (requires ispc)" FALSE)
+ 
+@@ -20,19 +21,9 @@ else()
+ 	message("Building 32-bit")
+ endif(BUILD_X64)
+ 
+-if (NOT MSVC)
+-	set(CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG} -g -fopenmp")
+-	set(CMAKE_C_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG} -g -fopenmp")
+-
+-	set(CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE} -fopenmp")
+-	set(CMAKE_C_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE} -fopenmp")
+-else()
+-	set(CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG} /openmp /W4")
+-	set(CMAKE_C_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG} /openmp /W4")
+-
+-	set(CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE} /openmp /W4")
+-	set(CMAKE_C_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE} /openmp /W4")
+-endif()
++# Apple Clang does not ship OpenMP. Use it when available and otherwise
++# retain the encoder's serial implementation (including on ARM64).
++find_package(OpenMP QUIET COMPONENTS CXX)
+ 
+ if (SUPPORT_BC7E)
+ 	if (NOT MSVC)
+@@ -101,14 +92,26 @@ if (NOT SUPPORT_BC7E)
+ 		add_executable(annotex ${BC7ENC_SRC_LIST})
+ else()
+ 	if (NOT MSVC)
+-		add_executable(bc7enc ${BC7ENC_SRC_LIST} ${CMAKE_SOURCE_DIR}/bc7e.o ${CMAKE_SOURCE_DIR}/bc7e_avx.o ${CMAKE_SOURCE_DIR}/bc7e_avx2.o ${CMAKE_SOURCE_DIR}/bc7e_sse2.o ${CMAKE_SOURCE_DIR}/bc7e_sse4.o)
++		add_executable(annotex ${BC7ENC_SRC_LIST} ${CMAKE_SOURCE_DIR}/bc7e.o ${CMAKE_SOURCE_DIR}/bc7e_avx.o ${CMAKE_SOURCE_DIR}/bc7e_avx2.o ${CMAKE_SOURCE_DIR}/bc7e_sse2.o ${CMAKE_SOURCE_DIR}/bc7e_sse4.o)
+ 	else()
+-		add_executable(bc7enc ${BC7ENC_SRC_LIST} ${CMAKE_SOURCE_DIR}/bc7e.obj ${CMAKE_SOURCE_DIR}/bc7e_avx.obj ${CMAKE_SOURCE_DIR}/bc7e_avx2.obj ${CMAKE_SOURCE_DIR}/bc7e_sse2.obj ${CMAKE_SOURCE_DIR}/bc7e_sse4.obj)
++		add_executable(annotex ${BC7ENC_SRC_LIST} ${CMAKE_SOURCE_DIR}/bc7e.obj ${CMAKE_SOURCE_DIR}/bc7e_avx.obj ${CMAKE_SOURCE_DIR}/bc7e_avx2.obj ${CMAKE_SOURCE_DIR}/bc7e_sse2.obj ${CMAKE_SOURCE_DIR}/bc7e_sse4.obj)
+ 	endif()
+ endif()
+ 
+ if (NOT MSVC)
+-	target_link_libraries(bc7enc m)
++	target_link_libraries(annotex PRIVATE m)
+ endif()
+ 
+ 
++
++if (OpenMP_CXX_FOUND)
++  target_link_libraries(annotex PRIVATE OpenMP::OpenMP_CXX)
++endif()
++
++include(CTest)
++if (BUILD_TESTING)
++  find_package(Python3 COMPONENTS Interpreter REQUIRED)
++  add_test(NAME conversions COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/conversions.py $<TARGET_FILE:annotex>)
++endif()
++
++install(TARGETS annotex RUNTIME DESTINATION bin)
+diff --git a/annotex/dds.h b/annotex/dds.h
+index e0964f9..c926db5 100644
+--- a/annotex/dds.h
++++ b/annotex/dds.h
+@@ -7,7 +7,7 @@ class CompressedImage
+ public:
+ 	static std::shared_ptr<CompressedImage> fromEncoder(const std::vector < std::shared_ptr<rdo_bc::rdo_bc_encoder >> &encoders);
+ 
+-	CompressedImage::CompressedImage(std::vector<std::shared_ptr<rdo_bc::rdo_bc_encoder>> encoders);
++	CompressedImage(std::vector<std::shared_ptr<rdo_bc::rdo_bc_encoder>> encoders);
+ 
+ 	bool save(const std::string& filePath, const rdo_bc::rdo_bc_params& rp, const AnnotexParameters& annotexParameters, uint32_t lodOffset);
+ 	inline uint32_t getMipMapCount() { return (uint32_t)_encoders.size(); }
+diff --git a/annotex/parseArguments.cpp b/annotex/parseArguments.cpp
+index a643097..dd20d8d 100644
+--- a/annotex/parseArguments.cpp
++++ b/annotex/parseArguments.cpp
+@@ -6,6 +6,7 @@
+ #include <omp.h>
+ #endif
+ 
++#include <sys/stat.h>
+ #include <string>
+ #include <memory>
+ #include "../rdo_bc_encoder.h"
+@@ -52,7 +53,7 @@ static string swapEnding(const string& filePath, const string& oldEnding, const
+ 
+ static bool endsWith(const std::string& filePath, const std::string& ending)
+ {
+-	return 0 == filePath.compare(filePath.length() - ending.length(), ending.length(), ending);
++	return filePath.size() >= ending.size() && 0 == filePath.compare(filePath.length() - ending.length(), ending.length(), ending);
+ }
+ 
+ string swapExtension(const string& filePath, const string& newExtension, bool stripPath) {
+@@ -79,6 +80,7 @@ bool parseArguments(int argc, char* argv[], rdo_bc::rdo_bc_params& rp, AnnotexPa
+ 	annotexParameters.outputToCurrentDir = true;
+ 	annotexParameters.format = AnnotexFormat::Auto;
+ 	annotexParameters.lods = 0;
++	annotexParameters.pixel_format_bpp = 8;
+ 
+ 
+ 	for (int i = 0; i < argc; i++)

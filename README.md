@@ -19,7 +19,7 @@ Special thanks go to the original author of the modloader:
 
 Big thanks go to the external projects I'm using for this extension:
 
-- AnnoFCConverter - https://github.com/taubenangriff/AnnoFCConverter/
+- annomod provides FC/CF7 conversion compatible with AnnoFCConverter files.
 - annotex - forked from https://github.com/richgel999/bc7enc_rdo
 - FileDBReader - https://github.com/anno-mods/FileDBReader
 - gltf-import-export - https://github.com/najadojo/gltf-import-export

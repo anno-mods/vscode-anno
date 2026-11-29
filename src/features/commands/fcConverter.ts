@@ -4,17 +4,14 @@ import { runToolSync } from '../../tools/runtime';
 import * as channel from '../channel';
 import * as fsutils from '../../utils/fsutils';
 
-/*
-uses AnnoFCConverter from https://github.com/taubenangriff/AnnoFCConverter/
-*/
-
 export class FcConverter {
 	public static register(context: vscode.ExtensionContext): vscode.Disposable[] {
 
     const disposable = [
       vscode.commands.registerCommand('anno-modding-tools.convertFcCf7', (fileUri) => {
         if (fileUri) {
-          const res = runToolSync(context.asAbsolutePath('./external'), 'fc', [
+          const res = runToolSync(context.asAbsolutePath('./external'), 'annomod', [
+            'fc',
             '-r', fileUri.fsPath,
             '-o', fsutils.dontOverwrite(fsutils.swapExtension(fileUri.fsPath, '.cf7'), '.cf7')
           ]);
@@ -23,7 +20,8 @@ export class FcConverter {
       }),
       vscode.commands.registerCommand('anno-modding-tools.convertCf7Fc', (fileUri) => {
         if (fileUri) {
-          const res = runToolSync(context.asAbsolutePath('./external'), 'fc', [
+          const res = runToolSync(context.asAbsolutePath('./external'), 'annomod', [
+            'fc',
             '-w', fileUri.fsPath,
             '-o', fsutils.dontOverwrite(fsutils.swapExtension(fileUri.fsPath, '.fc'), '.fc')
           ]);

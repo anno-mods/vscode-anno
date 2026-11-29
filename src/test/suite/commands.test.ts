@@ -19,13 +19,20 @@ suite('file conversion tests', () => {
   suiteTeardown(() => fs.rmSync(tempPath, { recursive: true, force: true }));
 
   // Run real converter tests when this platform has the required tools.
-  (toolAvailable(external, 'annotex') && toolAvailable(external, 'texconv') ? test : test.skip)('.dds commands', async () => {
+  (toolAvailable(external, 'annotex') ? test : test.skip)('PNG to DDS command', async () => {
     const fakePng = path.join(tempPath, 'fake.png');
     fsutils.ensureDir(path.dirname(fakePng));
     fs.copyFileSync(path.join(sourcePath, 'fake.png'), fakePng);
     await vscode.commands.executeCommand('anno-modding-tools.pngToDds', vscode.Uri.file(fakePng));
     assert(fs.existsSync(fakePng));
 
+    assert(fs.existsSync(fsutils.swapExtension(fakePng, '.dds')));
+  });
+
+  (toolAvailable(external, 'annotex') && toolAvailable(external, 'texconv') ? test : test.skip)('DDS to PNG command', async () => {
+    const fakePng = path.join(tempPath, 'decode.png');
+    fs.copyFileSync(path.join(sourcePath, 'fake.png'), fakePng);
+    await vscode.commands.executeCommand('anno-modding-tools.pngToDds', vscode.Uri.file(fakePng));
     const fakePng_ = fsutils.swapExtension(fakePng, '_.dds');
     fs.renameSync(fsutils.swapExtension(fakePng, '.dds'), fakePng_);
     await vscode.commands.executeCommand('anno-modding-tools.ddsToPng', vscode.Uri.file(fakePng_));

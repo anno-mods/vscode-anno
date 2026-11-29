@@ -363,7 +363,7 @@
 					"command": "anno-modding-tools.convertRdmToGlb"
 				},
 				{
-					"when": "resourceExtname == .gltf && anno-modding-tools.tools.rdmPlant",
+					"when": "resourceExtname == .gltf && anno-modding-tools.tools.rdm",
 					"command": "anno-modding-tools.convertGltfToRdm"
 				},
 				{
@@ -566,6 +566,8 @@
 		"pretest": "npm run compile && tsc -p ./ && npm run lint",
 		"lint": "eslint src --ext ts",
 		"test": "node ./out/test/runTest.js",
+		"test:models": "npm run t-compile && mocha --ui tdd --timeout 30000 out/test/suite/modelTools.test.js",
+		"test:textures": "npm run t-compile && mocha --ui tdd out/test/suite/textureTools.test.js",
 		"assets": "tsc -p ./ && node ./out/scripts/compileAssets.js c:/anno/all-rda/data/config/export/main/asset/assets.xml",
 		"height": "tsc -p ./ && node ./out/scripts/heightmap.js ./generated/update.xml",
 		"buildmod:compile": "tsc -p ./",

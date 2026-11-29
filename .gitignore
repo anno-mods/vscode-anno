@@ -9,9 +9,6 @@ external/*
 !external/dependencies.md
 !external/download.sh
 
-# to be removed eventually
-!external/AnnoFCConverter.exe
-
 # Native tool source/build cache
 /build/
 

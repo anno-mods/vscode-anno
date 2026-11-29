@@ -64,12 +64,12 @@ export class CfgYamlConverter extends Converter {
                 }
 
                 try {
-                  runToolSync(this._asAbsolutePath('./external'), 'fc', ['-y', '-o', _dontOverwrite(targetPathWithoutExt + '.fc', '.fc'), '-w', targetPathWithoutExt + '.cf7']);
+                  runToolSync(this._asAbsolutePath('./external'), 'annomod', ['fc', '-y', '-o', _dontOverwrite(targetPathWithoutExt + '.fc', '.fc'), '-w', targetPathWithoutExt + '.cf7']);
                   fs.rmSync(targetPathWithoutExt + '.cf7');
                   this._logger.log(`  <= ${path.basename(targetPathWithoutExt)}.fc`);
                 }
                 catch {
-                  this._logger.warn(`     AnnoFCConverter failed to write ${path.basename(targetPathWithoutExt)}.fc`);
+                  this._logger.warn(`     annomod failed to write ${path.basename(targetPathWithoutExt)}.fc`);
                 }
               }
               // then fc

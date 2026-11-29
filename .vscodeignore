@@ -21,6 +21,7 @@ build/**
 
 # Include native setup instructions, not the tool build sources
 !docs/platforms.md
+!docs/texture-tools.md
 tools/**
 
 # Runtime GUID indexes come from the configured game exports.
@@ -30,13 +31,14 @@ generated/guids.json
 # Ship only the managed converters still used by the extension.
 external/managed/**
 !external/managed/FileDBReader/**
-!external/managed/AnnoFCConverter/**
 external/build/**
 external/RdaConsole*
 external/licenses/**
 !external/licenses/annomod/**
+!external/licenses/rdm4/**
+!external/licenses/annotex/**
+!external/licenses/texconv/**
 !external/licenses/FileDBReader/**
-!external/licenses/AnnoFCConverter/**
 !external/licenses/fast_float/**
 
 external/xmltest*
@@ -44,3 +46,10 @@ external/bin/**/xmltest*
 
 external/annokit*
 external/bin/**/annokit*
+
+external/AnnoFCConverter*
+external/bin/**/AnnoFCConverter*
+
+# One upstream rdm4 handles every model format.
+external/rdm4-bin-plant*
+external/bin/**/rdm4-bin-plant*
