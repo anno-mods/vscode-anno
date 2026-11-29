@@ -40,6 +40,8 @@ external/managed/**
 external/licenses/**
 !external/licenses/annomod/**
 !external/licenses/rdm4/**
+!external/licenses/annotex/**
+!external/licenses/texconv/**
 !external/licenses/fast_float/**
 
 external/xmltest*
