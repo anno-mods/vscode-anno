@@ -33,7 +33,8 @@ export function get(relativePath: string, version: anno.GameVersion, sourceFileP
 export function sourceRevision(version: anno.GameVersion, sourceFilePath?: string): string {
   const options = { version, filePath: sourceFilePath }, folder = editor.getGamePath(options) ?? '';
   const files = editor.isGamePathExtracted(options) ? [path.join(folder,
-    version === anno.GameVersion.Anno8 ? anno.ANNO8_ASSETS_PATH : anno.ANNO7_ASSETS_PATH, 'assets.xml')]
+    version === anno.GameVersion.Anno8 ? anno.ANNO8_ASSETS_PATH : anno.ANNO7_ASSETS_PATH, 'assets.xml'),
+  path.join(folder, version === anno.GameVersion.Anno8 ? 'data/base/config/gui/texts_english.xml' : 'data/config/gui/texts_english.xml')]
     : anno1800Archives(folder);
   return JSON.stringify(files.map(filename => { try { return archiveSignature(filename); } catch { return [filename, 'missing']; } }));
 }

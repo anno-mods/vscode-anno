@@ -169,7 +169,7 @@ suite('persistent document-scoped symbols', async () => {
     assert.strictEqual(current.parses, 1, 'pool-graph caches must be invalidated once');
     assert.ok(!('poolTargets' in asset) && !('poolTargetsUncertain' in asset));
     const refreshed = JSON.parse(fs.readFileSync(cacheFile, 'utf8'));
-    assert.strictEqual(refreshed.formatVersion, 3);
+    assert.strictEqual(refreshed.formatVersion, 4);
     assert.ok(!('poolTargets' in refreshed.assets[0]) && !('poolTargetsUncertain' in refreshed.assets[0]));
     const warm = harness(paths);
     await warm.ready();

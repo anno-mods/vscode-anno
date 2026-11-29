@@ -2,7 +2,8 @@ import { parentPort } from 'worker_threads';
 import * as fs from 'fs';
 import * as path from 'path';
 import { createHash } from 'crypto';
-import { readAssetSymbols } from './symbolIndex';
+import { readAssetSymbols, readEnglishNames, readInlineEnglishNames } from './symbolIndex';
+import { prepareEnglishNames } from './assetNames';
 import { deserializeMetadata, parseAssetMetadata, serializeMetadata } from './assetMetadataModel';
 import { validMetadata } from './assetMetadataCache';
 import { runToolSync } from '../tools/runtime';
@@ -34,7 +35,7 @@ async function execute(job: GameDataJob): Promise<unknown> {
     let database: any;
     try {
       const cached = JSON.parse(fs.readFileSync(cacheFile, 'utf8'));
-      if (cached.formatVersion === 3 && cached.revision === job.revision && validAssets(cached.assets) && cached.assets.every((asset: IAsset) => asset.templateResolved === true) && validMetadata(cached.metadata)
+      if (cached.formatVersion === 4 && cached.revision === job.revision && validAssets(cached.assets) && cached.assets.every((asset: IAsset) => asset.templateResolved === true) && validMetadata(cached.metadata)
         && Array.isArray(cached.propertyLists) && cached.propertyLists.every((list: unknown) => Array.isArray(list) && list.every(value => typeof value === 'string'))
         && cached.assets.every((asset: any) => asset.propertyList === undefined || Number.isInteger(asset.propertyList) && asset.propertyList >= 0 && asset.propertyList < cached.propertyLists.length)) {
         for (const asset of cached.assets) {
@@ -45,6 +46,9 @@ async function execute(job: GameDataJob): Promise<unknown> {
     } catch { /* Rebuild stale or corrupt snapshots. */ }
     const cacheHit = !!database;
     if (!database) {
+      const base = job.version === 8 ? 'data/base/config/export' : 'data/config/export/main/asset';
+      const file = (relative: string) => execute({ type: 'file', relative, version: job.version, gamePath: job.gamePath,
+        storage: job.storage, external: job.external, extracted: job.extracted }) as Promise<string>;
       if (nativeGameDataAvailable(job.external, job.version)) {
         try {
           database = JSON.parse(runToolSync(job.external, gameDataTool(job.version), [
@@ -54,15 +58,24 @@ async function execute(job: GameDataJob): Promise<unknown> {
             throw new Error('Unsupported native game database format');
           }
           prepareVanillaAssets(database.assets, true);
+          const hasEnglishExport = database.texts && Object.keys(database.texts).length > 0;
+          prepareEnglishNames(database.assets, database.texts);
+          delete database.texts;
+          if (!hasEnglishExport) {
+            // Partial extractions may omit the localization export entirely.
+            // Normal installations use that export without rescanning assets XML.
+            readInlineEnglishNames(await file(base + '/assets.xml'), database.assets);
+          }
         } catch { database = undefined; /* Partial sources use the combined XML reader; archive reads still require annomod. */ }
       }
       if (!database) {
-        const base = job.version === 8 ? 'data/base/config/export' : 'data/config/export/main/asset';
-        const file = (relative: string) => execute({ type: 'file', relative, version: job.version, gamePath: job.gamePath,
-          storage: job.storage, external: job.external, extracted: job.extracted }) as Promise<string>;
         const assets = readAssetSymbols(await file(base + '/assets.xml')).map(asset =>
           Object.fromEntries(Object.entries(asset).filter(([, value]) => value !== undefined)) as IAsset);
         prepareVanillaAssets(assets);
+        try {
+          readEnglishNames(await file(job.version === 8 ? 'data/base/config/gui/texts_english.xml' : 'data/config/gui/texts_english.xml'), assets);
+        } catch { /* Optional localization export: inline labels and internal names remain available. */ }
+        prepareEnglishNames(assets);
         database = { formatVersion: 2, assets };
         try {
           const paths = { templates: base + '/templates.xml', properties: base + (job.version === 8 ? '/properties-meta.xml' : '/properties-toolone.xml'),
@@ -88,7 +101,7 @@ async function execute(job: GameDataJob): Promise<unknown> {
           if (propertyList === undefined) { propertyList = propertyLists.length; positions.set(key, propertyList); propertyLists.push(asset.properties); }
           return { ...asset, properties: undefined, propertyList };
         });
-        fs.writeFileSync(staging, JSON.stringify({ formatVersion: 3, revision: job.revision, assets, propertyLists, metadata: database.metadata }));
+        fs.writeFileSync(staging, JSON.stringify({ formatVersion: 4, revision: job.revision, assets, propertyLists, metadata: database.metadata }));
         fs.renameSync(staging, cacheFile);
       } catch { /* Optional cache must not prevent editing. */ }
       finally { try { fs.unlinkSync(staging); } catch {} }

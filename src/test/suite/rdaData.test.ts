@@ -76,6 +76,28 @@ suite('game data routing', () => {
     assert.strictEqual(calls.length, 0);
   });
 
+  for (const version of [GameVersion.Anno7, GameVersion.Anno8]) {
+    test(`game ${version} invalidates extracted symbol names when only English localization changes`, async () => {
+      const { rda, jobs } = harness(true);
+      const relative = version === GameVersion.Anno8 ? 'data/base/config/gui/texts_english.xml' : 'data/config/gui/texts_english.xml';
+      const file = path.join(root, relative);
+      const original = rda.sourceRevision(version);
+      await rda.getDatabaseAsync(version);
+      fs.mkdirSync(path.dirname(file), { recursive: true });
+      fs.writeFileSync(file, '<TextExport/>');
+      assert.notStrictEqual(rda.sourceRevision(version), original);
+      const created = rda.sourceRevision(version);
+      await rda.getDatabaseAsync(version);
+      assert.strictEqual(jobs.length, 2);
+      fs.writeFileSync(file, '<TextExport>changed</TextExport>');
+      assert.notStrictEqual(rda.sourceRevision(version), created);
+      await rda.getDatabaseAsync(version);
+      assert.strictEqual(jobs.length, 3);
+      fs.unlinkSync(file);
+      assert.strictEqual(rda.sourceRevision(version), original);
+    });
+  }
+
   test('reports unavailable archive targets without throwing or returning partial output', () => {
     const { rda, calls, fail } = harness(); fail();
     assert.ok(!fs.existsSync(rda.getAssetsXml(GameVersion.Anno7)));

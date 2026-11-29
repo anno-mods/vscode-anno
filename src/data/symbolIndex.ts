@@ -2,9 +2,10 @@ import * as fs from 'fs';
 import * as sax from 'sax';
 import { StringDecoder } from 'string_decoder';
 import type { IAsset } from '../anno/xml';
+import { appendEnglishName, boundedEnglishName, hasDisplayName } from './assetNames';
 
 /** Read only asset headers, without constructing the complete game export tree. */
-function collector() {
+function collector(onlyEnglish = false) {
   const parser = sax.parser(true, { trim: false, normalize: false });
   const tags: string[] = [];
   const assets: IAsset[] = [];
@@ -20,18 +21,20 @@ function collector() {
     const current = active[active.length - 1];
     if (!current) { return; }
     const depth = tags.length - current.depth;
-    if (depth === 2 && tags[tags.length - 2] === 'Values') {
+    if (!onlyEnglish && depth === 2 && tags[tags.length - 2] === 'Values') {
       current.properties.add(tag.name);
     }
     const header = depth === 1 && ['Template', 'BaseAssetGUID'].includes(tag.name) ? tag.name
       : depth === 3 && tags[tags.length - 2] === 'Standard' && tags[tags.length - 3] === 'Values'
-        && ['GUID', 'Name'].includes(tag.name) ? 'Values/Standard/' + tag.name : undefined;
+        && ['GUID', 'Name'].includes(tag.name) ? 'Values/Standard/' + tag.name
+        : depth === 5 && tags.slice(-5).join('/') === 'Values/Text/LocaText/English/Text' ? 'english' : undefined;
     if (header) { current.capture = header; current.captureDepth = tags.length; }
   };
   parser.ontext = value => {
     const current = active[active.length - 1];
     if (current?.capture && current.captureDepth === tags.length) {
-      current.text[current.capture] = (current.text[current.capture] ?? '') + value;
+      current.text[current.capture] = current.capture === 'english'
+        ? appendEnglishName(current.text.english ?? '', value) : (current.text[current.capture] ?? '') + value;
     }
   };
   parser.oncdata = parser.ontext;
@@ -39,13 +42,19 @@ function collector() {
     const current = active[active.length - 1];
     if (name === 'Asset' && current?.depth === tags.length) {
       const guid = current.text['Values/Standard/GUID']?.trim();
-      if (guid) {
+      if (guid && onlyEnglish) {
+        const english = boundedEnglishName(current.text.english ?? '');
+        if (english) { assets.push({ guid, english }); }
+      } else if (guid) {
         const propertyKey = [...current.properties].sort().join(';');
         let properties = propertyLists.get(propertyKey);
         if (!properties) { properties = [...current.properties]; propertyLists.set(propertyKey, properties); }
-        assets.push({ guid, properties, template: current.text.Template?.trim() || undefined,
+        const asset: IAsset = { guid, properties, template: current.text.Template?.trim() || undefined,
           baseAsset: current.text.BaseAssetGUID?.trim() || undefined,
-          name: current.text['Values/Standard/Name']?.trim() || undefined });
+          name: current.text['Values/Standard/Name']?.trim() || undefined };
+        const english = hasDisplayName(asset) && boundedEnglishName(current.text.english ?? '');
+        if (english) { asset.english = english; }
+        assets.push(asset);
       }
       active.pop();
     }
@@ -63,6 +72,57 @@ export function parseAssetSymbols(text: string): IAsset[] {
 
 export function readAssetSymbols(filename: string): IAsset[] {
   const { parser, finish } = collector();
+  readXml(filename, parser);
+  return finish();
+}
+
+/** Fill missing native labels without building another complete symbol index. */
+export function readInlineEnglishNames(filename: string, assets: IAsset[]): void {
+  const { parser, finish } = collector(true);
+  readXml(filename, parser);
+  const names = new Map(finish().map(asset => [asset.guid, asset.english]));
+  for (const asset of assets) {
+    if (hasDisplayName(asset) && !asset.english && names.has(asset.guid)) { asset.english = names.get(asset.guid); }
+  }
+}
+
+/** Stream only short labels for known regular assets; never retain the localization table. */
+export function readEnglishNames(filename: string, assets: IAsset[]): void {
+  const byGuid = new Map(assets.filter(hasDisplayName).map(asset => [asset.guid, asset]));
+  const parser = sax.parser(true, { trim: false, normalize: false });
+  let depth = 0;
+  let current: { depth: number; guid: string; text: string; capture?: string } | undefined;
+  const names = new Map<string, string>();
+  let hasEnglishExport = false;
+  parser.onerror = error => { throw error; };
+  parser.onopentag = tag => {
+    depth++;
+    if (!current && tag.name === 'Text') { current = { depth, guid: '', text: '' }; }
+    else if (current && depth === current.depth + 1) { current.capture = tag.name; }
+  };
+  parser.ontext = text => {
+    if (!current || depth !== current.depth + 1) { return; }
+    if (current.capture === 'GUID') { current.guid += text; }
+    else if (current.capture === 'Text') { current.text = appendEnglishName(current.text, text); }
+  };
+  parser.oncdata = parser.ontext;
+  parser.onclosetag = () => {
+    if (current?.depth === depth) {
+      const guid = current.guid.trim(), english = boundedEnglishName(current.text);
+      if (guid) { hasEnglishExport = true; }
+      if (byGuid.has(guid) && english) { names.set(guid, english); }
+      current = undefined;
+    }
+    depth--;
+  };
+  readXml(filename, parser);
+  // Do not publish partial results when an optional text export is malformed.
+  // A populated export is authoritative; inline English is for partial extractions.
+  if (hasEnglishExport) { for (const asset of byGuid.values()) { delete asset.english; } }
+  for (const [guid, english] of names) { byGuid.get(guid)!.english = english; }
+}
+
+function readXml(filename: string, parser: sax.SAXParser): void {
   const descriptor = fs.openSync(filename, 'r');
   try {
     const decoder = new StringDecoder('utf8');
@@ -70,7 +130,6 @@ export function readAssetSymbols(filename: string): IAsset[] {
     let count: number;
     while ((count = fs.readSync(descriptor, buffer, 0, buffer.length, null)) > 0) { parser.write(decoder.write(buffer.subarray(0, count))); }
     parser.write(decoder.end()).close();
-    return finish();
   } finally { fs.closeSync(descriptor); }
 }
 
