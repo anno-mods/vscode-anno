@@ -90,7 +90,7 @@ See [texture-tools.md](texture-tools.md) for conversion and packaging details.
 
 One upstream `rdm4-bin` replaces the legacy model and fake-plant binaries for
 RDM → GLB commands, glTF → RDM commands and mod model builds. `tools:build`
-builds it from the fork commit `0a70b836b706b26cec37675b0087094d1e74a5f1`, the
+builds it from the fork commit `7bf3fe772f6a9f3ace091e24666b58094bd5045d`, the
 upstream-based `jakobharder/rdm4` revision released as
 `jakob/0.12.0-alpha.1-jakob1`.
 
@@ -111,7 +111,8 @@ npm run test:models
 Tests run the real extension model builder and native binary without opening
 VS Code: ordinary models, material groups, LOD selection, animations, paths with
 spaces, and plant vertex colors. CI requires the binary on every platform and
-runs this suite before packaging. The VS Code suite also exercises both context
+runs this suite before packaging and again with the executable extracted from
+the finished VSIX. The package check verifies its architecture and manifest hash. The VS Code suite also exercises both context
 commands and output-file preservation.
 
 Plants retain the `plantPattern` option and plant vertex format, but now consume
