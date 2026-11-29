@@ -5,7 +5,7 @@ import { ASSETS_FILENAME_PATTERN, guidNamed, IAsset } from '../../anno/xml';
 import * as rda from '../../data/rda';
 import * as editorFormats from '../../editor/formats';
 import * as modContext from '../../editor/modContext';
-import * as annokit from '../../tools/annokit';
+import * as annomod from '../../tools/annomod';
 import { SymbolRegistry } from '../../data/symbols';
 
 const vanillaAssetContentProvider = new (class implements vscode.TextDocumentContentProvider {
@@ -27,7 +27,7 @@ const vanillaAssetContentProvider = new (class implements vscode.TextDocumentCon
     }
     const guid = match[0];
 
-    return annokit.show(guid, vanillaPath, version);
+    return annomod.show(guid, vanillaPath, version);
   }
 })();
 
@@ -49,7 +49,7 @@ const infotipContentProvider = new (class implements vscode.TextDocumentContentP
     }
     const guid = match[0];
 
-    return annokit.show(guid, vanillaPath, version);
+    return annomod.show(guid, vanillaPath, version);
   }
 })();
 

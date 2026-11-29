@@ -11,7 +11,7 @@ mkdir -p dl
 # texconv.exe, MIT
 curl -fL https://github.com/microsoft/DirectXTex/releases/download/sept2021/texconv.exe > ./texconv.exe
 
-# annokit is built from pinned sources with tools/build-native.py.
+# annomod is built from pinned sources with tools/build-native.py.
 
 # FileDBReader.exe, 2.3+2, informal permission to bundle with the extension
 curl -fL https://github.com/jakobharder/FileDBReader/releases/download/v2.3%2B2/FileDBReader.zip > ./dl/FileDBReader.zip

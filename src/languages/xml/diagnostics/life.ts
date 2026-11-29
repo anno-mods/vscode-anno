@@ -5,7 +5,7 @@ import * as vscode from 'vscode';
 import * as anno from '../../../anno';
 import * as rda from '../../../data/rda';
 import * as editor from '../../../editor';
-import * as annokit from '../../../tools/annokit';
+import * as annomod from '../../../tools/annomod';
 import * as editorFormats from '../../../editor/formats';
 
 export const GAME_PATH_117 = 'anno.117.gamePath';
@@ -72,7 +72,7 @@ function runXmlTest(context: vscode.ExtensionContext, doc: vscode.TextDocument,
     return [];
   }
 
-  const issues = annokit.fetchIssues(vanillaXml, modPath, mainAssetsXml, editingFile,
+  const issues = annomod.fetchIssues(vanillaXml, modPath, mainAssetsXml, editingFile,
     doc.getText(), modsFolder);
   if (issues && issues.length > 0) {
     const color = new vscode.ThemeColor('editorCodeLens.foreground');

@@ -17,7 +17,7 @@ import * as anno from '../anno';
 import * as curltar from '../tools/curltar';
 import * as rdp from '../tools/rdp';
 import * as dds from '../tools/dds';
-import * as annokit from '../tools/annokit';
+import * as annomod from '../tools/annomod';
 import * as fsutils from '../utils/fsutils';
 import { AssetsConverter } from './converter/assets';
 
@@ -178,7 +178,7 @@ export class ModBuilder {
 
       this._logger.log(`cache: ${cache}`);
 
-      if (!annokit.test(testInputFolder, outFolder, testTarget, cache)) {
+      if (!annomod.test(testInputFolder, outFolder, testTarget, cache)) {
         return false;
       }
     }

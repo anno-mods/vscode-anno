@@ -26,7 +26,7 @@ export function test(testFolder: string, modFolder: string, patchFile: string, t
     try {
       const root = anno.findModRoot(patchFile);
 
-      testerOutput = runToolSync(_asAbsolutePath('./external'), 'annokit', [
+      testerOutput = runToolSync(_asAbsolutePath('./external'), 'annomod', [
         'patch', game,
         '-o', path.join(tempFolder, 'patched.xml'),
         '-v',
@@ -65,7 +65,7 @@ export function test(testFolder: string, modFolder: string, patchFile: string, t
 }
 
 function parseIssue(line: string): IIssue | undefined {
-  const regex = /\[(\w+)\]\s[^:]+:\s(.+)\s\(([^:]+):(\d+)\)/;
+  const regex = /\[(\w+)\]\s[^:]+:\s(.+)\s\((.+):(\d+)\)/;
   const match = regex.exec(line);
 
   if (match) {
@@ -112,7 +112,8 @@ export function fetchIssues(vanillaXml: string, modPath: string, mainPatchFile: 
   const removeNulls = <S>(value: S | null | undefined): value is S => value !== null && value !== undefined;
   patchFile = patchFile.replace(/\\/g, '/');
 
-  let testerOutput;
+  let testerOutput = "";
+  let failure: any;
   try {
     const modInfo = anno.ModInfo.read(modPath);
     const root = modInfo ? [ '-m', modInfo.path ] : [];
@@ -126,7 +127,7 @@ export function fetchIssues(vanillaXml: string, modPath: string, mainPatchFile: 
     }
 
     const maxBuffer = 20;
-    testerOutput = runToolSync(_asAbsolutePath('./external'), 'annokit', [
+    testerOutput = runToolSync(_asAbsolutePath('./external'), 'annomod', [
       'patch', game,
       '-s',
       '-v',
@@ -142,36 +143,28 @@ export function fetchIssues(vanillaXml: string, modPath: string, mainPatchFile: 
       });
   }
   catch (exception: any) {
-    logger.error(`Fetching issues for '${path.basename(patchFile)}' failed with exception`);
-    logger.error(exception.message);
+    // Native patch errors return nonzero. Preserve their file/line diagnostics.
+    failure = exception;
+    testerOutput = String(exception.stdout ?? '');
+  }
 
-    return [ {
+  const issues = testerOutput.split('\n')
+    .filter(line => line.includes(patchFile))
+    .map(line => line.match(/\[(?:debug|warning|error)\] .*/)?.[0])
+    .filter(removeNulls)
+    .map(parseIssue)
+    .filter(removeNulls);
+  if (failure && !issues.some(issue => issue.error)) {
+    logger.error(`Fetching issues for '${path.basename(patchFile)}' failed with exception`);
+    logger.error(failure.message);
+    return [...issues, {
       error: true,
       modOpType: 'Group',
       message: `Fetching issues for '${path.basename(patchFile)}' failed with exception`,
       file: patchFile,
       line: 0
-    } ];
+    }];
   }
-
-  const testerLines = testerOutput.split('\n');
-  if (testerLines.length <= 1) {
-    return [];
-  }
-
-  const levelIndex = testerLines[1].indexOf('[', 2);
-  const filteredLines = testerLines
-    .filter(e => e.indexOf(patchFile) >= 0)
-    .filter(e => {
-      return e.startsWith('w', levelIndex + 1)
-        || e.startsWith('e', levelIndex + 1)
-        || e.startsWith('[debug] Time:', levelIndex);
-    });
-
-  const issues = filteredLines
-    .map(e => parseIssue(e.substring(levelIndex)))
-    .filter(removeNulls);
-
   return issues;
 }
 
@@ -199,7 +192,7 @@ export function diff(originalPath: string, patchContent: string, patchFilePath: 
   try {
     const modRelativePath = path.relative(modPath, patchFilePath);
 
-    const res = runToolSync(_asAbsolutePath('./external'), 'annokit', [
+    const res = runToolSync(_asAbsolutePath('./external'), 'annomod', [
         'diff', game,
         '-i', modRelativePath,
         ...prepatch.flat(),
@@ -281,7 +274,7 @@ export function show(guid: string|number, filePath: string, version: anno.GameVe
   const game = version === anno.GameVersion.Anno8 ? '117' : '1800';
 
   try {
-    const res = runToolSync(_asAbsolutePath('./external'), 'annokit', ['show', game, filePath, guid.toString()]);
+    const res = runToolSync(_asAbsolutePath('./external'), 'annomod', ['show', game, filePath, guid.toString()]);
     return res.toString();
   }
   catch (e)

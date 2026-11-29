@@ -102,7 +102,7 @@ async function evaluateTemplateMetadata(metadata: AssetMetadata, options: Templa
       let id = documents.get(document); if (!id) { id = ++nextDocument; documents.set(document, id); }
       return [filename, id, document.version];
     }).sort((left, right) => String(left[0]).localeCompare(String(right[0]))),
-    ['annokit'].flatMap(tool => [path.join(options.external, tool + '.exe'), path.join(options.external, tool),
+    ['annomod'].flatMap(tool => [path.join(options.external, tool + '.exe'), path.join(options.external, tool),
       path.join(options.external, 'bin', `${process.platform}-${process.arch}`, tool)].map(stat))]);
   let signature = fingerprint();
   if (previous?.signature === signature && (!previous.retryAfter || previous.retryAfter > Date.now())) { return previous.value; }
@@ -172,7 +172,7 @@ async function evaluateTemplateMetadata(metadata: AssetMetadata, options: Templa
     }
     const output = path.join(staging, 'templates-patched.xml');
     const editing = edited[0];
-    const log = await runTool(options.external, 'annokit', [
+    const log = await runTool(options.external, 'annomod', [
       'patch', options.version === 8 ? '117' : '1800', '-o', output, '-m', options.modRoot, ...options.dependencies.flatMap(root => ['-p', root]),
       ...(editing ? ['-i', path.relative(options.modRoot, editing).replace(/\\/g, '/')] : []), original, main
     ], { cwd: options.modRoot, encoding: 'utf8', timeout: 10000, maxBuffer: 10 * 1024 * 1024,

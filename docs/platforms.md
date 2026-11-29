@@ -8,14 +8,14 @@ npm run tools:build
 npm test
 ```
 
-Build local annokit changes:
+Build local annomod changes:
 
 ```sh
-npm run tools:build -- --only annokit --annokit-source ../anno-mod-loader
+npm run tools:build -- --only annomod --annomod-source ../anno-mod-loader
 npm run compile
 ```
 
-Tools: `external/bin/<platform>-<arch>/`, Windows `external/annokit.exe`,
+Tools: `external/bin/<platform>-<arch>/`, Windows `external/annomod.exe`,
 converters `external/managed/`. Reload VS Code after rebuilding.
 Set `anno.rdaFolder` (1800) or `anno.117.gamePath` (117).
 Use `npm run package:native` on macOS/Linux.

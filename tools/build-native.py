@@ -1,4 +1,4 @@
-"""Build pinned annokit and portable .NET converters for macOS/Linux."""
+"""Build pinned annomod and portable .NET converters for macOS/Linux."""
 import argparse
 import hashlib
 import json
@@ -14,7 +14,7 @@ import xml.etree.ElementTree as ET
 ROOT = Path(__file__).resolve().parents[1]
 CACHE = ROOT / 'build/native-tools'
 SOURCES = {
-    'annokit': ('https://github.com/jakobharder/anno-mod-loader.git', '70957a288828ce46793d1d5e6ce565074d9916e0'),
+    'annomod': ('https://github.com/jakobharder/anno-mod-loader.git', '85ecd15d43cf3e2becc3e7dcafc8bdf8405dfd1b'),
     'FileDBReader': ('https://github.com/jakobharder/FileDBReader.git', 'b11ebfeff308711bc0cff032d7d89be54d87399d'),
     'AnnoFCConverter': ('https://github.com/taubenangriff/AnnoFCConverter.git', '58226f3358186c509c3c4ffaa4e73f5ad22a077a'),
 }
@@ -60,30 +60,30 @@ def native(name, source, destination):
     run(['git', 'submodule', 'update', '--init', '--depth', '1',
          'third_party/pugixml', 'third_party/spdlog', 'third_party/json'], cwd=source,
         log=CACHE / (name + '-dependencies.log'))
-    args = [sys.executable, str(source / 'tools/build_annokit.py'), '--source', str(source),
-            '--output', str(destination), '--build-dir', str(CACHE / 'work/annokit')]
+    args = [sys.executable, str(source / 'tools/build_annomod.py'), '--source', str(source),
+            '--output', str(destination), '--build-dir', str(CACHE / 'work/annomod')]
     if sys.platform == 'darwin':
         float_source, _ = checkout('fast_float', FLOAT_SOURCE)
         args += ['--fast-float-include', str(float_source / 'include')]
     run(args, log=CACHE / (name + '-build.log'))
-    validate_annokit(destination)
+    validate_annomod(destination)
 
 
-def validate_annokit(destination):
+def validate_annomod(destination):
     capabilities = json.loads(subprocess.check_output([str(destination), '--capabilities'], text=True))
-    if capabilities.get('tool') != 'annokit' or capabilities.get('gameDataVersion') != 2 or not {'1800', '117'} <= capabilities.get('games', {}).keys():
-        raise RuntimeError('annokit does not support the required archive/database protocol and games')
+    if capabilities.get('tool') != 'annomod' or capabilities.get('gameDataVersion') != 2 or not {'1800', '117'} <= capabilities.get('games', {}).keys():
+        raise RuntimeError('annomod does not support the required archive/database protocol and games')
 
 
 def windows_native(name, source, destination):
     run(['git', 'submodule', 'update', '--init', '--depth', '1',
          'third_party/pugixml', 'third_party/spdlog', 'third_party/json'], cwd=source,
         log=CACHE / (name + '-dependencies.log'))
-    run(['bazel', 'build', '//cmd/annokit:annokit', '-c', 'opt'], cwd=source,
+    run(['bazel', 'build', '//cmd/annomod:annomod', '-c', 'opt'], cwd=source,
         log=CACHE / (name + '-build.log'))
     destination.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(source / 'bazel-bin/cmd/annokit' / (name + '.exe'), destination)
-    validate_annokit(destination)
+    shutil.copyfile(source / 'bazel-bin/cmd/annomod' / (name + '.exe'), destination)
+    validate_annomod(destination)
 
 
 def managed(name, source, destination):
@@ -135,7 +135,7 @@ def managed(name, source, destination):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--only', choices=list(SOURCES), nargs='+', help='Build selected tools only')
-    parser.add_argument('--annokit-source', type=Path, help='Build this local annokit checkout instead of the pinned release')
+    parser.add_argument('--annomod-source', type=Path, help='Build this local annomod checkout instead of the pinned release')
     args = parser.parse_args()
     if sys.platform not in ['darwin', 'linux', 'win32']:
         parser.error('Supported platforms: Windows, macOS and Linux')
@@ -145,12 +145,12 @@ def main():
         parser.error('Supported architectures: arm64 and x64')
     os.environ.setdefault('DOTNET_CLI_HOME', str(CACHE / 'dotnet-home'))
     os.environ.setdefault('NUGET_PACKAGES', str(CACHE / 'nuget'))
-    selected = args.only or (['annokit'] if sys.platform == 'win32' else list(SOURCES))
-    if sys.platform == 'win32' and any(name != 'annokit' for name in selected):
+    selected = args.only or (['annomod'] if sys.platform == 'win32' else list(SOURCES))
+    if sys.platform == 'win32' and any(name != 'annomod' for name in selected):
         parser.error('Windows converter binaries are supplied by npm run download')
     needed = ['git']
-    if any(name == 'annokit' for name in selected): needed.append('bazel' if sys.platform == 'win32' else os.environ.get('CXX', 'c++'))
-    if any(name != 'annokit' for name in selected): needed.append('dotnet')
+    if any(name == 'annomod' for name in selected): needed.append('bazel' if sys.platform == 'win32' else os.environ.get('CXX', 'c++'))
+    if any(name != 'annomod' for name in selected): needed.append('dotnet')
     for command in needed:
         if shutil.which(command) is None: parser.error(f'Missing build prerequisite: {command}')
     manifest_path = ROOT / 'external/native-tools.json'
@@ -164,7 +164,7 @@ def main():
             revision = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=source, text=True).strip()
         else:
             source, revision = checkout(name)
-        if name == 'annokit':
+        if name == 'annomod':
             destination = ROOT / 'external' / (name + '.exe') if sys.platform == 'win32' else ROOT / 'external/bin' / f'{sys.platform}-{arch}' / name
             if sys.platform == 'win32': windows_native(name, source, destination)
             else: native(name, source, destination)
@@ -184,7 +184,7 @@ def main():
                     target = ROOT / 'external/licenses' / name / library.name / license.name
                     target.parent.mkdir(parents=True, exist_ok=True)
                     shutil.copyfile(license, target)
-        if name == 'annokit' and sys.platform == 'darwin':
+        if name == 'annomod' and sys.platform == 'darwin':
             float_root, _ = checkout('fast_float', FLOAT_SOURCE)
             for license in float_root.glob('LICENSE*'):
                 if license.is_file():
@@ -197,7 +197,7 @@ def main():
         if local_source:
             manifest[name]['local_source'] = str(source)
             manifest[name]['local_cli_files'] = {str(file.relative_to(source)): hashlib.sha256(file.read_bytes()).hexdigest()
-                for folder in ['cmd/annokit', 'libs/xmlops7', 'libs/xmlops8', 'libs/modloader']
+                for folder in ['cmd/annomod', 'libs/xmlops7', 'libs/xmlops8', 'libs/modloader']
                 for file in sorted((source / folder).rglob('*')) if file.is_file()}
         manifest_path.write_text(json.dumps(manifest, indent=2) + '\n')
     print('Native tools built. Reload the extension to refresh available commands.')

@@ -456,7 +456,7 @@
 					"anno.liveModopAnalysis.validate": {
 						"type": "boolean",
 						"default": true,
-						"markdownDescription": "Validate ModOp's on save or open by running annokit in the background.",
+						"markdownDescription": "Validate ModOp's on save or open by running annomod in the background.",
 						"scope": "resource"
 					},
 					"anno.liveModopAnalysis.warningThreshold": {

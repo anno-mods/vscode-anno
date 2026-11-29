@@ -24,4 +24,4 @@ Big thanks go to the external projects I'm using for this extension:
 - FileDBReader - https://github.com/anno-mods/FileDBReader
 - gltf-import-export - https://github.com/najadojo/gltf-import-export
 - rdm4 - https://github.com/lukts30/rdm4
-- annokit - https://github.com/jakobharder/anno-mod-loader
+- annomod - https://github.com/jakobharder/anno-mod-loader

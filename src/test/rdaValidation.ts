@@ -3,9 +3,9 @@ import * as fs from 'fs';
 import * as path from 'path';
 import * as vm from 'vm';
 import { createRequire } from 'module';
-import * as annokit from '../tools/annokit';
+import * as annomod from '../tools/annomod';
 
-/** Real archive lookup, extraction, annokit and live diagnostics, with only the editor UI isolated. */
+/** Real archive lookup, extraction, annomod and live diagnostics, with only the editor UI isolated. */
 export function validateRdaPatch(folder: string, work: string, relativePath: string, source: string): any[] {
   const extensionRoot = path.resolve(__dirname, '../..');
   const absolute = (relative: string) => path.resolve(extensionRoot, relative);
@@ -23,7 +23,7 @@ export function validateRdaPatch(folder: string, work: string, relativePath: str
   };
   const rda = load('data/rda.js', { '../editor': editor, vscode: {} });
   rda.init({ globalStorageUri: { fsPath: path.join(work, 'cache') }, asAbsolutePath: absolute });
-  annokit.init(absolute);
+  annomod.init(absolute);
   const mod = path.join(work, 'mod'), fileName = path.join(mod, relativePath);
   fs.mkdirSync(path.dirname(fileName), { recursive: true });
   fs.writeFileSync(path.join(mod, 'modinfo.json'), JSON.stringify({ ModID: 'rda-validation-test', Anno: 7 }));

@@ -1,7 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 
-/** Discover archives without reading their contents. Native annokit owns file selection. */
+/** Discover archives without reading their contents. Native annomod owns file selection. */
 export function anno1800Archives(folder: string): string[] {
   try { if (fs.statSync(folder).isFile() && /\.rda$/i.test(folder)) { return [folder]; } } catch { return []; }
   const list = (root: string) => {

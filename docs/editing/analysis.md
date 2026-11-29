@@ -31,7 +31,7 @@ Checks use declared game metadata. Property hints filter suggestions while retai
 
 When mod-template evaluation is unresolved, a warning explains that the effective template context is incomplete. Unknown-template and property-membership checks remain conservative until it can be evaluated, while unrelated field and XML checks continue.
 
-The live analysis on save still runs annokit to verify patch execution and matching; this complements the template checks.
+The live analysis on save still runs annomod to verify patch execution and matching; this complements the template checks.
 
 ## Show Diff
 

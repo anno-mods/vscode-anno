@@ -1,3 +1,4 @@
+import * as annomod from '../../tools/annomod';
 /* eslint-disable @typescript-eslint/naming-convention */
 import * as assert from 'assert';
 import * as fs from 'fs';
@@ -17,8 +18,8 @@ suite('native tool integration', () => {
   teardown(() => { fs.rmSync(root, { recursive: true, force: true }); });
 
   for (const game of ['1800', '117']) {
-    const tool = 'annokit';
-    (toolAvailable(external, tool) ? test : test.skip)(`annokit ${game} applies a real patch from paths with spaces`, () => {
+    const tool = 'annomod';
+    (toolAvailable(external, tool) ? test : test.skip)(`annomod ${game} applies a real patch from paths with spaces`, () => {
       const target = path.join(root, 'target.xml'), patch = path.join(root, 'patch.xml'), output = path.join(root, 'output.xml');
       fs.writeFileSync(target, '<Test><Value>original</Value></Test>');
       fs.writeFileSync(patch, '<ModOps><ModOp Type="replace" Path="/Test/Value"><Value>patched</Value></ModOp></ModOps>');
@@ -29,9 +30,9 @@ suite('native tool integration', () => {
   }
 
   for (const game of ['1800', '117']) {
-    const tool = 'annokit';
+    const tool = 'annomod';
     for (const reference of ['fragments/outer.xml', 'fragments\\outer.xml', '/fragments/outer.xml']) {
-      (toolAvailable(external, tool) ? test : test.skip)(`annokit ${game} follows nested includes using ${reference}`, () => {
+      (toolAvailable(external, tool) ? test : test.skip)(`annomod ${game} follows nested includes using ${reference}`, () => {
         const target = path.join(root, 'target.xml'), patch = path.join(root, 'patch.xml'), output = path.join(root, 'output.xml');
         fs.mkdirSync(path.join(root, 'fragments'));
         fs.writeFileSync(target, '<Test/>');
@@ -44,12 +45,26 @@ suite('native tool integration', () => {
     }
   }
 
-  (toolAvailable(external, 'annokit') ? test : test.skip)('native groups repeat and respect conditions', () => {
+  for (const version of [7, 8]) {
+    (toolAvailable(external, 'annomod') ? test : test.skip)(`game ${version} preserves precise diagnostics when native patching fails`, () => {
+      const target = path.join(root, 'target.xml'), patch = path.join(root, 'patch.xml');
+      fs.writeFileSync(path.join(root, 'modinfo.json'), JSON.stringify({ ModID: 'parse-test', Anno: version }));
+      fs.writeFileSync(target, '<Test/>');
+      const content = '<ModOps>\n<ModOp Type="add" Path="/Test"><Partial/></ModOp>';
+      fs.writeFileSync(patch, content);
+      annomod.init(relative => path.resolve(external, '..', relative));
+      const issues = annomod.fetchIssues(target, root, patch, 'patch.xml', content, undefined);
+      assert.ok(issues.some(issue => issue.error && issue.message.startsWith('Failed to parse:') && issue.file === 'patch.xml' && issue.line === 1), JSON.stringify(issues));
+      assert.ok(!issues.some(issue => issue.message.includes('failed with exception')));
+    });
+  }
+
+  (toolAvailable(external, 'annomod') ? test : test.skip)('native groups repeat and respect conditions', () => {
     const target = path.join(root, 'target.xml'), patch = path.join(root, 'patch.xml'), output = path.join(root, 'output.xml');
     fs.writeFileSync(target, '<Test/>');
     fs.writeFileSync(patch, '<ModOps><Group MaxRepeat="2"><ModOp Type="add" Path="/Test"><Repeated/></ModOp></Group>'
       + '<Group Condition="false()"><ModOp Type="add" Path="/Test"><Blocked/></ModOp></Group></ModOps>');
-    runToolSync(external, 'annokit', ['patch', '117', '-m', root, '-o', output, target, patch], { timeout: 30000 });
+    runToolSync(external, 'annomod', ['patch', '117', '-m', root, '-o', output, target, patch], { timeout: 30000 });
     const result = fs.readFileSync(output, 'utf8');
     assert.strictEqual((result.match(/<Repeated/g) ?? []).length, 2);
     assert.ok(!result.includes('Blocked'));
@@ -85,7 +100,7 @@ suite('native tool integration', () => {
   const cases = [7, 8].flatMap(version => [false, true].flatMap(legacy =>
     [0, 1, 2, 3, 4, 5, 6, 7].map(flags => ({ version, legacy, flags }))));
   for (const { version, legacy, flags } of cases) {
-    (nativeGameDataAvailable(external, version) ? test : test.skip)(`annokit ${version} reads/lists RDA ${legacy ? '2.0' : '2.2'} flags ${flags}`, () => {
+    (nativeGameDataAvailable(external, version) ? test : test.skip)(`annomod ${version} reads/lists RDA ${legacy ? '2.0' : '2.2'} flags ${flags}`, () => {
       const archive = path.join(root, 'test.rda');
       const payload = Buffer.from('RDA round trip\0 日本語\r\n');
       writeRda(archive, { 'nested/example.txt': payload, 'nested/exampleXtxt': 'Should not match a literal path' }, flags, legacy);

@@ -27,7 +27,7 @@ suite('effective mod template snapshots', async () => {
       external, storage: path.join(root, 'cache'), documents: [] as { fileName: string; version: number; isDirty: boolean; getText(): string }[], filename };
   }
   for (const game of [7, 8]) {
-    (toolAvailable(external, 'annokit') ? test : test.skip)(`game ${game} applies actual include/condition/removal semantics and caches per-mod results`, async () => {
+    (toolAvailable(external, 'annomod') ? test : test.skip)(`game ${game} applies actual include/condition/removal semantics and caches per-mod results`, async () => {
       const config = options(game), metadata = base();
       fs.writeFileSync(path.join(path.dirname(config.filename), 'template.include.xml'), '<ModOps><ModOp Type="add" Path="/Templates"><Template><Name>CustomProduct</Name><Properties><Standard/><Product/></Properties></Template></ModOp></ModOps>');
       fs.writeFileSync(config.filename, '<ModOps><Include File="template.include.xml"/><ModOp Type="add" Path="/Templates" Condition="/Missing"><Template><Name>NeverCreated</Name><Properties/></Template></ModOp></ModOps>');
@@ -51,7 +51,7 @@ suite('effective mod template snapshots', async () => {
     assert.strictEqual((await effectiveTemplateMetadata(metadata, config)), result);
   });
   for (const game of [7, 8]) {
-    (toolAvailable(external, 'annokit') ? test : test.skip)(`game ${game} defers missing include handling to the native loader`, async () => {
+    (toolAvailable(external, 'annomod') ? test : test.skip)(`game ${game} defers missing include handling to the native loader`, async () => {
       const config = options(game), metadata = base();
       fs.writeFileSync(config.filename, '<ModOps><Include File="missing.include.xml" Condition="/Missing"/></ModOps>');
       // Both bundled loaders resolve Includes before evaluating their Condition.

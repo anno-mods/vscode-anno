@@ -8,9 +8,9 @@ import { createRequire } from 'module';
 
 import { GameVersion } from '../../anno/gameVersion';
 
-suite('annokit game selection', () => {
+suite('annomod game selection', () => {
   let root: string;
-  setup(() => { root = fs.mkdtempSync(path.join(os.tmpdir(), 'anno-annokit-routing-')); });
+  setup(() => { root = fs.mkdtempSync(path.join(os.tmpdir(), 'anno-annomod-routing-')); });
   teardown(() => { fs.rmSync(root, { recursive: true, force: true }); });
 
   for (const platform of ['win32', 'darwin', 'linux']) {
@@ -27,7 +27,7 @@ suite('annokit game selection', () => {
         const xml = '<Test />';
         fs.writeFileSync(path.join(testPath, 'simple-input.xml'), xml);
         fs.writeFileSync(path.join(testPath, 'simple-expectation.xml'), xml);
-        const modulePath = path.resolve(__dirname, '../../tools/annokit.js');
+        const modulePath = path.resolve(__dirname, '../../tools/annomod.js');
         const nativeRequire = createRequire(modulePath);
         const exports: any = {};
         const require = (name: string) => {
@@ -78,7 +78,7 @@ suite('annokit game selection', () => {
         const diff = exports.diff(patch, '<ModOps />', patch, modPath, undefined);
         assert.strictEqual(diff.patched, 'patched');
         assert.strictEqual(diff.original, 'original');
-        const expected = path.join(root, 'external', `annokit${platform === 'win32' ? '.exe' : ''}`);
+        const expected = path.join(root, 'external', `annomod${platform === 'win32' ? '.exe' : ''}`);
         assert.deepStrictEqual(calls.map(call => call.binary), [expected, expected, expected, expected]);
         assert.deepStrictEqual(calls.map(call => call.args.slice(0, 2)), [['patch', gameName], ['show', gameName], ['patch', gameName], ['diff', gameName]]);
       });

@@ -54,7 +54,7 @@ async function execute(job: GameDataJob): Promise<unknown> {
             throw new Error('Unsupported native game database format');
           }
           prepareVanillaAssets(database.assets, true);
-        } catch { database = undefined; /* Partial sources use the combined XML reader; archive reads still require annokit. */ }
+        } catch { database = undefined; /* Partial sources use the combined XML reader; archive reads still require annomod. */ }
       }
       if (!database) {
         const base = job.version === 8 ? 'data/base/config/export' : 'data/config/export/main/asset';

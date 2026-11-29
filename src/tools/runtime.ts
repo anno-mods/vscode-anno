@@ -3,7 +3,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 
 export const tools = {
-  annokit: { windows: 'annokit.exe', native: 'annokit' },
+  annomod: { windows: 'annomod.exe', native: 'annomod' },
   filedb: { windows: 'FileDBReader/FileDBReader.exe', native: 'FileDBReader', managed: 'FileDBReader' },
   fc: { windows: 'AnnoFCConverter.exe', native: 'AnnoFCConverter', managed: 'AnnoFCConverter' },
   annotex: { windows: 'annotex.exe', native: 'annotex' },

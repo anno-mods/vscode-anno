@@ -19,7 +19,7 @@ def main():
     if arch is None:
         parser.error('Supported architectures: arm64 and x64')
     target = f'{sys.platform}-{arch}'
-    required = [ROOT / 'external/bin' / target / name for name in ['annokit']]
+    required = [ROOT / 'external/bin' / target / name for name in ['annomod']]
     required += [ROOT / 'external/managed' / name / (name + '.dll') for name in ['FileDBReader', 'AnnoFCConverter']]
     if any(not file.is_file() for file in required):
         parser.error('Native tools are incomplete. Run npm run tools:build first.')
@@ -28,7 +28,7 @@ def main():
             capabilities = json.loads(subprocess.check_output([str(tool), '--capabilities'], text=True, stderr=subprocess.PIPE))
         except (OSError, subprocess.CalledProcessError, ValueError):
             parser.error(f'{tool.name} needs rebuilding with archive support')
-        if capabilities.get('tool') != 'annokit' or capabilities.get('gameDataVersion') != 2 or not {'1800', '117'} <= capabilities.get('games', {}).keys():
+        if capabilities.get('tool') != 'annomod' or capabilities.get('gameDataVersion') != 2 or not {'1800', '117'} <= capabilities.get('games', {}).keys():
             parser.error(f'{tool.name} needs rebuilding with archive support')
 
     version = json.loads((ROOT / 'package.json').read_text())['version']
@@ -36,7 +36,7 @@ def main():
     output.parent.mkdir(parents=True, exist_ok=True)
     ignore = ROOT / 'build/native-tools' / ('package-' + target + '.ignore')
     ignore.parent.mkdir(parents=True, exist_ok=True)
-    native_names = ['annokit', 'FileDBReader', 'AnnoFCConverter', 'annotex', 'texconv', 'rdm4-bin', 'rdm4-bin-plant']
+    native_names = ['annomod', 'FileDBReader', 'AnnoFCConverter', 'annotex', 'texconv', 'rdm4-bin', 'rdm4-bin-plant']
     native_files = '\n'.join(f'!external/bin/{target}/{name}' for name in native_names)
     ignore.write_text((ROOT / '.vscodeignore').read_text() + f'''
 external/*.exe
