@@ -142,7 +142,10 @@ suite('persistent document-scoped symbols', async () => {
   test('a changed export revision rebuilds the persistent index at startup', async () => {
     const filename = data('game', [{ guid: '1', template: 'Old' }]), paths = { 'doc.xml': filename };
     await harness(paths).ready();
+    const previous = fs.statSync(filename);
     fs.writeFileSync(filename, xml([{ guid: '2', template: 'New' }]));
+    // Windows can assign the same timestamp to same-size writes in one clock tick.
+    fs.utimesSync(filename, previous.atime, new Date(previous.mtimeMs + 2000));
     const changed = harness(paths);
     await changed.ready();
     assert.strictEqual(changed.registry.resolve('1', GameVersion.Anno8, 'doc.xml'), undefined);

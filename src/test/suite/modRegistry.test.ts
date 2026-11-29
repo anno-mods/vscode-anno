@@ -20,7 +20,10 @@ suite('mod registry activation safety', () => {
       reads.push(directory);
       if (blocked.has(directory)) { const error: any = new Error('permission denied'); error.code = 'EPERM'; throw error; }
       return fs.readdirSync(directory, options);
-    }, promises: { ...fs.promises, async readdir(directory: string, options: any) {
+    }, promises: { ...fs.promises,
+      // Keep case-sensitive mock keys consistent with sync realpath on Windows.
+      async realpath(directory: string) { return fs.realpathSync(directory); },
+      async readdir(directory: string, options: any) {
       asyncReads.push(directory);
       if (blocked.has(directory)) { const error: any = new Error('permission denied'); error.code = 'EPERM'; throw error; }
       return fs.promises.readdir(directory, options);

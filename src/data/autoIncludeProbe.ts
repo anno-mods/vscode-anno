@@ -5,10 +5,19 @@ import * as fs from 'fs';
  */
 export async function mayHaveAutoInclude(filename: string): Promise<boolean> {
   let tail = '';
-  for await (const chunk of fs.createReadStream(filename, { encoding: 'utf8', highWaterMark: 64 * 1024 })) {
-    const text = tail + chunk;
-    if (/auto include/i.test(text)) { return true; }
-    tail = text.slice(-11);
+  const stream = fs.createReadStream(filename, { encoding: 'utf8', highWaterMark: 64 * 1024 });
+  const closed = new Promise<void>(resolve => stream.once('close', resolve));
+  try {
+    for await (const chunk of stream) {
+      const text = tail + chunk;
+      if (/auto include/i.test(text)) { return true; }
+      tail = text.slice(-11);
+    }
+    return false;
   }
-  return false;
+  finally {
+    // Iterator cancellation destroys the stream before its Windows file handle closes.
+    stream.destroy();
+    await closed;
+  }
 }

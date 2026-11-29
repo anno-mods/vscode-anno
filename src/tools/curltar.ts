@@ -29,7 +29,9 @@ export function extractZip(sourceZipPath: string, targetPath: string, logger?: I
   fsutils.ensureDir(targetPath);
   try {
     if (process.platform === 'win32') {
-      child.execFileSync('tar', ['-xf', sourceZipPath, '-C', targetPath]);
+      // Git's GNU tar may precede Windows' ZIP-capable bsdtar on PATH.
+      const tar = path.join(process.env.SystemRoot ?? 'C:\\Windows', 'System32', 'tar.exe');
+      child.execFileSync(tar, ['-xf', sourceZipPath, '-C', targetPath]);
     }
     else {
       // GNU tar cannot read ZIP archives; unzip is available on macOS and Linux.
