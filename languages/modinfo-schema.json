@@ -32,6 +32,7 @@
         "OptionalDependencies": { "$ref": "#/definitions/DevDependencies" },
         "out": { "$ref": "#/definitions/DevTargetPath" },
         "bundle": { "$ref": "#/definitions/DevBundle" },
+        "Development": { "$ref": "#/definitions/Development" },
 
         "Description": { "$ref": "#/definitions/Description" },
         "KnownIssues": { "$ref": "#/definitions/KnownIssues" },
@@ -146,16 +147,7 @@
           }
         },
 
-        "Development": {
-          "type": "object",
-          "description": "Properties for development purposes.",
-          "additionalProperties": false,
-          "properties": {
-            "Dependencies": { "$ref": "#/definitions/DevDependencies" },
-            "DeployPath": { "$ref": "#/definitions/DevTargetPath" },
-            "Bundle": { "$ref": "#/definitions/DevBundle" }
-          }
-        },
+        "Development": { "$ref": "#/definitions/Development" },
 
         "Difficulty": {
           "description": "Define how the mod changes difficulty\n\"cheat\": e.g. no construction costs\n\"easier\": makes the game easier, e.g. reduced needs consumption\n\"unchanged\": is balanced similar as the vanilla game\n\"harder\": makes the game harder",
@@ -391,6 +383,16 @@
         "Russian": { "type": [ "string", "null" ] },
         "Spanish": { "type": [ "string", "null" ] },
         "Taiwanese": { "type": [ "string", "null" ] }
+      }
+    },
+    "Development": {
+      "type": "object",
+      "description": "Properties for development purposes.",
+      "additionalProperties": false,
+      "properties": {
+        "Dependencies": { "$ref": "#/definitions/DevDependencies" },
+        "DeployPath": { "$ref": "#/definitions/DevTargetPath" },
+        "Bundle": { "$ref": "#/definitions/DevBundle" }
       }
     },
     "DevTargetPath": {
