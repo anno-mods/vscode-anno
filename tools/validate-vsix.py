@@ -40,6 +40,9 @@ def validate_packages(directory, manifest):
             if not any(p.get('Id') == 'Microsoft.VisualStudio.Code.PreRelease' and
                        p.get('Value', '').lower() == 'true' for p in properties):
                 raise ValueError(f'{file.name}: must be packaged as a pre-release')
+            if any(name.startswith(('extension/external/FileDBReader/', 'extension/external/managed/',
+                                    'extension/external/licenses/FileDBReader/')) for name in package.namelist()):
+                raise ValueError(f'{file.name}: retired managed converters must not be packaged')
             binary = ('extension/external/annomod.exe' if target == 'win32-x64' else
                       f'extension/external/bin/{target}/annomod')
             if binary not in package.namelist():

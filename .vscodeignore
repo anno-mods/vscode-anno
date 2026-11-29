@@ -28,9 +28,8 @@ tools/**
 generated/assets.json
 generated/guids.json
 
-# Ship only the managed converters still used by the extension.
+# Retired .NET converters are never packaged.
 external/managed/**
-!external/managed/FileDBReader/**
 external/build/**
 external/RdaConsole*
 external/licenses/**
@@ -38,7 +37,6 @@ external/licenses/**
 !external/licenses/rdm4/**
 !external/licenses/annotex/**
 !external/licenses/texconv/**
-!external/licenses/FileDBReader/**
 !external/licenses/fast_float/**
 
 external/xmltest*
@@ -53,3 +51,7 @@ external/bin/**/AnnoFCConverter*
 # One upstream rdm4 handles every model format.
 external/rdm4-bin-plant*
 external/bin/**/rdm4-bin-plant*
+
+external/FileDBReader*
+external/FileDBReader*/**
+external/bin/**/FileDBReader*

@@ -5,7 +5,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as xml2js from 'xml2js';
-import { runToolSync, toolAvailable, resolveTool } from '../../tools/runtime';
+import { runToolSync, toolAvailable } from '../../tools/runtime';
 import { writeRda } from '../rdaFixture';
 import { nativeGameDataAvailable, gameDataTool, readGameFileSync } from '../../tools/nativeGameData';
 
@@ -82,16 +82,14 @@ suite('native tool integration', () => {
     assert.strictEqual(fs.readFileSync(source, 'utf8'), original);
   });
 
-  const portableFileDb = toolAvailable(external, 'filedb') && resolveTool(external, 'filedb').managed;
   for (const locale of ['de_DE.UTF-8', 'fr_FR.UTF-8']) {
-    (portableFileDb ? test : test.skip)(`portable RDP numbers stay invariant under ${locale}`, async () => {
+    (toolAvailable(external, 'annomod') ? test : test.skip)(`portable RDP numbers stay invariant under ${locale}`, async () => {
       const source = path.join(root, 'sample.xml'), write = path.join(root, 'write'), read = path.join(root, 'read');
       fs.mkdirSync(write); fs.mkdirSync(read);
       fs.writeFileSync(source, '<Content><FrameCount>1</FrameCount><FrameTime>1.5</FrameTime></Content>');
-      const interpreter = path.join(external, 'managed/FileDBReader/FileFormats/rdp.xml');
       const env = { ...process.env, LANG: locale, LC_ALL: locale };
-      runToolSync(external, 'filedb', ['hextofc', '-f', source, '-i', interpreter], { cwd: write, env, timeout: 30000 });
-      runToolSync(external, 'filedb', ['fctohex', '-f', path.join(write, 'sample.fc'), '-i', interpreter], { cwd: read, env, timeout: 30000 });
+      runToolSync(external, 'annomod', ['rdp', '--encode', source, '-o', path.join(write, 'sample.rdp')], { cwd: write, env, timeout: 30000 });
+      runToolSync(external, 'annomod', ['rdp', '--decode', path.join(write, 'sample.rdp'), '-o', path.join(read, 'sample.xml')], { cwd: read, env, timeout: 30000 });
       const content = await xml2js.parseStringPromise(fs.readFileSync(path.join(read, 'sample.xml'), 'utf8'));
       assert.strictEqual(content.Content.FrameTime[0], '1.5');
     });

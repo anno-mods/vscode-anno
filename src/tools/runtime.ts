@@ -4,13 +4,12 @@ import * as path from 'path';
 
 export const tools = {
   annomod: { windows: 'annomod.exe', native: 'annomod' },
-  filedb: { windows: 'FileDBReader/FileDBReader.exe', native: 'FileDBReader', managed: 'FileDBReader' },
   annotex: { windows: 'annotex.exe', native: 'annotex' },
   texconv: { windows: 'texconv.exe', native: 'texconv' },
   rdm: { windows: 'rdm4-bin.exe', native: 'rdm4-bin' }
 };
 export type Tool = keyof typeof tools;
-export interface ToolCommand { file: string; args: string[]; managed?: boolean; }
+export interface ToolCommand { file: string; args: string[]; }
 
 function executable(file: string, platform: string) {
   try {
@@ -30,24 +29,11 @@ export function resolveTool(root: string, tool: Tool, platform = process.platfor
     path.join(root, info.native + (platform === 'win32' ? '.exe' : ''))]) {
     if (executable(file, platform)) { return { file, args: [] }; }
   }
-  if ('managed' in info) {
-    const assembly = path.join(root, 'managed', info.managed, info.managed + '.dll');
-    if (fs.existsSync(assembly)) { return { file: 'dotnet', args: [assembly], managed: true }; }
-  }
   throw new Error(`${info.native} is not installed for ${platform}-${arch}. See docs/platforms.md for native tool setup.`);
 }
 
-let hasDotnet10: boolean | undefined;
 export function toolAvailable(root: string, tool: Tool): boolean {
-  try {
-    const command = resolveTool(root, tool);
-    if (!command.managed) { return true; }
-    if (hasDotnet10 === undefined) {
-      const runtimes = child.execFileSync('dotnet', ['--list-runtimes'], { encoding: 'utf8', stdio: 'pipe' });
-      hasDotnet10 = /^Microsoft\.NETCore\.App 10\./m.test(runtimes);
-    }
-    return hasDotnet10;
-  } catch { return false; }
+  try { resolveTool(root, tool); return true; } catch { return false; }
 }
 
 export function runToolSync(root: string, tool: Tool, args: string[], options: child.ExecFileSyncOptionsWithStringEncoding): string;
@@ -55,14 +41,7 @@ export function runToolSync(root: string, tool: Tool, args: string[], options?: 
 export function runToolSync(root: string, tool: Tool, args: string[], options?: child.ExecFileSyncOptions): string | Buffer;
 export function runToolSync(root: string, tool: Tool, args: string[], options?: child.ExecFileSyncOptions): string | Buffer {
   const command = resolveTool(root, tool);
-  try {
-    return child.execFileSync(command.file, [...command.args, ...args], options);
-  } catch (error: any) {
-    if (command.managed && error.code === 'ENOENT') {
-      throw new Error(`${tools[tool].native} requires the .NET 10 runtime. Install it and restart VS Code.`);
-    }
-    throw error;
-  }
+  return child.execFileSync(command.file, [...command.args, ...args], options);
 }
 
 /** Native process execution that leaves the extension host event loop free. */
@@ -70,8 +49,7 @@ export function runTool(root: string, tool: Tool, args: string[], options: child
   const command = resolveTool(root, tool);
   return new Promise((resolve, reject) => {
     const process = child.execFile(command.file, [...command.args, ...args], { ...options, encoding: 'utf8' }, (error, stdout) => {
-      if (error) { reject(command.managed && (error as any).code === 'ENOENT'
-        ? new Error(`${tools[tool].native} requires the .NET 10 runtime. Install it and restart VS Code.`) : error); }
+      if (error) { reject(error); }
       else { resolve(String(stdout)); }
     });
     process.stdin?.on('error', () => { /* The process callback reports early exit or failure. */ });

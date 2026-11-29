@@ -50,13 +50,10 @@ jobs:
         include:
           - os: windows-2022
             target: win32-x64
-            dotnet: '6.0.x'
           - os: macos-15
             target: darwin-arm64
-            dotnet: '10.0.x'
           - os: ubuntu-22.04
             target: linux-x64
-            dotnet: '10.0.x'
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -70,9 +67,6 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.x'
-      - uses: actions/setup-dotnet@v4
-        with:
-          dotnet-version: ${{ matrix.dotnet }}
       - uses: dtolnay/rust-toolchain@master
         with:
           toolchain: 1.100.1
@@ -100,6 +94,8 @@ jobs:
         env:
           USE_BAZEL_VERSION: 6.5.0
         run: npm run tools:build
+      - name: Test native RDP conversions
+        run: npm run test:rdp
       - name: Test native model conversions
         run: npm run test:models
       - name: Test native texture conversions
@@ -112,6 +108,8 @@ jobs:
         run: xvfb-run -a npm test
       - name: Build platform prerelease package
         run: npm run package:native -- --target "${{ matrix.target }}" --out "anno-modding-tools-${{ needs.metadata.outputs.version }}-${{ matrix.target }}.vsix"
+      - name: Test the packaged RDP converter
+        run: python tools/verify-packaged-rdp.py "anno-modding-tools-${{ needs.metadata.outputs.version }}-${{ matrix.target }}.vsix"
       - name: Test the packaged model converter
         run: python tools/verify-packaged-models.py "anno-modding-tools-${{ needs.metadata.outputs.version }}-${{ matrix.target }}.vsix"
       - uses: actions/upload-artifact@v4

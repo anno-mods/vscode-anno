@@ -367,15 +367,15 @@
 					"command": "anno-modding-tools.convertGltfToRdm"
 				},
 				{
-					"when": "resourceExtname == .rdp && anno-modding-tools.tools.filedb",
+					"when": "resourceExtname == .rdp && anno-modding-tools.tools.annomod",
 					"command": "anno-modding-tools.rdpToXml"
 				},
 				{
-					"when": "resourceExtname == .rdp && anno-modding-tools.tools.filedb",
+					"when": "resourceExtname == .rdp && anno-modding-tools.tools.annomod",
 					"command": "anno-modding-tools.rdpToSimplified"
 				},
 				{
-					"when": "resourceFilename =~ /.rdp.xml$/ && anno-modding-tools.tools.filedb",
+					"when": "resourceFilename =~ /.rdp.xml$/ && anno-modding-tools.tools.annomod",
 					"command": "anno-modding-tools.xmlToRdp"
 				},
 				{
@@ -566,6 +566,7 @@
 		"pretest": "npm run compile && tsc -p ./ && npm run lint",
 		"lint": "eslint src --ext ts",
 		"test": "node ./out/test/runTest.js",
+		"test:rdp": "npm run buildmod:compile && mocha --ui tdd --timeout 30000 out/test/suite/rdpTools.test.js",
 		"test:models": "npm run t-compile && mocha --ui tdd --timeout 30000 out/test/suite/modelTools.test.js",
 		"test:textures": "npm run t-compile && mocha --ui tdd out/test/suite/textureTools.test.js",
 		"assets": "tsc -p ./ && node ./out/scripts/compileAssets.js c:/anno/all-rda/data/config/export/main/asset/assets.xml",

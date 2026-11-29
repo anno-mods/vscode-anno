@@ -25,8 +25,7 @@ def main():
     windows = sys.platform == 'win32'
     if windows and arch != 'x64':
         parser.error('Bundled Windows converters require win32-x64')
-    required = ([ROOT / 'external/annomod.exe', ROOT / 'external/FileDBReader/FileDBReader.exe'] if windows else
-        [ROOT / 'external/bin' / target / 'annomod', ROOT / 'external/managed/FileDBReader/FileDBReader.dll'])
+    required = [ROOT / 'external/annomod.exe' if windows else ROOT / 'external/bin' / target / 'annomod']
     required.append(ROOT / 'external/annotex.exe' if windows else ROOT / 'external/bin' / target / 'annotex')
     required.append(ROOT / 'external/texconv.exe' if windows else ROOT / 'external/bin' / target / 'texconv')
     required.append(ROOT / 'external/rdm4-bin.exe' if windows else ROOT / 'external/bin' / target / 'rdm4-bin')
@@ -40,9 +39,9 @@ def main():
         try:
             capabilities = json.loads(subprocess.check_output([str(tool), '--capabilities'], text=True, stderr=subprocess.PIPE))
         except (OSError, subprocess.CalledProcessError, ValueError):
-            parser.error(f'{tool.name} needs rebuilding with archive and FC support')
-        if capabilities.get('tool') != 'annomod' or capabilities.get('fcVersion') != 1 or capabilities.get('gameDataVersion') != 2 or not {'1800', '117'} <= capabilities.get('games', {}).keys():
-            parser.error(f'{tool.name} needs rebuilding with archive and FC support')
+            parser.error(f'{tool.name} needs rebuilding with archive, FC and RDP support')
+        if capabilities.get('tool') != 'annomod' or capabilities.get('fcVersion') != 1 or capabilities.get('rdpVersion') != 1 or capabilities.get('gameDataVersion') != 2 or not {'1800', '117'} <= capabilities.get('games', {}).keys():
+            parser.error(f'{tool.name} needs rebuilding with archive, FC and RDP support')
 
     rdm = ROOT / 'external/rdm4-bin.exe' if windows else ROOT / 'external/bin' / target / 'rdm4-bin'
     try:
@@ -56,10 +55,10 @@ def main():
     output.parent.mkdir(parents=True, exist_ok=True)
     ignore = ROOT / 'build/native-tools' / ('package-' + target + '.ignore')
     ignore.parent.mkdir(parents=True, exist_ok=True)
-    native_names = ['annomod', 'FileDBReader', 'annotex', 'texconv', 'rdm4-bin']
+    native_names = ['annomod', 'annotex', 'texconv', 'rdm4-bin']
     if windows:
         platform_ignore = ('external/bin/**\nexternal/managed/**\nexternal/*.exe\n' +
-            '\n'.join(f'!external/{name}.exe' for name in native_names if name != 'FileDBReader') + '\n')
+            '\n'.join(f'!external/{name}.exe' for name in native_names) + '\n')
     else:
         platform_ignore = ('external/*.exe\nexternal/FileDBReader/**\nexternal/build/**\nexternal/bin/**\n' +
             '\n'.join(f'!external/bin/{target}/{name}' for name in native_names) + '\n')

@@ -19,10 +19,10 @@ class WindowsToolBuild(unittest.TestCase):
             built.parent.mkdir(parents=True)
             built.write_bytes(b'fixture executable')
             destination = Path(temporary) / 'external/annomod.exe'
-            with patch.object(build, 'run') as run, patch.object(build.subprocess, 'check_output', return_value=json.dumps({'tool': 'annomod', 'gameDataVersion': 2, 'fcVersion': 1, 'games': {'1800': {}, '117': {}}})) as probe:
+            with patch.object(build, 'run') as run, patch.object(build.subprocess, 'check_output', return_value=json.dumps({'tool': 'annomod', 'gameDataVersion': 2, 'fcVersion': 1, 'rdpVersion': 1, 'games': {'1800': {}, '117': {}}})) as probe:
                 build.windows_native('annomod', source, destination)
             self.assertEqual(destination.read_bytes(), built.read_bytes())
-            self.assertEqual(run.call_args_list[1].args[0], ['bazelisk', 'build', '//cmd/annomod:annomod', '-c', 'opt', '--cxxopt=/FIstring'])
+            self.assertEqual(run.call_args_list[1].args[0], ['bazelisk', 'build', '//cmd/annomod:annomod', '-c', 'opt'])
             self.assertEqual(probe.call_args.args[0], [str(destination), '--capabilities'])
 
     def test_rejects_executables_without_archive_support(self):
@@ -32,13 +32,13 @@ class WindowsToolBuild(unittest.TestCase):
             built.parent.mkdir(parents=True)
             built.write_bytes(b'outdated executable')
             with patch.object(build, 'run'), patch.object(build.subprocess, 'check_output', return_value=json.dumps({'gameDataVersion': 1})):
-                with self.assertRaisesRegex(RuntimeError, 'required archive/database and FC protocols'):
+                with self.assertRaisesRegex(RuntimeError, 'required archive/database and FC/RDP protocols'):
                     build.windows_native('annomod', source, source / 'external/annomod.exe')
 
     def test_rejects_archive_release_without_fc(self):
         with patch.object(build.subprocess, 'check_output', return_value=json.dumps({
                 'tool': 'annomod', 'gameDataVersion': 2, 'games': {'1800': {}, '117': {}}})):
-            with self.assertRaisesRegex(RuntimeError, 'FC protocols'):
+            with self.assertRaisesRegex(RuntimeError, 'FC/RDP protocols'):
                 build.validate_annomod(Path('annomod'))
 
 

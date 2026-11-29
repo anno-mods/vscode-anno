@@ -19,8 +19,8 @@ suite('portable tool selection', () => {
   }
 
   test('preserves the bundled Windows executable paths', () => {
-    const file = write('FileDBReader/FileDBReader.exe');
-    assert.deepStrictEqual(resolveTool(root, 'filedb', 'win32', 'x64'), { file, args: [] });
+    const file = write('annomod.exe');
+    assert.deepStrictEqual(resolveTool(root, 'annomod', 'win32', 'x64'), { file, args: [] });
   });
   for (const platform of ['darwin', 'linux'] as const) {
     test(`selects the matching ${platform} architecture without running Windows tools`, () => {
@@ -30,12 +30,7 @@ suite('portable tool selection', () => {
       const file = write(`bin/${platform}-arm64/annomod`);
       assert.deepStrictEqual(resolveTool(root, 'annomod', platform, 'arm64'), { file, args: [] });
     });
-    test(`uses the portable managed assembly on ${platform}`, () => {
-      write('FileDBReader/FileDBReader.exe');
-      const assembly = write('managed/FileDBReader/FileDBReader.dll');
-      assert.deepStrictEqual(resolveTool(root, 'filedb', platform, 'arm64'),
-        { file: 'dotnet', args: [assembly], managed: true });
-    });
+
   }
   test('reports missing native tools without selecting an exe through Wine', () => {
     write('annotex.exe');
@@ -50,8 +45,8 @@ suite('portable tool selection', () => {
       assert.ok(!('rdmPlant' in tools));
     });
   }
-  test('passes the managed assembly and user arguments separately, including spaces', () => {
-    const assembly = write('managed/FileDBReader/FileDBReader.dll');
+  test('passes native codec arguments separately, including spaces', () => {
+    const binary = write('bin/darwin-arm64/annomod');
     const filename = require.resolve('../../tools/runtime');
     const localRequire = createRequire(filename);
     const exports = {} as typeof import('../../tools/runtime');
@@ -63,8 +58,8 @@ suite('portable tool selection', () => {
         return 'converted';
       } } : localRequire(name)
     });
-    assert.strictEqual(exports.runToolSync(root, 'filedb', ['-f', '/source folder/example.rdp'], { encoding: 'utf8' }), 'converted');
-    assert.deepStrictEqual(calls, [{ file: 'dotnet', args: [assembly, '-f', '/source folder/example.rdp'] }]);
+    assert.strictEqual(exports.runToolSync(root, 'annomod', ['rdp', '--decode', '/source folder/example.rdp'], { encoding: 'utf8' }), 'converted');
+    assert.deepStrictEqual(calls, [{ file: binary, args: ['rdp', '--decode', '/source folder/example.rdp'] }]);
   });
 
 });

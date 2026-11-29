@@ -1,6 +1,6 @@
 # Native tools
 
-macOS/Linux: Git, Python 3, CMake 3.16+, C++17, zlib headers and .NET 10 SDK. All platforms also need Rust/Cargo (CI pins 1.100.1).
+macOS/Linux: Git, Python 3, CMake 3.16+, C++17, zlib headers. All platforms also need Rust/Cargo (CI pins 1.100.1).
 Windows: Visual Studio C++ tools, CMake and Bazelisk (Bazel 6.5.0); run `npm run download` first.
 
 ```sh
@@ -15,16 +15,16 @@ npm run tools:build -- --only annomod --annomod-source ../anno-mod-loader
 npm run compile
 ```
 
-Tools: `external/bin/<platform>-<arch>/`, Windows `external/annomod.exe`,
-converters `external/managed/`. Reload VS Code after rebuilding.
+Tools: `external/bin/<platform>-<arch>/`, Windows `external/*.exe`.
+Reload VS Code after rebuilding.
 Set `anno.rdaFolder` (1800) or `anno.117.gamePath` (117).
 Use `npm run package:native` on Windows, macOS or Linux. Pass `-- --target
 <platform>-<arch>` to assert the expected host; this does not cross-compile.
 
 FC/CF7 conversion uses `annomod fc`, including existing AnnoFCConverter `.cf7`
 files; no separate FC converter or .NET runtime is required for FC conversion.
-FileDB conversion still requires .NET. Builds and packages require annomod's
-`fcVersion: 1` capability. The pinned annomod source includes that capability.
+RDP conversion also uses annomod, with no FileDBReader or .NET installation.
+Builds and packages require annomod's `fcVersion: 1` and `rdpVersion: 1` capabilities.
 
 
 ## Platform releases
@@ -121,3 +121,19 @@ must export these two color attributes; skin weights are no longer duplicated
 into plant colors. There is no compatibility fallback. The standalone upstream
 CLI's embedded DDS conversion remains Windows-only; the extension's separate
 DDS → PNG commands use portable texconv.
+
+## Particle effects (RDP)
+
+RDP → raw XML and XML → RDP use the native `annomod rdp` codec. The editor
+continues to simplify particle/tick arrays for editing and expands that XML when
+building `.rdp.xml` files. Existing simplified files remain supported.
+
+The codec reads the game's abbreviated `</>` closing tags and typed little-endian
+particle/tick arrays. Integer ranges and binary lengths are checked before writing.
+Conversions use isolated temporary XML. Context commands select an unused output
+name; mod builds atomically replace their previous output after successful conversion.
+
+Run `npm run test:rdp` for legacy FileDBReader compatibility and raw/simplified XML
+round trips. CI repeats these checks with annomod extracted from each finished
+VSIX. FileDBReader binaries, interpreter files and managed assemblies are excluded
+from both VSIX and command-line packages, including stale local copies.

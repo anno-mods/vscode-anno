@@ -1,23 +1,20 @@
-"""Build pinned native tools and portable .NET converters."""
+"""Build pinned native tools."""
 import argparse
 import hashlib
 import json
 import os
 from pathlib import Path
 import platform
-import re
 import shutil
 import subprocess
 import sys
-import xml.etree.ElementTree as ET
 
 ROOT = Path(__file__).resolve().parents[1]
 CACHE = ROOT / 'build/native-tools'
 SOURCES = {
     'rdm4': ('https://github.com/jakobharder/rdm4.git', '7bf3fe772f6a9f3ace091e24666b58094bd5045d'),
     'annotex': ('https://github.com/jakobharder/annotex.git', '48b024fda4e0fb202ccdc5747912a388ac33f3bd'),
-    'annomod': ('https://github.com/jakobharder/anno-mod-loader.git', '06b4c70a024fe3f1ec747b7740ad8b95daec5782'),
-    'FileDBReader': ('https://github.com/jakobharder/FileDBReader.git', 'b11ebfeff308711bc0cff032d7d89be54d87399d'),
+    'annomod': ('https://github.com/jakobharder/anno-mod-loader.git', '73dba8b773820ba3e94ee05aa093946ceb01883e'),
 }
 
 FLOAT_SOURCE = ('https://github.com/fastfloat/fast_float.git', '00c8c7b0d5c722d2212568d915a39ea73b08b973')
@@ -72,16 +69,15 @@ def native(name, source, destination):
 
 def validate_annomod(destination):
     capabilities = json.loads(subprocess.check_output([str(destination), '--capabilities'], text=True))
-    if capabilities.get('tool') != 'annomod' or capabilities.get('fcVersion') != 1 or capabilities.get('gameDataVersion') != 2 or not {'1800', '117'} <= capabilities.get('games', {}).keys():
-        raise RuntimeError('annomod does not support the required archive/database and FC protocols; build with --annomod-source ../anno-mod-loader until a release is pinned')
+    if capabilities.get('tool') != 'annomod' or capabilities.get('fcVersion') != 1 or capabilities.get('rdpVersion') != 1 or capabilities.get('gameDataVersion') != 2 or not {'1800', '117'} <= capabilities.get('games', {}).keys():
+        raise RuntimeError('annomod does not support the required archive/database and FC/RDP protocols; build with --annomod-source ../anno-mod-loader until a release is pinned')
 
 
 def windows_native(name, source, destination):
     run(['git', 'submodule', 'update', '--init', '--depth', '1',
          'third_party/pugixml', 'third_party/spdlog', 'third_party/json'], cwd=source,
         log=CACHE / (name + '-dependencies.log'))
-    # The pinned source relies on a transitive <string> include absent in current MSVC.
-    run(['bazelisk', 'build', '//cmd/annomod:annomod', '-c', 'opt', '--cxxopt=/FIstring'], cwd=source,
+    run(['bazelisk', 'build', '//cmd/annomod:annomod', '-c', 'opt'], cwd=source,
         log=CACHE / (name + '-build.log'))
     destination.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(source / 'bazel-bin/cmd/annomod' / (name + '.exe'), destination)
@@ -126,43 +122,6 @@ def model(source, destination, arch):
         raise RuntimeError(f'Unexpected rdm4 version: {version}')
 
 
-def managed(name, source, destination):
-    folder = worktree(name, source)
-    project = folder / 'FileDBReader.csproj'
-    projects = [project, folder / 'FileDBSerializer/FileDBSerializer/FileDBSerializer.csproj']
-    for file in projects:
-        tree = ET.parse(file)
-        root = tree.getroot()
-        for node in root.iter('TargetFramework'):
-            node.text = 'net10.0'
-        for node in root.iter('PlatformTarget'):
-            node.text = 'AnyCPU'
-        for node in root.iter('PackageReference'):
-            if node.get('Include') == 'SharpZipLib':
-                node.set('Version', '1.4.2')
-        tree.write(file, encoding='unicode')
-    entry = folder / 'CommandLineHandler.cs'
-    code = entry.read_text(encoding='utf-8-sig')
-    code, count = re.subn(r'(static void Main\(string\[\] args\)\s*\{)',
-        r'\1\nSystem.Globalization.CultureInfo.CurrentCulture = System.Globalization.CultureInfo.InvariantCulture;\nSystem.Globalization.CultureInfo.DefaultThreadCurrentCulture = System.Globalization.CultureInfo.InvariantCulture;', code, count=1)
-    if count != 1: raise RuntimeError('Unexpected managed entry point')
-    entry.write_text(code)
-    run(['dotnet', 'publish', str(project), '-c', 'Release', '--self-contained', 'false',
-         '-p:UseAppHost=false', '-p:GeneratePackageOnBuild=false', '-p:NoWarn=SYSLIB0011',
-         '-p:IncludeSourceRevisionInInformationalVersion=false',
-         '-o', str(destination)], log=CACHE / (name + '-build.log'))
-    # .NET project files copy some unrelated development fixtures; only ship runtime files.
-    for child in destination.iterdir():
-        if child.is_dir() and child.name != 'FileFormats':
-            shutil.rmtree(child)
-        elif child.is_file() and child.suffix not in ['.dll', '.json']:
-            child.unlink()
-    if name == 'FileDBReader':
-        formats = folder / 'FileFormats'
-        if formats.exists():
-            shutil.copytree(formats, destination / 'FileFormats', dirs_exist_ok=True)
-
-
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--only', choices=[*SOURCES, 'texconv'], nargs='+', help='Build selected tools only')
@@ -176,8 +135,6 @@ def main():
     arch = {'arm64': 'arm64', 'aarch64': 'arm64', 'x86_64': 'x64', 'amd64': 'x64'}.get(machine)
     if arch is None:
         parser.error('Supported architectures: arm64 and x64')
-    os.environ.setdefault('DOTNET_CLI_HOME', str(CACHE / 'dotnet-home'))
-    os.environ.setdefault('NUGET_PACKAGES', str(CACHE / 'nuget'))
     selected = args.only or (['annomod', 'annotex', 'rdm4'] if sys.platform == 'win32' else [*SOURCES, 'texconv'])
     if sys.platform == 'win32' and any(name not in ['annomod', 'annotex', 'rdm4'] for name in selected):
         parser.error('Windows converter binaries are supplied by npm run download')
@@ -185,7 +142,6 @@ def main():
     if 'annotex' in selected: needed.append('cmake')
     if 'rdm4' in selected: needed.append('cargo')
     if any(name == 'annomod' for name in selected): needed.append('bazelisk' if sys.platform == 'win32' else os.environ.get('CXX', 'c++'))
-    if 'FileDBReader' in selected: needed.append('dotnet')
     for command in needed:
         if shutil.which(command) is None: parser.error(f'Missing build prerequisite: {command}')
     manifest_path = ROOT / 'external/native-tools.json'
@@ -217,13 +173,6 @@ def main():
             texture(source, destination, local=bool(local_source))
             outputs = [destination]
             patches = [] if local_source else ['Portable CMake, optional OpenMP, standard C++ headers, initialized DDS bit depth']
-        else:
-            destination = ROOT / 'external/managed' / name
-            managed(name, source, destination)
-            outputs = [file for file in destination.rglob('*') if file.is_file()]
-            patches = ['Target .NET 10 / AnyCPU', 'No apphost', 'Portable output paths', 'Invariant numeric culture']
-            if name == 'FileDBReader':
-                patches += ['SharpZipLib 1.4.2', 'Allow obsolete IFormatter interface for custom serializer']
         for library in [source, source / 'third_party/pugixml', source / 'third_party/pugixml7', source / 'third_party/spdlog', source / 'third_party/json']:
             if not library.exists(): continue
             for license in [*library.glob('LICENSE*'), *library.glob('COPYING*')]:

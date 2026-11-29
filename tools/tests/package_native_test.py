@@ -1,4 +1,4 @@
-"""Package only the current archive tools and the remaining FileDB converter."""
+"""Package only the current native tools without a managed runtime."""
 import contextlib
 import importlib.util
 import io
@@ -27,8 +27,7 @@ class PackageTools(unittest.TestCase):
                      'external/bin/linux-x64/rdm4-bin',
                      'external/licenses/rdm4/rdm4/LICENSE',
                      'external/licenses/texconv/LICENSE',
-                     'external/licenses/texconv/THIRD_PARTY_LICENSES.txt',
-                     'external/managed/FileDBReader/FileDBReader.dll']:
+                     'external/licenses/texconv/THIRD_PARTY_LICENSES.txt']:
             target = root / file
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(b'fixture')
@@ -37,7 +36,7 @@ class PackageTools(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             self.fixture(root)
-            with patch.object(package, 'ROOT', root), patch.object(package.sys, 'platform', 'darwin'), patch.object(package.sys, 'argv', ['package-native.py']), patch.object(package.platform, 'machine', return_value='arm64'), patch.object(package.subprocess, 'check_output', side_effect=lambda args, **kwargs: 'rdm4-bin 0.12.0-alpha.1-jakob1' if args[-1] == '--version' else json.dumps({'tool': 'annomod', 'gameDataVersion': 2, 'fcVersion': 1, 'games': {'1800': {}, '117': {}}})), patch.object(package.subprocess, 'run') as run, contextlib.redirect_stdout(io.StringIO()):
+            with patch.object(package, 'ROOT', root), patch.object(package.sys, 'platform', 'darwin'), patch.object(package.sys, 'argv', ['package-native.py']), patch.object(package.platform, 'machine', return_value='arm64'), patch.object(package.subprocess, 'check_output', side_effect=lambda args, **kwargs: 'rdm4-bin 0.12.0-alpha.1-jakob1' if args[-1] == '--version' else json.dumps({'tool': 'annomod', 'gameDataVersion': 2, 'fcVersion': 1, 'rdpVersion': 1, 'games': {'1800': {}, '117': {}}})), patch.object(package.subprocess, 'run') as run, contextlib.redirect_stdout(io.StringIO()):
                 package.main()
             self.assertEqual(run.call_count, 1)
             self.assertIn('darwin-arm64', run.call_args.args[0])
@@ -49,11 +48,11 @@ class PackageTools(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             self.fixture(root)
-            for file in ['external/annomod.exe', 'external/annotex.exe', 'external/texconv.exe', 'external/rdm4-bin.exe', 'external/FileDBReader/FileDBReader.exe']:
+            for file in ['external/annomod.exe', 'external/annotex.exe', 'external/texconv.exe', 'external/rdm4-bin.exe']:
                 target = root / file
                 target.parent.mkdir(parents=True, exist_ok=True)
                 target.write_bytes(b'fixture')
-            with patch.object(package, 'ROOT', root), patch.object(package.sys, 'platform', 'win32'), patch.object(package.sys, 'argv', ['package-native.py', '--target', 'win32-x64']), patch.object(package.platform, 'machine', return_value='AMD64'), patch.object(package.subprocess, 'check_output', side_effect=lambda args, **kwargs: 'rdm4-bin 0.12.0-alpha.1-jakob1' if args[-1] == '--version' else json.dumps({'tool': 'annomod', 'gameDataVersion': 2, 'fcVersion': 1, 'games': {'1800': {}, '117': {}}})), patch.object(package.subprocess, 'run') as run, contextlib.redirect_stdout(io.StringIO()):
+            with patch.object(package, 'ROOT', root), patch.object(package.sys, 'platform', 'win32'), patch.object(package.sys, 'argv', ['package-native.py', '--target', 'win32-x64']), patch.object(package.platform, 'machine', return_value='AMD64'), patch.object(package.subprocess, 'check_output', side_effect=lambda args, **kwargs: 'rdm4-bin 0.12.0-alpha.1-jakob1' if args[-1] == '--version' else json.dumps({'tool': 'annomod', 'gameDataVersion': 2, 'fcVersion': 1, 'rdpVersion': 1, 'games': {'1800': {}, '117': {}}})), patch.object(package.subprocess, 'run') as run, contextlib.redirect_stdout(io.StringIO()):
                 package.main()
             args = run.call_args.args[0]
             self.assertEqual(args[args.index('--target') + 1], 'win32-x64')
@@ -68,7 +67,7 @@ class PackageTools(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             self.fixture(root)
-            with patch.object(package, 'ROOT', root), patch.object(package.sys, 'platform', 'linux'), patch.object(package.sys, 'argv', ['package-native.py', '--target', 'linux-x64']), patch.object(package.platform, 'machine', return_value='x86_64'), patch.object(package.subprocess, 'check_output', side_effect=lambda args, **kwargs: 'rdm4-bin 0.12.0-alpha.1-jakob1' if args[-1] == '--version' else json.dumps({'tool': 'annomod', 'gameDataVersion': 2, 'fcVersion': 1, 'games': {'1800': {}, '117': {}}})), patch.object(package.subprocess, 'run'), contextlib.redirect_stdout(io.StringIO()):
+            with patch.object(package, 'ROOT', root), patch.object(package.sys, 'platform', 'linux'), patch.object(package.sys, 'argv', ['package-native.py', '--target', 'linux-x64']), patch.object(package.platform, 'machine', return_value='x86_64'), patch.object(package.subprocess, 'check_output', side_effect=lambda args, **kwargs: 'rdm4-bin 0.12.0-alpha.1-jakob1' if args[-1] == '--version' else json.dumps({'tool': 'annomod', 'gameDataVersion': 2, 'fcVersion': 1, 'rdpVersion': 1, 'games': {'1800': {}, '117': {}}})), patch.object(package.subprocess, 'run'), contextlib.redirect_stdout(io.StringIO()):
                 package.main()
             ignore = (root / 'build/native-tools/package-linux-x64.ignore').read_text()
             self.assertIn('!external/bin/linux-x64/texconv\n', ignore)
@@ -103,8 +102,18 @@ class PackageTools(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             self.fixture(root)
-            capabilities = json.dumps({'tool': 'annomod', 'gameDataVersion': 2, 'fcVersion': 1, 'games': {'1800': {}, '117': {}}})
+            capabilities = json.dumps({'tool': 'annomod', 'gameDataVersion': 2, 'fcVersion': 1, 'rdpVersion': 1, 'games': {'1800': {}, '117': {}}})
             with patch.object(package, 'ROOT', root), patch.object(package.sys, 'platform', 'darwin'), patch.object(package.sys, 'argv', ['package-native.py']), patch.object(package.platform, 'machine', return_value='arm64'), patch.object(package.subprocess, 'check_output', side_effect=[capabilities, 'rdm4-bin 0.6.0-alpha.1']), patch.object(package.subprocess, 'run') as run, contextlib.redirect_stderr(io.StringIO()):
+                with self.assertRaises(SystemExit):
+                    package.main()
+            run.assert_not_called()
+
+    def test_old_annomod_without_rdp_cannot_be_packaged(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            self.fixture(root)
+            capabilities = json.dumps({'tool': 'annomod', 'gameDataVersion': 2, 'fcVersion': 1, 'games': {'1800': {}, '117': {}}})
+            with patch.object(package, 'ROOT', root), patch.object(package.sys, 'platform', 'darwin'), patch.object(package.sys, 'argv', ['package-native.py']), patch.object(package.platform, 'machine', return_value='arm64'), patch.object(package.subprocess, 'check_output', return_value=capabilities), patch.object(package.subprocess, 'run') as run, contextlib.redirect_stderr(io.StringIO()):
                 with self.assertRaises(SystemExit):
                     package.main()
             run.assert_not_called()

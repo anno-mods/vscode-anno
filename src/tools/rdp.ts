@@ -1,5 +1,5 @@
 /*
-uses https://github.com/anno-mods/FileDBReader
+uses the native annomod RDP codec
 */
 
 /* eslint-disable @typescript-eslint/naming-convention */
@@ -14,11 +14,8 @@ import * as fsutils from '../utils/fsutils';
 import * as logger from '../utils/logger';
 
 let _externalPath: string | undefined;
-let _interpreterPath: string | undefined;
 export function init(externalPath: string) {
   _externalPath = externalPath;
-  const portable = path.join(externalPath, 'managed/FileDBReader/FileFormats/rdp.xml');
-  _interpreterPath = fs.existsSync(portable) ? portable : path.join(externalPath, 'FileDBReader/FileFormats/rdp.xml');
 }
 
 interface IRdpContent {
@@ -71,19 +68,14 @@ export class Rdp {
     try {
       const basename = path.parse(sourceFile).name;
   
-      const res = runToolSync(_externalPath, 'filedb', [
-        'fctohex',
-        '-f', path.resolve(sourceFile),
-        '-i', _interpreterPath as string
-      ], {
-        cwd: tempFolder
-      });
+      const expectedReaderFile = path.join(tempFolder, basename + '.xml');
+      const res = runToolSync(_externalPath, 'annomod', [
+        'rdp', '--decode', path.resolve(sourceFile), '-o', expectedReaderFile
+      ], { cwd: tempFolder });
       if (res.toString()) {
         logger.log(res.toString());
       }
   
-      // FileDBReader 2.3 writes <basename>.xml into its working directory.
-      const expectedReaderFile = path.join(tempFolder, basename + '.xml');
       const xmlString = fs.readFileSync(expectedReaderFile, 'utf8').toString();
       fs.rmSync(expectedReaderFile);
       const content = (await xml2js.parseStringPromise(xmlString, { explicitArray : false })).Content;
@@ -193,36 +185,22 @@ export class Rdp {
       return false;
     }
 
+    const tempFolder = fs.mkdtempSync(path.join(os.tmpdir(), 'anno-rdp-'));
     try {
-      const dirname = path.dirname(targetFile);
-
-      // FileDBReader takes the the first dot and replaces everything after with xml
-      let tempname = fsutils.swapExtension(targetFile, '-temp.xml', true);
-
-      fsutils.ensureDir(dirname);
-      this.writeXml(tempname);
-
-      const res = runToolSync(_externalPath, 'filedb', [
-        'hextofc',
-        '-f', tempname,
-        '-i', _interpreterPath as string,
-      ], {
-        cwd: path.dirname(tempname)
-      });
-      if (res.toString()) {
-        logger.log(res.toString());
-      }
-
-      fs.rmSync(tempname);
-      // FileDBReader adds _fcexport if input filename ends with .xml?
-      tempname = fsutils.swapExtension(targetFile, '-temp.fc', true);
-      fs.renameSync(tempname, targetFile);
+      fsutils.ensureDir(path.dirname(targetFile));
+      const xmlFile = path.join(tempFolder, 'input.xml');
+      this.writeXml(xmlFile);
+      const res = runToolSync(_externalPath, 'annomod', [
+        'rdp', '--encode', xmlFile, '-o', path.resolve(targetFile), '--overwrite'
+      ], { cwd: tempFolder });
+      if (res.toString()) { logger.log(res.toString()); }
+      return true;
     }
     catch (exception: any) {
       logger.log(exception.message);
       return false;
     }
-    return true;
+    finally { fs.rmSync(tempFolder, { recursive: true, force: true }); }
   }
 
   private constructor(content: any) {

@@ -60,7 +60,7 @@ suite('file conversion tests', () => {
     assert.deepStrictEqual(resultContent, expectedContent);
   });
 
-  (toolAvailable(external, 'filedb') ? suite : suite.skip)('.rdp.xml commands', () => {
+  (toolAvailable(external, 'annomod') ? suite : suite.skip)('.rdp.xml commands', () => {
 
     test('fetch test XML', async () => {
       const originalRdp = path.join(sourcePath, 'sparks.rdp.xml');
