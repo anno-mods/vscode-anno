@@ -63,7 +63,7 @@ export function getDatabaseAsync(version: anno.GameVersion, sourceFilePath?: str
   if (databases.size > 2) { databases.delete(databases.keys().next().value!); }
   const discard = () => { if (databases.get(key)?.promise === promise) { databases.delete(key); } };
   void promise.then(database => {
-    logger.log(`[startup] ${anno.gameVersionName(version)} game database: ${Date.now() - started}ms including worker queue/transfer; worker=${database.durationMs}ms, disk cache=${database.cacheHit ? 'hit' : 'miss'}, assets=${database.assets.length}.`);
+    logger.log(`read ${anno.gameVersionName(version)} GUIDs from '${gamePath}': ${database.assets.length} GUIDs (${database.cacheHit ? 'cache read' : 'read'}: ${Date.now() - started}ms)`);
     if (!database.metadata) { discard(); }
   }, discard);
   return promise;

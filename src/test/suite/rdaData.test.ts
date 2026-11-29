@@ -17,6 +17,7 @@ suite('game data routing', () => {
 
   function harness(extracted = false) {
     const calls: { source: string; relative: string; version: number; external: string }[] = [], jobs: any[] = [];
+    const logs: string[] = [];
     const database = { assets: [{ guid: '1' }], metadata: { templates: new Map(), properties: new Map(), datasets: new Map() }, durationMs: 1, cacheHit: false };
     let fail = false;
     const filename = require.resolve('../../data/rda'), localRequire = createRequire(filename);
@@ -25,7 +26,7 @@ suite('game data routing', () => {
       exports, require: (name: string) => ({
         vscode: {},
         '../editor': { getGamePath: () => root, isGamePathExtracted: () => extracted, getGamePathSetting: () => 'rdaFolder' },
-        '../utils/logger': { error() {} },
+        '../utils/logger': { error() {}, log(message: string) { logs.push(message); } },
         './gameDataWorkerClient': { runGameDataJob(job: any) { jobs.push(job); return Promise.resolve(database); } },
         '../tools/nativeGameData': { readGameFileSync(external: string, version: number, source: string, relative: string, storage: string) {
           relative = relative.replace(/\\/g, '/'); calls.push({ external, version, source, relative });
@@ -37,12 +38,12 @@ suite('game data routing', () => {
       } as Record<string, unknown>)[name] ?? localRequire(name)
     }, { filename });
     exports.init({ globalStorageUri: { fsPath: path.join(root, 'cache') }, asAbsolutePath: (p: string) => p } as any);
-    return { rda: exports, calls, jobs, database, fail: () => { fail = true; } };
+    return { rda: exports, calls, jobs, database, logs, fail: () => { fail = true; } };
   }
 
   test('symbol and metadata consumers share one combined source request and snapshot', async () => {
     writeRda(path.join(root, 'data33.rda'), [assets]);
-    const { rda, jobs, database } = harness();
+    const { rda, jobs, database, logs } = harness();
     const symbols = rda.getDatabaseAsync(GameVersion.Anno7), metadata = rda.getDatabaseAsync(GameVersion.Anno7);
     assert.strictEqual(symbols, metadata); assert.strictEqual(jobs.length, 1);
     assert.strictEqual(jobs[0].type, 'database');
@@ -50,9 +51,14 @@ suite('game data routing', () => {
     assert.strictEqual((await metadata)!.metadata, database.metadata);
     assert.strictEqual(await rda.getDatabaseAsync(GameVersion.Anno7), database);
     assert.strictEqual(jobs.length, 1);
+    assert.strictEqual(logs.length, 1, 'shared and cached requests do not repeat source summaries');
+    assert.ok(logs[0].startsWith(`read Anno 1800 GUIDs from '${root}': 1 GUIDs (read: `));
     writeRda(path.join(root, 'data34.rda'), [assets]);
+    database.cacheHit = true;
     await rda.getDatabaseAsync(GameVersion.Anno7);
     assert.strictEqual(jobs.length, 2, 'source changes issue one new combined request');
+    assert.strictEqual(logs.length, 2);
+    assert.ok(logs[1].includes('(cache read: '));
   });
 
   test('routes patch targets through annomod with the explicit game and source root', () => {

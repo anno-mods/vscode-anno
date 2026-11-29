@@ -1,8 +1,6 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import * as vscode from 'vscode';
-import { performance } from 'perf_hooks';
-import * as logger from '../../../utils/logger';
 
 import * as anno from '../../../anno';
 import * as rda from '../../../data/rda';
@@ -15,7 +13,6 @@ export const GAME_PATH_1800 = 'anno.rdaFolder';
 
 const performanceDecorationType = vscode.window.createTextEditorDecorationType({});
 export const diagnosticsCollection = vscode.languages.createDiagnosticCollection('anno-life');
-let firstValidation = true;
 
 export function clear(uri: vscode.Uri) {
   const editor = vscode.window.activeTextEditor;
@@ -26,32 +23,18 @@ export function clear(uri: vscode.Uri) {
 }
 
 export function refresh(context: vscode.ExtensionContext, doc: vscode.TextDocument) {
-  const trace = firstValidation;
-  firstValidation = false;
-  const started = performance.now();
-  let previous = started;
-  const phases: string[] = [];
-  const mark = (phase: string) => {
-    const now = performance.now();
-    phases.push(`${phase}=${Math.round(now - previous)}ms`);
-    previous = now;
-  };
   const result: vscode.Diagnostic[] = [];
-  const decorations = runLiveValidation(context, doc, result, trace ? mark : undefined);
+  const decorations = runLiveValidation(context, doc, result);
 
   if (vscode.window.activeTextEditor?.document === doc) {
     vscode.window.activeTextEditor?.setDecorations(performanceDecorationType, decorations);
   }
 
   diagnosticsCollection.set(doc.uri, result);
-  if (trace) {
-    mark('publish');
-    logger.log(`[startup] First live validation: ${Math.round(performance.now() - started)}ms (${phases.join(', ')}); submitted ${decorations.length} performance labels.`);
-  }
 }
 
 function runLiveValidation(context: vscode.ExtensionContext, doc: vscode.TextDocument,
-  result: vscode.Diagnostic[], mark?: (phase: string) => void): vscode.DecorationOptions[] {
+  result: vscode.Diagnostic[]): vscode.DecorationOptions[] {
 
   const decorations: vscode.DecorationOptions[] = [];
 
@@ -78,9 +61,7 @@ function runLiveValidation(context: vscode.ExtensionContext, doc: vscode.TextDoc
     return [];
   }
 
-  mark?.('context');
   const vanillaXml = rda.getPatchTarget(mainAssetsXml, version, modPath);
-  mark?.('resolve/extract target');
   if (!vanillaXml || !fs.existsSync(vanillaXml)) {
     const diagnostic = new vscode.Diagnostic(doc.lineAt(0).range,
       `Patch target not found. Please check your gamePath / rdaFolder settings and content.\n${vanillaXml}`,
@@ -93,7 +74,6 @@ function runLiveValidation(context: vscode.ExtensionContext, doc: vscode.TextDoc
 
   const issues = annomod.fetchIssues(vanillaXml, modPath, mainAssetsXml, editingFile,
     doc.getText(), modsFolder);
-  mark?.('native validation including dependency setup');
   if (issues && issues.length > 0) {
     const color = new vscode.ThemeColor('editorCodeLens.foreground');
     const colorWarning = new vscode.ThemeColor('editorWarning.foreground');

@@ -1,6 +1,5 @@
 import * as vscode from "vscode";
 import * as path from 'path';
-import { performance } from 'perf_hooks';
 import * as logger from '../../utils/logger';
 import { ModRegistry } from '../../data/modRegistry';
 import * as editor from '../../editor';
@@ -127,8 +126,6 @@ export function activate(context: vscode.ExtensionContext) {
     (uri: vscode.Uri) => { life.clear(uri); });
   const allowLiveValidation = (document: vscode.TextDocument) =>
     editorFormats.isPatchXml(document) && editorFormats.allowLiveValidation(document);
-  let firstLiveValidation = true;
-  const scheduledAt = new WeakMap<vscode.TextDocument, number>();
   const liveRevisions = new WeakMap<vscode.TextDocument, number>();
   dynamicAnalyzer.onAnalyzed((result: Analysis) => {
     void (async () => {
@@ -138,10 +135,6 @@ export function activate(context: vscode.ExtensionContext) {
       if (result.document.isClosed || result.document.version !== version || liveRevisions.get(result.document) !== revision) { return; }
       // Settings may have changed while this analysis was queued.
       if (allowLiveValidation(result.document)) {
-        if (firstLiveValidation) {
-          firstLiveValidation = false;
-          logger.log(`[startup] First live validation started ${Math.round(performance.now() - (scheduledAt.get(result.document) ?? performance.now()))}ms after scheduling (1000ms debounce).`);
-        }
         life.refresh(context, result.document);
       }
       else {
@@ -155,7 +148,6 @@ export function activate(context: vscode.ExtensionContext) {
     // Includes, dependencies and settings can change without changing this document.
     dynamicAnalyzer.clear(document.uri);
     if (allowLiveValidation(document)) {
-      scheduledAt.set(document, performance.now());
       dynamicAnalyzer.schedule(document);
     }
   };

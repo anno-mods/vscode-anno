@@ -20,10 +20,6 @@ export function activate(context: vscode.ExtensionContext) {
 
     const tagName = match[1];
     const filePathValue = match[2];
-    if (tagName === 'DetailMap') {
-      console.log(tagName);
-      console.log(filePathValue);
-    }
 
     let checked;
     const tagContentSame = (tagName == filePathValue);

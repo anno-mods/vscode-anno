@@ -103,7 +103,6 @@ export namespace ModRegistry {
       return;
     }
 
-    logger.log('add to mod registry: ' + folder);
     if (scan(folder, prioritize)) {
       folders_.add(folder);
       warnedFolders_.delete(folder);
@@ -129,9 +128,9 @@ export namespace ModRegistry {
     const key = folder;
     const previous = pending_.get(key);
     if (previous) { return previous; }
-    const revision = revision_, started = Date.now();
+    const revision = revision_;
     const scan = (async () => {
-      let complete = true, directories = 0, manifests = 0;
+      let complete = true;
       const visited = new Set<string>();
       const visit = async (directory: string, depth: number): Promise<void> => {
         try {
@@ -139,7 +138,6 @@ export namespace ModRegistry {
           if (real === path.parse(real).root || visited.has(real)) { return; }
           visited.add(real);
           const entries = (await fs.promises.readdir(directory, { withFileTypes: true })).sort((a, b) => a.name.localeCompare(b.name));
-          directories++;
           for (const entry of entries) {
             const filename = path.join(directory, entry.name);
             try {
@@ -153,7 +151,6 @@ export namespace ModRegistry {
                   // directory discovery was yielding. Never resurrect its old state.
                   if (mod && (refreshed_.get(root) ?? 0) <= revision) {
                     register(mod, prioritize);
-                    manifests++;
                   }
                 }
               }
@@ -167,7 +164,6 @@ export namespace ModRegistry {
       };
       await visit(key, 0);
       if (complete) { folders_.add(key); warnedFolders_.delete(key); }
-      logger.log(`[scan] Mod discovery: ${Date.now() - started}ms, ${directories} directories, ${manifests} manifests (${key}).`);
     })();
     pending_.set(key, scan);
     try { await scan; } finally { if (pending_.get(key) === scan) { pending_.delete(key); } }

@@ -232,7 +232,6 @@ export namespace SymbolRegistry {
     const previous = result.scans.get(root);
     if (previous) { return previous; }
     result.folders.set(root, mod);
-    const started = Date.now();
     let scan!: Promise<void>;
     scan = (async () => {
       try {
@@ -245,7 +244,6 @@ export namespace SymbolRegistry {
           readDisk(result, mod, path.resolve(root, filename));
         }
         if (result.scans.get(root) === scan) { result.scanned.add(root); }
-        logger.log(`[scan] Mod symbols: ${Date.now() - started}ms, ${files.length} files (${root}).`);
       } catch (error) { logger.warn(`Cannot scan asset symbols in ${root}: ${error}`); }
     })();
     result.scans.set(root, scan);
