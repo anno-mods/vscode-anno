@@ -61,13 +61,13 @@ The annomod source pin includes native FC conversion support.
 
 ## Texture conversion
 
-`tools:build` builds annotex from a pinned source revision on all three platforms;
-`package:native` requires both the encoder and decoder. The bundled portability patch fixes the
-CMake link target, makes OpenMP optional, fixes standard C++ declarations and
-initializes DDS bit depth. Its checksum is recorded in `native-tools.json`.
-Apple Clang uses serial encoding without an extra OpenMP runtime.
+`tools:build` builds annotex 1.3.0 directly from the published source revision
+`0b9798dde50a1c9bd3a7dc430eec451fb63c2b1b` (`jakob/v1.3.0`). The portability
+fixes are included in that repository; no extension-side patch is applied.
+`package:native` requires both the encoder and decoder. Apple Clang uses serial
+encoding without an extra OpenMP runtime, with a macOS 11 deployment target.
 
-To build the adjacent annotex checkout (which must contain the portability fixes):
+To optionally build an adjacent annotex development checkout:
 
 ```sh
 npm run tools:build -- --only annotex --annotex-source ../annotex

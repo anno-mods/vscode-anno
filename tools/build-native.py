@@ -13,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 CACHE = ROOT / 'build/native-tools'
 SOURCES = {
     'rdm4': ('https://github.com/jakobharder/rdm4.git', '7bf3fe772f6a9f3ace091e24666b58094bd5045d'),
-    'annotex': ('https://github.com/jakobharder/annotex.git', '48b024fda4e0fb202ccdc5747912a388ac33f3bd'),
+    'annotex': ('https://github.com/jakobharder/annotex.git', '0b9798dde50a1c9bd3a7dc430eec451fb63c2b1b'),
     'annomod': ('https://github.com/jakobharder/anno-mod-loader.git', '090d9fd6972475216fc485d7b15b2d0d8e73f020'),
 }
 
@@ -84,19 +84,17 @@ def windows_native(name, source, destination):
     validate_annomod(destination)
 
 
-def texture(source, destination, local=False):
+def texture(source, destination):
     folder = worktree('annotex', source)
-    # Keep the source pin reproducible until the portable build is released.
-    if not local:
-        # Isolate patch application from the surrounding extension repository.
-        run(['git', 'init', '--quiet', str(folder)])
-        run(['git', 'apply', str(ROOT / 'tools/patches/annotex-portable.patch')], cwd=folder)
     build_dir = CACHE / 'work/annotex-build'
     # A copied local checkout may contain its own CMake cache.
     if build_dir.exists():
         shutil.rmtree(build_dir)
-    run(['cmake', '-S', str(folder), '-B', str(build_dir), '-DCMAKE_BUILD_TYPE=Release',
-         '-DBUILD_TESTING=OFF'], log=CACHE / 'annotex-configure.log')
+    configure = ['cmake', '-S', str(folder), '-B', str(build_dir), '-DCMAKE_BUILD_TYPE=Release',
+                 '-DBUILD_TESTING=OFF']
+    if sys.platform == 'darwin':
+        configure += ['-DCMAKE_OSX_DEPLOYMENT_TARGET=11.0']
+    run(configure, log=CACHE / 'annotex-configure.log')
     run(['cmake', '--build', str(build_dir), '--config', 'Release', '--parallel', '2'],
         log=CACHE / 'annotex-build.log')
     built = build_dir / ('Release/annotex.exe' if sys.platform == 'win32' else 'annotex')
@@ -126,7 +124,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--only', choices=[*SOURCES, 'texconv'], nargs='+', help='Build selected tools only')
     parser.add_argument('--rdm4-source', type=Path, help='Build a local rdm4 checkout instead of the pinned upstream revision')
-    parser.add_argument('--annotex-source', type=Path, help='Build a local portable annotex checkout instead of the pinned source plus patch')
+    parser.add_argument('--annotex-source', type=Path, help='Build a local portable annotex checkout instead of the pinned release source')
     parser.add_argument('--annomod-source', type=Path, help='Build this local annomod checkout instead of the pinned release')
     args = parser.parse_args()
     if sys.platform not in ['darwin', 'linux', 'win32']:
@@ -170,9 +168,9 @@ def main():
             patches = []
         elif name == 'annotex':
             destination = ROOT / 'external/annotex.exe' if sys.platform == 'win32' else ROOT / 'external/bin' / f'{sys.platform}-{arch}' / 'annotex'
-            texture(source, destination, local=bool(local_source))
+            texture(source, destination)
             outputs = [destination]
-            patches = [] if local_source else ['Portable CMake, optional OpenMP, standard C++ headers, initialized DDS bit depth']
+            patches = []
         for library in [source, source / 'third_party/pugixml', source / 'third_party/pugixml7', source / 'third_party/spdlog', source / 'third_party/json']:
             if not library.exists(): continue
             for license in [*library.glob('LICENSE*'), *library.glob('COPYING*')]:
@@ -198,8 +196,6 @@ def main():
         if name == 'annotex' and local_source:
             manifest[name]['local_source_files'] = {str(file.relative_to(source)): hashlib.sha256(file.read_bytes()).hexdigest()
                 for file in sorted(source.iterdir()) if file.suffix in ['.cpp', '.h', '.txt']}
-        if name == 'annotex' and not local_source:
-            manifest[name]['patch_sha256'] = hashlib.sha256((ROOT / 'tools/patches/annotex-portable.patch').read_bytes()).hexdigest()
         if local_source:
             manifest[name]['local_source'] = str(source)
             manifest[name]['local_cli_files'] = {str(file.relative_to(source)): hashlib.sha256(file.read_bytes()).hexdigest()
