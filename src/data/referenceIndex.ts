@@ -31,7 +31,7 @@ function indexFor(metadata: AssetMetadata, symbols: Map<string, IAsset>): Index 
     if (seen.has(guid)) { return undefined; }
     seen.add(guid);
     const asset = symbols.get(guid);
-    const name = asset?.template || (asset?.baseAsset ? resolveTemplate(asset.baseAsset, seen) : undefined);
+    const name = asset?.template || (!asset?.templateResolved && asset?.baseAsset ? resolveTemplate(asset.baseAsset, seen) : undefined);
     index.templateOf.set(guid, name);
     return name;
   };

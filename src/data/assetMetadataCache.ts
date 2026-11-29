@@ -27,7 +27,7 @@ function validEntries(value: unknown, validate: (value: any) => boolean): boolea
   return Array.isArray(value) && value.every(entry => Array.isArray(entry) && entry.length === 2 && typeof entry[0] === 'string' && validate(entry[1]));
 }
 
-function validMetadata(value: any): boolean {
+export function validMetadata(value: any): boolean {
   return !!value && validEntries(value.templates, template => !!template && typeof template.name === 'string' && strings(template.properties))
     && validEntries(value.properties, property => !!property && typeof property.name === 'string'
       && Array.isArray(property.fields) && property.fields.every((field: unknown) => validField(field)))

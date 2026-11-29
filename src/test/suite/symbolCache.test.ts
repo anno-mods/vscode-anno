@@ -5,6 +5,8 @@ import * as os from 'os';
 import * as path from 'path';
 import * as vm from 'vm';
 import { createRequire } from 'module';
+import { createHash } from 'crypto';
+import { prepareVanillaAssets } from '../../data/vanillaTemplateBaseline';
 import { runGameDataJob } from '../../data/gameDataWorkerClient';
 import { GameVersion } from '../../anno/gameVersion';
 import { parseAssetPatchTargets, parseAssetSymbols, readAssetSymbols } from '../../data/symbolIndex';
@@ -22,7 +24,17 @@ suite('persistent document-scoped symbols', async () => {
     let parses = 0;
     const requests: string[] = [];
     const mock = {
-      './rda': { async getAssetsXmlAsync(_version: number, filePath: string) { requests.push(filePath); return paths[filePath]; },
+      './rda': { async getDatabaseAsync(version: number, filePath: string) {
+        requests.push(filePath);
+        const filename = paths[filePath], stat = fs.statSync(filename);
+        // Keep this registry harness independent of metadata parsing; the combined worker is tested separately.
+        const result = await runGameDataJob<{ assets: any[]; cacheHit: boolean }>({ type: 'symbols', filename,
+          revision: JSON.stringify([5, version, [filename, stat.size, stat.mtimeMs, stat.ctimeMs]]), cacheFile: path.join(root, 'storage', 'symbols',
+            createHash('sha256').update(JSON.stringify([version, path.dirname(filename)])).digest('hex') + '.json') });
+        if (!result.cacheHit) { parses++; }
+        prepareVanillaAssets(result.assets);
+        return result;
+      },
         sourceRevision(_version: number, filePath: string) { try { const s = fs.statSync(paths[filePath]); return JSON.stringify([s.size, s.mtimeMs, s.ctimeMs]); } catch { return 'missing'; } } },
       './gameDataWorkerClient': { async runGameDataJob(job: any) { const result: any = await runGameDataJob(job); if (!result.cacheHit) { parses++; } return result; } },
       './symbolIndex': { parseAssetPatchTargets, parseAssetSymbols, readAssetSymbols(filename: string) { parses++; return readAssetSymbols(filename); } },
@@ -41,7 +53,6 @@ suite('persistent document-scoped symbols', async () => {
     vm.runInNewContext(fs.readFileSync(filename, 'utf8'), { exports, process, setImmediate, require(name: string) {
       return name in mock ? mock[name as keyof typeof mock] : localRequire(name);
     } }, { filename });
-    exports.SymbolRegistry.init(path.join(root, 'unused-generated'), path.join(root, 'storage'));
     return { registry: exports.SymbolRegistry, requests, async ready(game = GameVersion.Anno8) { for (const filename of Object.keys(paths)) { await exports.SymbolRegistry.ensureLoaded(game, filename); } }, get parses() { return parses; } };
   }
   function data(folder: string, assets: Parameters<typeof xml>[0]) {
@@ -278,6 +289,18 @@ suite('persistent document-scoped symbols', async () => {
     await other;
     assert.strictEqual(h.registry.all(GameVersion.Anno8, 'doc.xml').size, 1);
     assert.strictEqual(h.parses, 1);
+  });
+
+  test('vanilla templates stay at their native baseline while mod assets use active bases', async () => {
+    const own = mod('baseline-mod', GameVersion.Anno8), file = path.join(own.path, 'assets.xml');
+    const vanilla = data('baseline-game', [{ guid: '1', template: 'Factory' }, { guid: '2', baseAsset: '1' }, { guid: '4', baseAsset: '5' }, { guid: '5', baseAsset: '4' }]);
+    const h = harness({ [file]: vanilla }); await h.ready();
+    h.registry.scanText(own, xml([{ guid: '1', template: 'Product' }, { guid: '3', baseAsset: '1' }, { guid: '4', template: 'Product' }]), file);
+    assert.strictEqual(h.registry.resolve('2', GameVersion.Anno8, file).template, 'Factory');
+    assert.strictEqual(h.registry.resolve('3', GameVersion.Anno8, file).template, 'Product');
+    const baseline = h.registry.all(GameVersion.Anno8, file).get('2');
+    assert.strictEqual(baseline.templateResolved, true);
+    assert.strictEqual(h.registry.resolve('5', GameVersion.Anno8, file).template, undefined, 'native unresolved cycles are not reinterpreted through mods');
   });
 
   test('streaming index decodes escaped headers and nested assets without retaining full XML trees', async () => {

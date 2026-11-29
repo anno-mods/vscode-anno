@@ -131,7 +131,7 @@ async function completionForContext(document: vscode.TextDocument, position: vsc
         if (visited.has(guid)) { return undefined; }
         visited.add(guid);
         const symbol = symbols.get(guid);
-        const name = symbol?.template ?? (symbol?.baseAsset ? templateOf(symbol.baseAsset, visited) : undefined);
+        const name = symbol?.template ?? (!symbol?.templateResolved && symbol?.baseAsset ? templateOf(symbol.baseAsset, visited) : undefined);
         templateNames.set(guid, name);
         return name;
       };

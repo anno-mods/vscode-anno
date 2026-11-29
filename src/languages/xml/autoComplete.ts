@@ -410,7 +410,7 @@ export async function provideModOpCompletionItems(document: vscode.TextDocument,
     if (visited.has(guid)) { return undefined; }
     visited.add(guid);
     const symbol = symbols.get(guid);
-    const template = symbol?.template ?? (symbol?.baseAsset ? templateOf(symbol.baseAsset, visited) : undefined);
+    const template = symbol?.template ?? (!symbol?.templateResolved && symbol?.baseAsset ? templateOf(symbol.baseAsset, visited) : undefined);
     templateNames.set(guid, template);
     return template;
   };

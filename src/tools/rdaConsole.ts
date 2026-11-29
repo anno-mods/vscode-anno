@@ -1,3 +1,4 @@
+import { gameDataTool, nativeGameDataAvailable } from './nativeGameData';
 import { runToolSync } from './runtime';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -5,7 +6,7 @@ import * as logger from '../utils/logger';
 
 
 export function extract(rdaFilePath: string, outputPath: string, filter: string,
-  asAbsolutePath: (relative: string) => string) {
+  asAbsolutePath: (relative: string) => string, version?: number) {
 
 
   fs.mkdirSync(outputPath, { recursive: true });
@@ -23,6 +24,16 @@ export function extract(rdaFilePath: string, outputPath: string, filter: string,
   }
 
   filter = filter.replace(/\\/g, '/');
+
+  if (version !== undefined && nativeGameDataAvailable(asAbsolutePath('./external'), version)) {
+    try {
+      const data = runToolSync(asAbsolutePath('./external'), gameDataTool(version), ['-c', 'read', '--source', rdaFilePath, filter],
+        { stdio: 'pipe', timeout: 120000, maxBuffer: 512 * 1024 * 1024 });
+      fs.mkdirSync(path.dirname(absolutePath), { recursive: true });
+      fs.writeFileSync(absolutePath, data);
+      return true;
+    } catch (error: any) { logger.error(`Extract ${path.basename(rdaFilePath)} failed: ${error.message}`); return false; }
+  }
 
   let output;
   try {

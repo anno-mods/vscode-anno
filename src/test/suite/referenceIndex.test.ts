@@ -34,6 +34,17 @@ suite('indexed GUID reference compatibility', () => {
     assert.strictEqual(getReferenceCandidates(metadata, symbols, field({ neededProperty: 'Product' })), result, 'query is cached');
   });
 
+  test('uses the native vanilla template baseline without following modded bases', () => {
+    const symbols = new Map<string, IAsset>([
+      ['1', { guid: '1', baseAsset: '2', templateResolved: true }],
+      ['2', { guid: '2', template: 'Product', modName: 'my-mod' }],
+      ['3', { guid: '3', template: 'Factory', baseAsset: '2', templateResolved: true }],
+      ['4', { guid: '4', baseAsset: '2', modName: 'my-mod' }]
+    ]);
+    assert.deepStrictEqual(guids(getReferenceCandidates(metadata, symbols, field({ allowedTemplates: ['Product'] })).compatible), ['2', '4']);
+    assert.deepStrictEqual(guids(getReferenceCandidates(metadata, symbols, field({ allowedTemplates: ['Factory'] })).compatible), ['3']);
+  });
+
   test('nominal restrictions retain mod templates as uncertain rather than broadening to every vanilla asset', () => {
     const symbols = new Map<string, IAsset>([
       ['1', { guid: '1', template: 'Product' }], ['2', { guid: '2', template: 'Factory', modName: 'my-mod' }],

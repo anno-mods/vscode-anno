@@ -4,6 +4,7 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import { parseAssetMetadata, serializeMetadata } from '../../data/assetMetadataModel';
+import { runGameDataJob } from '../../data/gameDataWorkerClient';
 import { loadMetadataCache, metadataCacheVersion } from '../../data/assetMetadataCache';
 import { createRequire } from 'module';
 import * as vm from 'vm';
@@ -127,6 +128,7 @@ suite('asset metadata and persistent cache', () => {
       fs.writeFileSync(path.join(root, relative, name), xml);
     }
     fs.writeFileSync(path.join(root, 'data/base/config/game/datasets.xml'), sources.datasets);
+    fs.writeFileSync(path.join(root, relative, 'assets.xml'), '<Assets/>');
     let fail = true, loads = 0, signatureChecks = 0, clock = 0, revision = 1;
     let configuredPath: string | undefined = root;
     const warnings: string[] = [];
@@ -146,7 +148,12 @@ suite('asset metadata and persistent cache', () => {
         '../anno': { GameVersion: { Anno7: 7, Anno8: 8 }, ANNO8_ASSETS_PATH: relative, gameVersionName: () => 'Anno 117' },
         '../editor': { getGamePath: () => configuredPath, isGamePathExtracted: () => true },
         '../editor/modContext': { getForDocument: () => ({ version: 8 }) },
-        './rda': { getAsync: (relativePath: string) => { loads++; if (fail) { throw new Error('Native tool temporarily unavailable'); } return path.join(root, relativePath); } },
+        './rda': { async getDatabaseAsync() {
+          loads++;
+          if (fail) { throw new Error('Native tool temporarily unavailable'); }
+          return runGameDataJob({ type: 'database', version: 8, gamePath: root, storage: path.join(root, 'cache'),
+            external: path.join(root, 'missing-tools'), revision: String(revision), extracted: true });
+        } },
         './rdaIndex': { archiveSignature: (file: string) => { signatureChecks++; return file + revision; } },
         '../utils/logger': { warn(message: string) { warnings.push(message); } }
       } as Record<string, unknown>)[name] ?? localRequire(name)
@@ -179,7 +186,7 @@ suite('asset metadata and persistent cache', () => {
     assert.strictEqual(loads, afterRecovery, 'successful loads are reused');
     exports.activate(context);
     await exports.getAssetMetadata(document);
-    assert.strictEqual(loads, afterRecovery, 'reactivation can reuse the persistent snapshot');
+    assert.strictEqual(loads, afterRecovery + 1, 'reactivation requests the shared database, whose worker reuses the snapshot');
     fail = true;
     revision++;
     assert.strictEqual(await exports.getAssetMetadata(document), undefined);

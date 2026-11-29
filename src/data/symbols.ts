@@ -1,7 +1,6 @@
 import * as fs from 'fs';
 import { glob } from 'glob';
 import * as path from 'path';
-import { createHash } from 'crypto';
 import * as rda from './rda';
 import * as anno from '../anno';
 import * as editor from '../editor';
@@ -9,7 +8,6 @@ import * as modContext from '../editor/modContext';
 import { AssetsDocument, ASSETS_FILENAME_PATTERN_STRICT, IAsset } from '../anno/xml';
 import { parseAssetPatchTargets, parseAssetSymbols } from './symbolIndex';
 import * as logger from '../utils/logger';
-import { runGameDataJob } from './gameDataWorkerClient';
 
 type GuidCache = Map<string, IAsset>;
 interface Contribution {
@@ -49,15 +47,10 @@ const signature = (filename: string) => {
 
 export namespace SymbolRegistry {
   const registries = new Map<string, Registry>();
-  let storagePath: string | undefined;
   const changedListeners = new Set<() => void>();
   export function onDidChangeSymbols(listener: () => void): { dispose(): void } {
     changedListeners.add(listener);
     return { dispose() { changedListeners.delete(listener); } };
-  }
-
-  export function init(_generatedPath: string, persistentStoragePath?: string) {
-    storagePath = persistentStoragePath;
   }
 
   function registry(version?: anno.GameVersion, sourceFilePath?: string): Registry {
@@ -100,11 +93,9 @@ export namespace SymbolRegistry {
       const generation = result.generation ?? 0;
       const pending = (async () => {
         try {
-          const filename = await rda.getAssetsXmlAsync(result.version, result.sourceFilePath);
-          const revision = JSON.stringify([5, result.version, signature(filename)]);
-          const cacheFile = storagePath ? path.join(storagePath, 'symbols', createHash('sha256')
-            .update(JSON.stringify([result.version, normalized(result.source)])).digest('hex') + '.json') : undefined;
-          const { assets } = await runGameDataJob<{ assets: IAsset[] }>({ type: 'symbols', filename, revision, cacheFile });
+          const database = await rda.getDatabaseAsync(result.version, result.sourceFilePath);
+          if (!database) { throw new Error('Game database is unavailable.'); }
+          const assets = database.assets;
           const vanilla = new Map<string, IAsset>();
           for (let start = 0; start < assets.length; start += 2000) {
             if ((result.generation ?? 0) !== generation) { return; }
@@ -160,7 +151,7 @@ export namespace SymbolRegistry {
     const cached = result.views.get(viewKey);
     if (cached) { result.views.delete(viewKey); result.views.set(viewKey, cached); return cached; }
     const view = new Map<string, IAsset>();
-    for (const [guid, asset] of result.vanilla) { view.set(guid, asset.baseAsset && !asset.template ? { ...asset } : asset); }
+    for (const [guid, asset] of result.vanilla) { view.set(guid, asset.baseAsset && !asset.template && !asset.templateResolved ? { ...asset } : asset); }
     const patched = new Set<string>();
     const order = owner ? result.contexts.get(owner) ?? [owner] : [...result.folders.keys()];
     for (const folder of order) {
@@ -184,14 +175,14 @@ export namespace SymbolRegistry {
       const asset = view.get(key);
       if (!asset || seen.has(key)) { return asset; }
       seen.add(key);
-      if (!asset.template && asset.baseAsset) { asset.template = resolveInView(asset.baseAsset, seen)?.template; }
+      if (!asset.templateResolved && !asset.template && asset.baseAsset) { asset.template = resolveInView(asset.baseAsset, seen)?.template; }
       return asset;
     };
     return resolveInView(guid, new Set());
   }
 
   export function resolveTemplate(symbol: IAsset, version?: anno.GameVersion, sourceFilePath?: string) {
-    if (!symbol.template && symbol.baseAsset) { symbol.template = resolve(symbol.baseAsset, version, sourceFilePath)?.template; }
+    if (!symbol.templateResolved && !symbol.template && symbol.baseAsset) { symbol.template = resolve(symbol.baseAsset, version, sourceFilePath)?.template; }
   }
 
   function contributionAssets(document: AssetsDocument, text: string): IAsset[] {

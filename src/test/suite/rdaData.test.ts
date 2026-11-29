@@ -17,6 +17,8 @@ suite('1800 archive game data', () => {
 
   function harness(extracted = false) {
     const calls: string[] = [];
+    const jobs: any[] = [];
+    const database = { assets: [{ guid: '1' }], metadata: { templates: new Map(), properties: new Map(), datasets: new Map() }, durationMs: 1, cacheHit: false };
     let fail = false;
     const filename = require.resolve('../../data/rda'), localRequire = createRequire(filename);
     const exports = {} as typeof import('../../data/rda');
@@ -27,6 +29,7 @@ suite('1800 archive game data', () => {
           getGamePath: () => root, isGamePathExtracted: () => extracted, getGamePathSetting: () => 'rdaFolder'
         },
         '../utils/logger': { error() {} },
+        './gameDataWorkerClient': { runGameDataJob(job: any) { jobs.push(job); return Promise.resolve(database); } },
         '../tools/rdaConsole': { extract(archive: string, output: string, relative: string) {
           calls.push(archive);
           const file = path.join(output, relative);
@@ -37,8 +40,25 @@ suite('1800 archive game data', () => {
       } as Record<string, unknown>)[name] ?? localRequire(name)
     }, { filename });
     exports.init({ globalStorageUri: { fsPath: path.join(root, 'cache') }, asAbsolutePath: (p: string) => p } as any);
-    return { rda: exports, calls, fail: () => { fail = true; } };
+    return { rda: exports, calls, jobs, database, fail: () => { fail = true; } };
   }
+
+  test('symbol and metadata consumers share one combined source request and snapshot', async () => {
+    writeRda(path.join(root, 'data33.rda'), [assets]);
+    const { rda, jobs, database } = harness();
+    const symbols = rda.getDatabaseAsync(GameVersion.Anno7);
+    const metadata = rda.getDatabaseAsync(GameVersion.Anno7);
+    assert.strictEqual(symbols, metadata);
+    assert.strictEqual(jobs.length, 1);
+    assert.strictEqual(jobs[0].type, 'database');
+    assert.strictEqual((await symbols)!.assets, database.assets);
+    assert.strictEqual((await metadata)!.metadata, database.metadata);
+    assert.strictEqual(await rda.getDatabaseAsync(GameVersion.Anno7), database);
+    assert.strictEqual(jobs.length, 1, 'unchanged sources reuse the complete snapshot');
+    writeRda(path.join(root, 'data34.rda'), [assets]);
+    await rda.getDatabaseAsync(GameVersion.Anno7);
+    assert.strictEqual(jobs.length, 2, 'source updates issue one new combined request');
+  });
 
   test('resolves assets and language patches independently from a partial archive folder', () => {
     writeRda(path.join(root, 'data0.rda'), ['data/config/gui/texts_brazilian.xml']);

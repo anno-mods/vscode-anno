@@ -1,6 +1,5 @@
 import * as fs from 'fs';
 import * as path from 'path';
-import { createHash } from 'crypto';
 import * as vscode from 'vscode';
 import * as anno from '../anno';
 import * as editor from '../editor';
@@ -9,7 +8,6 @@ import * as rda from './rda';
 import { anno1800Archives, anno117ConfigArchives, archiveSignature } from './rdaIndex';
 import * as logger from '../utils/logger';
 import { AssetMetadata } from './assetMetadataModel';
-import { runGameDataJob } from './gameDataWorkerClient';
 import { effectiveTemplateMetadata } from './modTemplateMetadata';
 import { ModRegistry } from './modRegistry';
 
@@ -76,19 +74,9 @@ async function getVanillaAssetMetadata(document: vscode.TextDocument): Promise<A
   entries.set(key, entry);
   const promise = (async () => {
     try {
-      const cacheKey = createHash('sha256').update(key).digest('hex');
-      const cacheFile = storageFolder ? path.join(storageFolder, `${cacheKey}.json`) : undefined;
-      let metadata: AssetMetadata | undefined;
-      if (cacheFile) {
-        try { metadata = await runGameDataJob<AssetMetadata>({ type: 'metadata', signature, cacheFile }); }
-        catch { /* Resolve and parse source files only when the snapshot needs rebuilding. */ }
-      }
-      if (!metadata) {
-        const paths = sourcePaths(version);
-        const files = Object.fromEntries(await Promise.all(Object.entries(paths).map(async ([key, relative]) =>
-          [key, await rda.getAsync(relative, version, document.uri.fsPath)]))) as { templates: string; properties: string; datasets: string; defaults: string };
-        metadata = await runGameDataJob<AssetMetadata>({ type: 'metadata', signature, files, cacheFile });
-      }
+      const database = await rda.getDatabaseAsync(version, document.uri.fsPath);
+      const metadata = database?.metadata;
+      if (!metadata) { throw new Error(database?.metadataError ?? 'Game metadata is unavailable.'); }
       if (!metadata.templates.size || !metadata.properties.size) { throw new Error('Game metadata contains no template or property definitions.'); }
       if (entries.get(key) === entry) { changed.fire(document); }
       return metadata;

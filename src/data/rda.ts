@@ -6,6 +6,8 @@ import * as vscode from 'vscode';
 import * as anno from '../anno';
 import * as rdaConsole from '../tools/rdaConsole';
 import * as logger from '../utils/logger';
+import type { IAsset } from '../anno/xml';
+import type { AssetMetadata } from './assetMetadataModel';
 import * as editor from '../editor';
 import { runGameDataJob } from './gameDataWorkerClient';
 import { anno1800Archives, anno117ConfigArchives, archiveSignature, findAnno1800File, findAnno117File, initializeRdaIndexStorage } from './rdaIndex';
@@ -14,6 +16,7 @@ let _storageFolder: string;
 let _asAbsolutePath: (relative: string) => string;
 
 export function init(context: vscode.ExtensionContext) {
+  databases.clear();
   _storageFolder = context.globalStorageUri.fsPath;
   _asAbsolutePath = context.asAbsolutePath;
   initializeRdaIndexStorage(path.join(_storageFolder, 'rda-indices'));
@@ -35,6 +38,32 @@ export function sourceRevision(version: anno.GameVersion, sourceFilePath?: strin
     version === anno.GameVersion.Anno8 ? anno.ANNO8_ASSETS_PATH : anno.ANNO7_ASSETS_PATH, 'assets.xml')]
     : version === anno.GameVersion.Anno8 ? anno117ConfigArchives(folder) : anno1800Archives(folder);
   return JSON.stringify(files.map(filename => { try { return archiveSignature(filename); } catch { return [filename, 'missing']; } }));
+}
+
+export interface GameDatabase { assets: IAsset[]; metadata?: AssetMetadata; metadataError?: string; cacheHit: boolean; durationMs: number; }
+const databases = new Map<string, { revision: string; promise: Promise<GameDatabase | undefined> }>();
+/** Symbols and metadata share one native process and one in-memory snapshot. */
+export function getDatabaseAsync(version: anno.GameVersion, sourceFilePath?: string): Promise<GameDatabase | undefined> {
+  const options = { version, filePath: sourceFilePath }, gamePath = editor.getGamePath(options);
+  if (!gamePath) { return Promise.resolve(undefined); }
+  const base = version === anno.GameVersion.Anno8 ? anno.ANNO8_ASSETS_PATH : anno.ANNO7_ASSETS_PATH;
+  const revision = editor.isGamePathExtracted(options) ? JSON.stringify([
+    `${base}/assets.xml`, `${base}/templates.xml`, `${base}/properties.xml`,
+    `${base}/${version === anno.GameVersion.Anno8 ? 'properties-meta.xml' : 'properties-toolone.xml'}`,
+    version === anno.GameVersion.Anno8 ? 'data/base/config/game/datasets.xml' : `${base}/datasets.xml`,
+    version === anno.GameVersion.Anno8 ? 'data/base/config/gui/texts_english.xml' : 'data/config/gui/texts_english.xml'
+  ].map(relative => { try { return archiveSignature(path.join(gamePath, relative)); } catch { return [relative, 'missing']; } }))
+    : sourceRevision(version, sourceFilePath);
+  const key = JSON.stringify([version, path.resolve(gamePath)]), previous = databases.get(key);
+  if (previous?.revision === revision) { return previous.promise; }
+  const promise = runGameDataJob<GameDatabase>({ type: 'database', version, gamePath, storage: _storageFolder,
+    external: _asAbsolutePath('./external'), revision, extracted: editor.isGamePathExtracted(options) });
+  databases.set(key, { revision, promise });
+  // Bound retained snapshots when switching between installations.
+  if (databases.size > 2) { databases.delete(databases.keys().next().value!); }
+  const discard = () => { if (databases.get(key)?.promise === promise) { databases.delete(key); } };
+  void promise.then(database => { if (!database.metadata) { discard(); } }, discard);
+  return promise;
 }
 
 /** Background resolution/extraction for interactive editor features. */
@@ -114,7 +143,7 @@ function extractFromRda(relativePath: string, version: anno.GameVersion, sourceF
     fs.mkdirSync(cache, { recursive: true });
     const staging = fs.mkdtempSync(path.join(cache, '.extract-'));
     try {
-      if (!rdaConsole.extract(rdaPath, staging, relativePath, _asAbsolutePath)) { return missing; }
+      if (!rdaConsole.extract(rdaPath, staging, relativePath, _asAbsolutePath, version)) { return missing; }
       fs.mkdirSync(path.dirname(absolutePath), { recursive: true });
       fs.renameSync(path.join(staging, relativePath), absolutePath);
     } finally { fs.rmSync(staging, { recursive: true, force: true }); }

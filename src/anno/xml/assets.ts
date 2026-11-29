@@ -12,6 +12,8 @@ export const ASSETS_FILENAME_PATTERN = '**/{assets*,*.include,game/asset/**/*,te
 export interface IAsset {
   guid: string;
   template?: string;
+  /** Vanilla template resolved by the game database; do not follow mod overrides of its base. */
+  templateResolved?: boolean;
   name?: string;
   english?: string;
   modName?: string;

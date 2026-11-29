@@ -87,11 +87,14 @@ export function initializeRdaIndexStorage(folder: string) { indexStorage = folde
 
 /** Config first, then numbered patches in game update order. Ignore unrelated graphics/audio archives. */
 export function anno117ConfigArchives(folder: string): string[] {
-  const root = path.join(folder, 'maindata');
-  try {
-    return fs.readdirSync(root).filter(name => /^(config|zz_patchfiles_\d+)\.rda$/i.test(name))
-      .sort((a, b) => a.localeCompare(b, 'en', { numeric: true, sensitivity: 'base' })).map(name => path.join(root, name));
-  } catch { return []; }
+  const list = (root: string) => {
+    try { return fs.readdirSync(root, { withFileTypes: true }).filter(file => file.isFile() && /\.rda$/i.test(file.name)).map(file => path.join(root, file.name)); }
+    catch { return []; }
+  };
+  const direct = list(folder);
+  return (direct.length ? direct : list(path.join(folder, 'maindata')))
+    .filter(file => /^(config|zz_patchfiles_\d+)\.rda$/i.test(path.basename(file)))
+    .sort((a, b) => path.basename(a).localeCompare(path.basename(b), 'en', { numeric: true, sensitivity: 'base' }));
 }
 
 /** Persist the small config-path index so unchanged startups do not reread patch RDA directories. */

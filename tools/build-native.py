@@ -14,8 +14,8 @@ import xml.etree.ElementTree as ET
 ROOT = Path(__file__).resolve().parents[1]
 CACHE = ROOT / 'build/native-tools'
 SOURCES = {
-    'xmltest117': ('https://github.com/jakobharder/anno-mod-loader.git', 'c5b3da45e7d678095c215856bc92c98416946076'),
-    'xmltest1800': ('https://github.com/jakobharder/anno-mod-loader.git', '2638903e1493a0c5e05bb26e0d5645a566b3c839'),
+    'xmltest117': ('https://github.com/jakobharder/anno-mod-loader.git', '38766035ce124f53598b9091f4437f48407c732b'),
+    'xmltest1800': ('https://github.com/jakobharder/anno-mod-loader.git', 'c6bd496b19c7f135658e1419535c46ab5212b3b7'),
     'FileDBReader': ('https://github.com/jakobharder/FileDBReader.git', 'b11ebfeff308711bc0cff032d7d89be54d87399d'),
     'AnnoFCConverter': ('https://github.com/taubenangriff/AnnoFCConverter.git', '58226f3358186c509c3c4ffaa4e73f5ad22a077a'),
     'RdaConsole': ('https://github.com/anno-mods/RdaConsole.git', '97ec11e98394bf1a4ee2c478b91271e6e066731b'),
@@ -100,7 +100,7 @@ def native(name, source, destination):
     flags = ['-mmacosx-version-min=11.0'] if sys.platform == 'darwin' else ['-static-libstdc++', '-static-libgcc']
     destination.parent.mkdir(parents=True, exist_ok=True)
     run([os.environ.get('CXX', 'c++'), '-std=c++17', '-O2', '-pthread', *flags,
-         *['-I' + str(source / file) for file in includes], '-I' + str(float_source / 'include'), *map(str, sources), '-o', str(destination)],
+         *['-I' + str(source / file) for file in includes], '-I' + str(float_source / 'include'), *map(str, sources), *(['-lz'] if (source / 'cmd/xmltest/src/rda.cc').exists() else []), '-o', str(destination)],
         log=CACHE / (name + '-build.log'))
     run([str(destination), '--version'])
 
@@ -174,6 +174,8 @@ def managed(name, source, destination):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--only', choices=list(SOURCES), nargs='+', help='Build selected tools only')
+    parser.add_argument('--xmltest117-source', type=Path, help='Build this local 117 checkout instead of the pinned release')
+    parser.add_argument('--xmltest1800-source', type=Path, help='Build this local 1800 checkout instead of the pinned release')
     args = parser.parse_args()
     if sys.platform not in ['darwin', 'linux']:
         parser.error('Windows uses npm run download')
@@ -193,7 +195,12 @@ def main():
     manifest = json.loads(manifest_path.read_text()) if manifest_path.exists() else {}
     for name in selected:
         print(f'Building {name} for {sys.platform}-{arch}', flush=True)
-        source, revision = checkout(name)
+        local_source = getattr(args, name + '_source', None)
+        if local_source:
+            source = local_source.resolve()
+            revision = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=source, text=True).strip()
+        else:
+            source, revision = checkout(name)
         if name.startswith('xmltest'):
             destination = ROOT / 'external/bin' / f'{sys.platform}-{arch}' / name
             native(name, source, destination)
@@ -225,6 +232,10 @@ def main():
         manifest[name] = {'repository': SOURCES[name][0], 'revision': revision, 'compatibility_changes': patches,
                           'recipe_sha256': hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
                           'files': {str(file.relative_to(ROOT / 'external')): hashlib.sha256(file.read_bytes()).hexdigest() for file in outputs}}
+        if local_source:
+            manifest[name]['local_source'] = str(source)
+            manifest[name]['local_cli_files'] = {str(file.relative_to(source)): hashlib.sha256(file.read_bytes()).hexdigest()
+                for file in sorted((source / 'cmd/xmltest/src').glob('*')) if file.is_file()}
         manifest_path.write_text(json.dumps(manifest, indent=2) + '\n')
     print('Native tools built. Reload the extension to refresh available commands.')
 
