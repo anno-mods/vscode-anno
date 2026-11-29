@@ -1,7 +1,7 @@
 # Native tools
 
 macOS/Linux: Git, Python 3, CMake 3.16+, C++17, zlib headers and .NET 10 SDK. All platforms also need Rust/Cargo (CI pins 1.100.1).
-Windows: Visual Studio C++ tools, CMake and Bazelisk; run `npm run download` first.
+Windows: Visual Studio C++ tools, CMake and Bazelisk (Bazel 6.5.0); run `npm run download` first.
 
 ```sh
 npm run tools:build

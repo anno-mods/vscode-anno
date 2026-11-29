@@ -91,6 +91,8 @@ jobs:
       - name: Test tool build and package recipes
         run: python -B -m unittest discover -s tools/tests -p '*_test.py'
       - name: Build native tools
+        env:
+          USE_BAZEL_VERSION: 6.5.0
         run: npm run tools:build
       - name: Test native model conversions
         run: npm run test:models
