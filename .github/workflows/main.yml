@@ -88,6 +88,12 @@ jobs:
         run: npm run download
       - uses: bazelbuild/setup-bazelisk@v3
         if: runner.os == 'Windows'
+      # setup-bazelisk caches an extensionless PE file; Python needs an .exe on Windows.
+      - name: Expose Bazelisk to Windows subprocesses
+        if: runner.os == 'Windows'
+        run: |
+          cp "$(command -v bazel)" "$RUNNER_TEMP/bazelisk.exe"
+          echo "$RUNNER_TEMP" >> "$GITHUB_PATH"
       - name: Test tool build and package recipes
         run: python -B -m unittest discover -s tools/tests -p '*_test.py'
       - name: Build native tools
