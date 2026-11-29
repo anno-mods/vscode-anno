@@ -90,7 +90,7 @@ See [texture-tools.md](texture-tools.md) for conversion and packaging details.
 
 One upstream `rdm4-bin` replaces the legacy model and fake-plant binaries for
 RDM → GLB commands, glTF → RDM commands and mod model builds. `tools:build`
-builds it from the fork commit `60192032789f915222ec09e91bbdcd42723878d5`, the
+builds it from the fork commit `0a70b836b706b26cec37675b0087094d1e74a5f1`, the
 upstream-based `jakobharder/rdm4` revision released as
 `jakob/0.12.0-alpha.1-jakob1`.
 

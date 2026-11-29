@@ -14,7 +14,7 @@ import xml.etree.ElementTree as ET
 ROOT = Path(__file__).resolve().parents[1]
 CACHE = ROOT / 'build/native-tools'
 SOURCES = {
-    'rdm4': ('https://github.com/jakobharder/rdm4.git', '60192032789f915222ec09e91bbdcd42723878d5'),
+    'rdm4': ('https://github.com/jakobharder/rdm4.git', '0a70b836b706b26cec37675b0087094d1e74a5f1'),
     'annotex': ('https://github.com/jakobharder/annotex.git', '48b024fda4e0fb202ccdc5747912a388ac33f3bd'),
     'annomod': ('https://github.com/jakobharder/anno-mod-loader.git', '06b4c70a024fe3f1ec747b7740ad8b95daec5782'),
     'FileDBReader': ('https://github.com/jakobharder/FileDBReader.git', 'b11ebfeff308711bc0cff032d7d89be54d87399d'),

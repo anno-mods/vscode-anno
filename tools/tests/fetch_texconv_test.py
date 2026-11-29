@@ -3,6 +3,7 @@ import hashlib
 import importlib.util
 import io
 import json
+import os
 from pathlib import Path
 import tarfile
 import tempfile
@@ -42,7 +43,8 @@ class FetchTexconv(unittest.TestCase):
                 network.assert_not_called()
                 binary = external / 'bin' / target / 'texconv'
                 self.assertEqual(binary.read_bytes(), b'texconv')
-                self.assertTrue(binary.stat().st_mode & 0o111)
+                if os.name != 'nt':
+                    self.assertTrue(binary.stat().st_mode & 0o111)
                 self.assertEqual((external / 'licenses/texconv/THIRD_PARTY_LICENSES.txt').read_bytes(), b'THIRD_PARTY_LICENSES.txt')
                 self.assertFalse(list(external.rglob('*.so')))
                 self.assertFalse((root / 'escape').exists())

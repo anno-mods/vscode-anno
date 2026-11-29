@@ -107,6 +107,22 @@ suite('persistent document-scoped symbols', async () => {
     });
   }
 
+  for (const asynchronous of [false, true]) {
+    test(`explicit mod roots under ignored ancestor names are scanned (${asynchronous ? 'async' : 'sync'})`, async () => {
+      const folder = `tmp/mod-${asynchronous}`;
+      const filename = data(folder, [{ guid: '7', name: 'Saved' }]);
+      data(folder + '/build', [{ guid: '7', name: 'Generated' }]);
+      const vanilla = data('vanilla', [{ guid: '1', name: 'Vanilla' }]);
+      const own = mod(folder, GameVersion.Anno8);
+      const h = harness({ [filename]: vanilla });
+      await h.ready();
+      if (asynchronous) { await h.registry.scanFolderAsync(own, undefined, filename); }
+      else { h.registry.scanFolder(own, undefined, filename); }
+      h.registry.setModContext(own, [], filename);
+      assert.strictEqual(h.registry.resolve('7', GameVersion.Anno8, filename).name, 'Saved');
+    });
+  }
+
   test('background mod scans retain active overlays and skip generated duplicate definitions', async () => {
     const vanilla = data('vanilla', [{ guid: '1', name: 'Vanilla' }]), h = harness({ 'doc.xml': vanilla });
     await h.ready(GameVersion.Anno7);

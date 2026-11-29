@@ -218,8 +218,8 @@ export namespace SymbolRegistry {
     if (result.scanned.has(root)) { return; }
     result.folders.set(root, mod);
     try {
-      for (const filename of glob.sync(ASSETS_FILENAME_PATTERN_STRICT, { cwd: root, nodir: true, absolute: true, silent: true, strict: false, ignore: WORKSPACE_SCAN_GLOB })) {
-        readDisk(result, mod, normalized(filename));
+      for (const filename of glob.sync(ASSETS_FILENAME_PATTERN_STRICT, { cwd: root, nodir: true, absolute: false, silent: true, strict: false, ignore: WORKSPACE_SCAN_GLOB })) {
+        readDisk(result, mod, path.resolve(root, filename));
       }
       result.scanned.add(root);
     } catch (error) { result.folders.delete(root); logger.warn(`Cannot scan asset symbols in ${root}: ${error}`); }
@@ -237,12 +237,12 @@ export namespace SymbolRegistry {
     scan = (async () => {
       try {
         const files = await new Promise<string[]>((resolve, reject) => glob(ASSETS_FILENAME_PATTERN_STRICT,
-          { cwd: root, nodir: true, absolute: true, strict: false, ignore: WORKSPACE_SCAN_GLOB },
+          { cwd: root, nodir: true, absolute: false, strict: false, ignore: WORKSPACE_SCAN_GLOB },
           (error, files) => error ? reject(error) : resolve(files)));
         for (const filename of files) {
           await new Promise<void>(resolve => setImmediate(resolve));
           if (result.scans.get(root) !== scan) { return; }
-          readDisk(result, mod, normalized(filename));
+          readDisk(result, mod, path.resolve(root, filename));
         }
         if (result.scans.get(root) === scan) { result.scanned.add(root); }
         logger.log(`[scan] Mod symbols: ${Date.now() - started}ms, ${files.length} files (${root}).`);

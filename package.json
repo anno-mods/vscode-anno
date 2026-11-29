@@ -543,10 +543,10 @@
 		}
 	},
 	"bin": {
-		"buildMod": "./out/buildMod.js"
+		"buildMod": "./out/buildmod.js"
 	},
 	"pkg": {
-		"scripts": "out/buildMod.js",
+		"scripts": "out/buildmod.js",
 		"assets": [
 			"external/**/*",
 			"templates/**/*"
