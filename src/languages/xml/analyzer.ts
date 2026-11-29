@@ -1,5 +1,9 @@
 import * as vscode from "vscode";
 import * as path from 'path';
+import { performance } from 'perf_hooks';
+import * as logger from '../../utils/logger';
+import { ModRegistry } from '../../data/modRegistry';
+import * as editor from '../../editor';
 
 import * as decorations from './decorations';
 import * as diagnostics from './diagnostics';
@@ -115,7 +119,7 @@ export function activate(context: vscode.ExtensionContext) {
     if (vscode.window.activeTextEditor?.document === result.document) {
       decorations.refresh(vscode.window.activeTextEditor);
     }
-    diagnostics.refresh(context, result);
+    void Promise.resolve(diagnostics.refresh(context, result)).catch(error => logger.warn(`Cannot update static diagnostics: ${error}`));
   });
 
   const dynamicAnalyzer = new Analyzer<Analysis>(1000,
@@ -123,20 +127,35 @@ export function activate(context: vscode.ExtensionContext) {
     (uri: vscode.Uri) => { life.clear(uri); });
   const allowLiveValidation = (document: vscode.TextDocument) =>
     editorFormats.isPatchXml(document) && editorFormats.allowLiveValidation(document);
+  let firstLiveValidation = true;
+  const scheduledAt = new WeakMap<vscode.TextDocument, number>();
+  const liveRevisions = new WeakMap<vscode.TextDocument, number>();
   dynamicAnalyzer.onAnalyzed((result: Analysis) => {
-    // Settings may have changed while this analysis was queued.
-    if (allowLiveValidation(result.document)) {
-      life.refresh(context, result.document);
-    }
-    else {
-      dynamicAnalyzer.clear(result.document.uri);
-    }
+    void (async () => {
+      const version = result.version, revision = liveRevisions.get(result.document);
+      const game = getForDocument(result.document).version;
+      await ModRegistry.useAsync(editor.getModsFolder({ filePath: result.document.uri.fsPath, version: game }));
+      if (result.document.isClosed || result.document.version !== version || liveRevisions.get(result.document) !== revision) { return; }
+      // Settings may have changed while this analysis was queued.
+      if (allowLiveValidation(result.document)) {
+        if (firstLiveValidation) {
+          firstLiveValidation = false;
+          logger.log(`[startup] First live validation started ${Math.round(performance.now() - (scheduledAt.get(result.document) ?? performance.now()))}ms after scheduling (1000ms debounce).`);
+        }
+        life.refresh(context, result.document);
+      }
+      else {
+        dynamicAnalyzer.clear(result.document.uri);
+      }
+    })().catch(error => logger.warn(`Cannot update live diagnostics: ${error}`));
   });
 
   const scheduleLiveValidation = (document: vscode.TextDocument) => {
+    liveRevisions.set(document, (liveRevisions.get(document) ?? 0) + 1);
     // Includes, dependencies and settings can change without changing this document.
     dynamicAnalyzer.clear(document.uri);
     if (allowLiveValidation(document)) {
+      scheduledAt.set(document, performance.now());
       dynamicAnalyzer.schedule(document);
     }
   };

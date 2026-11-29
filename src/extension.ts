@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { performance } from 'perf_hooks';
 import * as annoContext from './editor/modContext';
 import { registerGuidUtilsProvider } from './features/guidUtilsProvider';
 import * as dds from './tools/dds';
@@ -25,32 +26,44 @@ import * as assetMetadata from './data/assetMetadata';
 
 export function activate(context: vscode.ExtensionContext) {
 	logger.set(channel);
+	const started = performance.now();
+	const phases: string[] = [];
+	const measure = (name: string, action: () => unknown) => {
+		const start = performance.now();
+		action();
+		phases.push(`${name}=${Math.round(performance.now() - start)}ms`);
+	};
 
 	rda.init(context);
 	annomod.init(context.asAbsolutePath);
-	assetMetadata.activate(context);
+	measure('metadata setup', () => assetMetadata.activate(context));
 
 	annoContext.activate(context);
 
 	rdp.init(context.asAbsolutePath('./external/'));
 	dds.init(context.asAbsolutePath('./external/'));
 
-	context.subscriptions.push(...registerGuidUtilsProvider(context));
+	measure('mod and symbol setup', () => context.subscriptions.push(...registerGuidUtilsProvider(context)));
 
-	cfg.activate(context);
-	cf7.activate(context);
-	ifo.activate(context);
-	xml.activate(context);
-	schemas.activate(context);
-	wordSelector.activate(context);
+	measure('language setup', () => {
+		cfg.activate(context);
+		cf7.activate(context);
+		ifo.activate(context);
+		xml.activate(context);
+		schemas.activate(context);
+		wordSelector.activate(context);
+	});
 
-	editor.activate(context);
+	measure('editor setup', () => editor.activate(context));
 	editor.onDidChangeGamePath(() => SymbolRegistry.resetVanilla());
 
-	statusBar.activate(context);
-	autoIncludes.activate(context);
-	toolAvailability.activate(context);
-	commands.registerCommands(context);
+	measure('remaining features', () => {
+		statusBar.activate(context);
+		autoIncludes.activate(context);
+		toolAvailability.activate(context);
+		commands.registerCommands(context);
+	});
+	logger.log(`[startup] Activation: ${Math.round(performance.now() - started)}ms (${phases.join(', ')}). Background loading may still be running.`);
 }
 
 // this method is called when your extension is deactivated

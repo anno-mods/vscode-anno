@@ -14,6 +14,7 @@ import { AssetsTocProvider } from '../languages/xml/outline';
 import * as analyzer from '../languages/xml/analyzer';
 import { provideAssetCompletionItems } from '../languages/xml/assetCompletion';
 import { provideModOpCompletionItems } from '../languages/xml/autoComplete';
+import * as logger from '../utils/logger';
 
 function resolveGuidRange(guid: string) {
   const vanilla = _guidRanges || {};
@@ -144,7 +145,10 @@ async function loadKeywordHelp(context: vscode.ExtensionContext) {
   return _keywordHelp;
 }
 
-export function refreshCustomAssets(document: vscode.TextDocument | undefined): void {
+const refreshes = new WeakMap<vscode.TextDocument, number>();
+let disposed = false;
+
+export async function refreshCustomAssets(document: vscode.TextDocument | undefined): Promise<void> {
   if (!document || !editorFormats.isAnnoXml(document)
     || document.uri.scheme === 'annoasset'
     || document.uri.scheme === 'annodiff') {
@@ -158,33 +162,31 @@ export function refreshCustomAssets(document: vscode.TextDocument | undefined): 
 
   const workspace = vscode.workspace.getWorkspaceFolder(document.uri)?.uri?.fsPath;
   const mods = editor.getModsFolder({ filePath: document.uri.fsPath, version: mod.game });
-  ModRegistry.use(workspace, true);
-  ModRegistry.use(mods);
+  const revision = (refreshes.get(document) ?? 0) + 1;
+  refreshes.set(document, revision);
+  // The current buffer is immediately available; workspace discovery is background work.
+  SymbolRegistry.scanText(mod, document.getText(), document.uri.fsPath);
   watchManifestFolder(workspace);
   watchManifestFolder(mods);
-
-  const dependencies = mod.getAllDependencies();
-  const dependencyMods = [];
-  for (const dependency of dependencies) {
-    const dependencyModinfo = ModRegistry.get(dependency);
-    if (dependencyModinfo) {
-      dependencyMods.push(dependencyModinfo);
-      SymbolRegistry.scanFolder(dependencyModinfo, undefined, document.uri.fsPath);
-      watchModFolder(dependencyModinfo.path);
-    }
-  }
-  SymbolRegistry.scanFolder(mod, document.uri.fsPath, document.uri.fsPath);
-  SymbolRegistry.setModContext(mod, dependencyMods, document.uri.fsPath);
   watchModFolder(mod.path);
-
-  const text = document.getText();
-  SymbolRegistry.scanText(mod, text, document.uri.fsPath);
+  try {
+    await Promise.all([ModRegistry.useAsync(workspace, true), ModRegistry.useAsync(mods)]);
+    if (disposed || document.isClosed || refreshes.get(document) !== revision) { return; }
+    const dependencyMods = mod.getAllDependencies().map(id => ModRegistry.get(id))
+      .filter((dependency): dependency is NonNullable<typeof dependency> => !!dependency);
+    SymbolRegistry.setModContext(mod, dependencyMods, document.uri.fsPath);
+    for (const dependency of dependencyMods) { watchModFolder(dependency.path); }
+    await Promise.all([...dependencyMods, mod].map(dependency => SymbolRegistry.scanFolderAsync(dependency, undefined, document.uri.fsPath)));
+  } catch (error) {
+    logger.warn(`Cannot refresh mod symbols for ${document.fileName}: ${error}`);
+  }
 }
 
 let watchModFolder: (folder: string) => void = () => {};
 let watchManifestFolder: (folder?: string) => void = () => {};
 
 function subscribeToDocumentChanges(context: vscode.ExtensionContext): void {
+  disposed = false;
   const watched = new Set<string>();
   const manifests = new Set<string>();
   const manifestChanged = (filename: string) => {
@@ -242,7 +244,7 @@ function subscribeToDocumentChanges(context: vscode.ExtensionContext): void {
         vscode.workspace.textDocuments.forEach(refreshCustomAssets);
       }
     }),
-    { dispose() { watched.clear(); manifests.clear(); watchModFolder = () => {}; watchManifestFolder = () => {}; } }
+    { dispose() { disposed = true; watched.clear(); manifests.clear(); watchModFolder = () => {}; watchManifestFolder = () => {}; } }
   );
 }
 

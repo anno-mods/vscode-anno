@@ -68,6 +68,8 @@ function harness(initial?: { file?: string, language?: string, scheme?: string, 
   });
   const analyzer = load(require.resolve('../../languages/xml/analyzer'), {
     vscode,
+    '../../editor': { getModsFolder: () => undefined },
+    '../../data/modRegistry': { ModRegistry: { useAsync: async () => {} } },
     './decorations': { refresh(editor: any) { decorated.push(editor.document); } },
     './diagnostics': { clear(uri: any) { staticCleared.push(uri.toString()); }, refresh(_context: unknown, result: any) { staticResults.push(result.document); } },
     './diagnostics/life': { clear(uri: any) { cleared.push(uri.toString()); }, refresh(_context: unknown, document: any) { validated.push(document); } },

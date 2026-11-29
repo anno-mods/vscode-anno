@@ -5,7 +5,7 @@ import * as vm from 'vm';
 import { createRequire } from 'module';
 
 suite('symbol document lifecycle', () => {
-  function harness() {
+  function harness(gate: Promise<void> = Promise.resolve()) {
     const filename = require.resolve('../../features/guidUtilsProvider'), localRequire = createRequire(filename);
     const callbacks = new Map<string, (event: any) => unknown>(), watchers = new Map<string, Map<string, (uri: any) => void>>();
     const calls: any[] = [];
@@ -13,7 +13,7 @@ suite('symbol document lifecycle', () => {
     const own = { path: '/mods/own', id: 'own', game: 7, getAllDependencies: () => ['dependency'] };
     const dependency = { path: '/mods/dependency', id: 'dependency', game: 7 };
     const doc = { fileName: '/mods/own/assets.xml', languageId: 'anno-xml', uri: { fsPath: '/mods/own/assets.xml', scheme: 'file' }, getText: () => '<ModOps/>' };
-    const registry = Object.fromEntries(['scanFolder', 'scanText', 'setModContext', 'refreshFile', 'removeFile', 'closeFile', 'invalidateMod', 'resolve']
+    const registry = Object.fromEntries(['scanFolderAsync', 'scanText', 'setModContext', 'refreshFile', 'removeFile', 'closeFile', 'invalidateMod', 'resolve']
       .map(name => [name, (...args: any[]) => { calls.push([name, ...args]); }]));
     const overrides: any = {
       vscode: { RelativePattern: class { constructor(public base: string, public pattern: string) {} },
@@ -27,7 +27,7 @@ suite('symbol document lifecycle', () => {
           onDidCloseTextDocument: subscribe('close'), onDidDeleteFiles: subscribe('delete'),
           onDidRenameFiles: subscribe('rename'), onDidChangeConfiguration: subscribe('configuration') } },
       '../anno/xml': { ASSETS_FILENAME_PATTERN_STRICT: '**/assets*.xml' },
-      '../data/modRegistry': { ModRegistry: { findMod: () => own, use() {}, get: () => dependency,
+      '../data/modRegistry': { ModRegistry: { findMod: () => own, useAsync: () => gate, get: () => dependency,
         refreshMod: (root: string) => calls.push(['refreshMod', root]) } },
       '../data/symbols': { SymbolRegistry: registry }, '../editor': { getModsFolder: () => undefined,
         getGamePath: () => '/fixture/install', ModContext: { getForDocument: () => ({ version: 7 }) } },
@@ -42,12 +42,14 @@ suite('symbol document lifecycle', () => {
     vm.runInNewContext(fs.readFileSync(filename, 'utf8') + '\nexports.subscribe = subscribeToDocumentChanges; exports.hover = provideHover;',
       { exports, require: (name: string) => name in overrides ? overrides[name] : name.startsWith('.') ? {} : localRequire(name) });
     exports.subscribe({ subscriptions: [] });
-    return { doc, own, dependency, calls, watchers, exports, emit: (name: string, event: any) => callbacks.get(name)!(event) };
+    return { doc, own, dependency, calls, watchers, exports, flush: () => new Promise<void>(resolve => setImmediate(resolve)),
+      emit: (name: string, event: any) => callbacks.get(name)!(event) };
   }
 
-  test('scopes dependency scans to the current source and watches disk changes', () => {
+  test('scopes dependency scans to the current source and watches disk changes', async () => {
     const h = harness(); h.emit('change', { document: h.doc });
-    assert.ok(h.calls.some(call => call[0] === 'scanFolder' && call[1] === h.dependency && call[3] === h.doc.uri.fsPath));
+    await h.flush();
+    assert.ok(h.calls.some(call => call[0] === 'scanFolderAsync' && call[1] === h.dependency && call[3] === h.doc.uri.fsPath));
     assert.ok(h.calls.some(call => call[0] === 'setModContext' && call[1] === h.own));
     const uri = { fsPath: '/mods/dependency/assets_extra.xml' };
     h.watchers.get('/mods/dependency')!.get('change')!(uri);
@@ -56,8 +58,23 @@ suite('symbol document lifecycle', () => {
     assert.deepStrictEqual(h.calls[h.calls.length - 1], ['removeFile', uri.fsPath]);
   });
 
-  test('closes, saves, deletes and renames remove or replace file contributions', () => {
+  test('buffer symbols are immediate while discovery is pending, and closed documents cannot publish old scopes', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    const h = harness(gate);
+    const pending = h.exports.refreshCustomAssets(h.doc);
+    assert.ok(h.calls.some(call => call[0] === 'scanText'));
+    assert.strictEqual(h.calls.some(call => call[0] === 'setModContext'), false);
+    Object.assign(h.doc, { isClosed: true });
+    release();
+    await pending;
+    assert.strictEqual(h.calls.some(call => call[0] === 'scanFolderAsync'), false);
+    assert.strictEqual(h.calls.some(call => call[0] === 'setModContext'), false);
+  });
+
+  test('closes, saves, deletes and renames remove or replace file contributions', async () => {
     const h = harness(); h.emit('change', { document: h.doc });
+    await h.flush();
     h.emit('close', h.doc); assert.deepStrictEqual(h.calls[h.calls.length - 1], ['closeFile', h.doc.uri.fsPath]);
     h.emit('delete', { files: [h.doc.uri] }); assert.deepStrictEqual(h.calls[h.calls.length - 1], ['removeFile', h.doc.uri.fsPath]);
     h.emit('save', h.doc); assert.ok(h.calls.some(call => call[0] === 'closeFile' && call[1] === h.doc.uri.fsPath));
@@ -74,9 +91,10 @@ suite('symbol document lifecycle', () => {
     assert.strictEqual(h.calls.some(call => call[0] === 'resolve'), false);
   });
 
-  test('manifest saves and disk changes refresh the registry before rebuilding scopes', () => {
+  test('manifest saves and disk changes refresh the registry before rebuilding scopes', async () => {
     const h = harness(); h.emit('change', { document: h.doc }); h.calls.length = 0;
     h.emit('save', { uri: { fsPath: '/mods/own/modinfo.json' } });
+    await h.flush();
     assert.deepStrictEqual(h.calls[0], ['refreshMod', '/mods/own']);
     assert.deepStrictEqual(h.calls[1], ['invalidateMod', '/mods/own']);
     assert.ok(h.calls.some(call => call[0] === 'setModContext'));

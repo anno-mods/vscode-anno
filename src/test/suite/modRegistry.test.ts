@@ -15,12 +15,16 @@ suite('mod registry activation safety', () => {
     const filename = require.resolve('../../data/modRegistry');
     const localRequire = createRequire(filename);
     const blocked = new Set<string>();
-    const reads: string[] = [], warnings: string[] = [];
+    const reads: string[] = [], asyncReads: string[] = [], warnings: string[] = [];
     const filesystem = { ...fs, readdirSync(directory: string, options: any) {
       reads.push(directory);
       if (blocked.has(directory)) { const error: any = new Error('permission denied'); error.code = 'EPERM'; throw error; }
       return fs.readdirSync(directory, options);
-    } };
+    }, promises: { ...fs.promises, async readdir(directory: string, options: any) {
+      asyncReads.push(directory);
+      if (blocked.has(directory)) { const error: any = new Error('permission denied'); error.code = 'EPERM'; throw error; }
+      return fs.promises.readdir(directory, options);
+    } } };
     const mocks = {
       fs: filesystem,
       '../utils/logger': { log() {}, warn(message: string) { warnings.push(message); } },
@@ -36,8 +40,8 @@ suite('mod registry activation safety', () => {
       } }, searchModPath: (filename: string) => filename }
     };
     const exports: any = {};
-    vm.runInNewContext(fs.readFileSync(filename, 'utf8'), { exports, require: (name: string) => name in mocks ? mocks[name as keyof typeof mocks] : localRequire(name) });
-    return { registry: exports.ModRegistry, blocked, reads, warnings };
+    vm.runInNewContext(fs.readFileSync(filename, 'utf8'), { exports, setImmediate, require: (name: string) => name in mocks ? mocks[name as keyof typeof mocks] : localRequire(name) });
+    return { registry: exports.ModRegistry, blocked, reads, asyncReads, warnings };
   }
 
   function mod(relative: string, id: string, version = 1) {
@@ -54,6 +58,39 @@ suite('mod registry activation safety', () => {
     }
     assert.deepStrictEqual(h.reads, []);
     assert.strictEqual(h.registry.getModFolder('', 'missing'), undefined);
+  });
+
+  test('background workspace scans yield, share discovery and exclude tooling/output copies', async () => {
+    const h = harness();
+    const source = mod('sources/own', 'own');
+    for (const directory of ['node_modules', '.git', 'build', 'out', 'dist', '.rda-extraction', 'tmp']) {
+      mod(`${directory}/copy`, 'own', 99);
+    }
+    let yielded = false;
+    const tick = new Promise<void>(resolve => setImmediate(() => { yielded = true; resolve(); }));
+    const first = h.registry.useAsync(root, true), second = h.registry.useAsync(root, true);
+    assert.strictEqual(h.registry.get('own'), undefined, 'activation must return before discovery finishes');
+    await Promise.all([first, second, tick]);
+    assert.ok(yielded);
+    assert.deepStrictEqual(h.reads, [], 'no synchronous directory traversal');
+    assert.strictEqual(h.asyncReads.filter(directory => directory === root).length, 1);
+    assert.strictEqual(h.registry.getPath('own'), source);
+    assert.ok(h.asyncReads.every(directory => !directory.includes('node_modules')));
+    // Explicitly selected roots are supported even when their name is excluded from broad discovery.
+    await h.registry.useAsync(path.join(root, 'build'));
+    assert.strictEqual(h.registry.get('own').version.value, 99);
+  });
+
+  test('background discovery isolates unreadable subfolders and retries', async () => {
+    const h = harness(), blocked = mod('blocked/own', 'own');
+    h.blocked.add(path.dirname(blocked));
+    mod('available', 'available');
+    await h.registry.useAsync(root);
+    assert.ok(h.registry.get('available'));
+    assert.strictEqual(h.registry.get('own'), undefined);
+    h.blocked.clear();
+    await h.registry.useAsync(root);
+    assert.strictEqual(h.registry.getPath('own'), blocked);
   });
 
   test('isolates unreadable subfolders and retries after access is restored', () => {

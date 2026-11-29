@@ -11,9 +11,6 @@ external/*
 
 # to be removed eventually
 !external/AnnoFCConverter.exe
-!external/annodiff.exe
-!external/xmltest1800.exe
-!external/xmltest117.exe
 
 # Native tool source/build cache
 /build/

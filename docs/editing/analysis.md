@@ -37,7 +37,7 @@ The live analysis on save still runs annomod to verify patch execution and match
 
 The diff view shows affected assets before and after patching.
 
-![](./images/xmltest-compare.gif)
+![](./images/modop-diff.gif)
 
 There are multiple ways to open the diff view:
 

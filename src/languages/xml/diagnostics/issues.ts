@@ -15,6 +15,7 @@ import * as issues7 from './issues7.json';
 import * as issues8 from './issues8.json';
 import { StaticAnalysis } from '../analyzer';
 import * as modops from '../modops';
+import { ModRegistry } from '../../../data/modRegistry';
 
 export function getIssues(version: anno.GameVersion): IIssueDescription[] {
   return version === anno.GameVersion.Anno7 ? issues7 : version === anno.GameVersion.Anno8 ? issues8 : [];
@@ -160,7 +161,7 @@ function _checkModOps(element: xmldoc.XmlElement, assetsDocument: xml.AssetsDocu
   }
 }
 
-export function refresh(context: vscode.ExtensionContext, parsed: StaticAnalysis): void {
+export async function refresh(context: vscode.ExtensionContext, parsed: StaticAnalysis): Promise<void> {
   if (parsed.gameVersion === anno.GameVersion.Auto) {
     diagnosticsCollection.delete(parsed.document.uri);
     return;
@@ -177,6 +178,8 @@ export function refresh(context: vscode.ExtensionContext, parsed: StaticAnalysis
   const checkFileNames = config.get('checkFileNames');
   const annoRda: string | undefined = config.get('rdaFolder'); // TODO
   const modsFolder = editor.getModsFolder({ filePath: parsed.document.uri.fsPath, version });
+  await ModRegistry.useAsync(modsFolder);
+  if (parsed.document.isClosed || parsed.document.version !== parsed.version) { return; }
 
   const modPaths = anno.searchModPaths(parsed.document.uri.fsPath, modsFolder);
   const modPath = anno.findModRoot(parsed.document.fileName);

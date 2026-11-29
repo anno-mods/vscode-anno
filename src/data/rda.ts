@@ -54,13 +54,17 @@ export function getDatabaseAsync(version: anno.GameVersion, sourceFilePath?: str
     : sourceRevision(version, sourceFilePath);
   const key = JSON.stringify([version, path.resolve(gamePath)]), previous = databases.get(key);
   if (previous?.revision === revision) { return previous.promise; }
+  const started = Date.now();
   const promise = runGameDataJob<GameDatabase>({ type: 'database', version, gamePath, storage: _storageFolder,
     external: _asAbsolutePath('./external'), revision, extracted: editor.isGamePathExtracted(options) });
   databases.set(key, { revision, promise });
   // Bound retained snapshots when switching between installations.
   if (databases.size > 2) { databases.delete(databases.keys().next().value!); }
   const discard = () => { if (databases.get(key)?.promise === promise) { databases.delete(key); } };
-  void promise.then(database => { if (!database.metadata) { discard(); } }, discard);
+  void promise.then(database => {
+    logger.log(`[startup] ${anno.gameVersionName(version)} game database: ${Date.now() - started}ms including worker queue/transfer; worker=${database.durationMs}ms, disk cache=${database.cacheHit ? 'hit' : 'miss'}, assets=${database.assets.length}.`);
+    if (!database.metadata) { discard(); }
+  }, discard);
   return promise;
 }
 

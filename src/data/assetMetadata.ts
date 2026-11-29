@@ -101,7 +101,10 @@ export async function getAssetMetadata(document: vscode.TextDocument): Promise<A
   const context = getForDocument(document);
   const mod = context.modinfo;
   if (!mod?.path) { return metadata; }
-  ModRegistry.use(editor.getModsFolder({ version: context.version, filePath: document.uri.fsPath }));
+  await Promise.all([
+    ModRegistry.useAsync(vscode.workspace.getWorkspaceFolder(document.uri)?.uri.fsPath, true),
+    ModRegistry.useAsync(editor.getModsFolder({ version: context.version, filePath: document.uri.fsPath }))
+  ]);
   const required = mod.getRequiredLoadAfter();
   const dependencies = required.map(id => ModRegistry.get(id)).filter((value): value is anno.ModInfo => !!value);
   const relativePath = sourcePaths(context.version).templates;

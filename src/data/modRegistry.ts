@@ -3,6 +3,7 @@ import * as path from 'path';
 
 import { ModInfo, searchModPath } from '../anno';
 import * as logger from '../utils/logger';
+import { skipWorkspaceDirectory } from './workspaceScan';
 
 export namespace ModRegistry {
   let mods_: { [index: string]: ModInfo } = {};
@@ -10,6 +11,8 @@ export namespace ModRegistry {
   const warnedFolders_ = new Set<string>();
   const candidates_ = new Map<string, { mod: ModInfo; priority: number }>();
   let priority_ = 0;
+  const pending_ = new Map<string, Promise<void>>();
+  let revision_ = 0;
 
   function rootOf(folder: string) {
     try { return fs.realpathSync(folder); } catch { return path.resolve(folder); }
@@ -34,6 +37,7 @@ export namespace ModRegistry {
 
   /** Refresh one physical manifest without replacing a higher-priority copy elsewhere. */
   export function refreshMod(folder: string) {
+    revision_++;
     const root = rootOf(folder), previous = candidates_.get(root);
     let mod: ModInfo | undefined;
     try { mod = ModInfo.read(root, true); } catch { /* Deleted/temporarily invalid manifest. */ }
@@ -82,6 +86,62 @@ export namespace ModRegistry {
     }
   }
 
+  /** Directory I/O yields to the editor; concurrent callers share one scan.
+   * Synchronous consumers retain use() for CLI and explicitly requested commands.
+   */
+  export async function useAsync(folder?: string, prioritize = false): Promise<void> {
+    if (!folder?.trim()) { return; }
+    folder = path.resolve(folder.trim());
+    if (folder === path.parse(folder).root) { return; }
+    try {
+      folder = await fs.promises.realpath(folder);
+      if (folder === path.parse(folder).root || !(await fs.promises.stat(folder)).isDirectory()) { return; }
+    } catch (error: any) {
+      if (error.code !== 'ENOENT' && error.code !== 'ENOTDIR') { scanWarning(folder, error); }
+      return;
+    }
+    if (folders_.has(folder)) { return; }
+    const key = folder;
+    const previous = pending_.get(key);
+    if (previous) { return previous; }
+    const revision = revision_, started = Date.now();
+    const scan = (async () => {
+      let complete = true, directories = 0, manifests = 0;
+      const visited = new Set<string>();
+      const visit = async (directory: string, depth: number): Promise<void> => {
+        try {
+          const real = await fs.promises.realpath(directory);
+          if (real === path.parse(real).root || visited.has(real)) { return; }
+          visited.add(real);
+          const entries = (await fs.promises.readdir(directory, { withFileTypes: true })).sort((a, b) => a.name.localeCompare(b.name));
+          directories++;
+          for (const entry of entries) {
+            const filename = path.join(directory, entry.name);
+            try {
+              if (entry.name === 'modinfo.json' || entry.name === 'modinfo.jsonc') {
+                if (entry.isFile() || entry.isSymbolicLink() && (await fs.promises.stat(filename)).isFile()) {
+                  // Manifest files are small; yield between parsing them, too.
+                  await new Promise<void>(resolve => setImmediate(resolve));
+                  const mod = ModInfo.read(filename);
+                  if (mod) { register(mod, prioritize); manifests++; }
+                }
+              }
+              else if (depth < 3 && !(prioritize && skipWorkspaceDirectory(entry.name))
+                && (entry.isDirectory() || entry.isSymbolicLink() && (await fs.promises.stat(filename)).isDirectory())) {
+                await visit(filename, depth + 1);
+              }
+            } catch (error) { complete = false; scanWarning(filename, error); }
+          }
+        } catch (error) { complete = false; scanWarning(directory, error); }
+      };
+      await visit(key, 0);
+      if (complete && revision === revision_) { folders_.add(key); warnedFolders_.delete(key); }
+      logger.log(`[scan] Mod discovery: ${Date.now() - started}ms, ${directories} directories, ${manifests} manifests (${key}).`);
+    })();
+    pending_.set(key, scan);
+    try { await scan; } finally { if (pending_.get(key) === scan) { pending_.delete(key); } }
+  }
+
   function scan(folder: string, prioritize: boolean) {
     // Match the former glob's root + three directory levels, isolating unreadable
     // subfolders so one optional dependency cannot abort extension activation.
@@ -100,7 +160,8 @@ export namespace ModRegistry {
             if (entry.name === 'modinfo.json' || entry.name === 'modinfo.jsonc') {
               if (entry.isFile() || entry.isSymbolicLink() && fs.statSync(filename).isFile()) { modinfos.push(filename); }
             }
-            else if (depth < 3 && (entry.isDirectory() || entry.isSymbolicLink() && fs.statSync(filename).isDirectory())) {
+            else if (depth < 3 && !(prioritize && skipWorkspaceDirectory(entry.name))
+              && (entry.isDirectory() || entry.isSymbolicLink() && fs.statSync(filename).isDirectory())) {
               visit(filename, depth + 1);
             }
           } catch (error) {

@@ -3,8 +3,11 @@ import * as sax from 'sax';
 import * as glob from 'glob';
 import * as vscode from 'vscode';
 
-import { findModRoot } from '../anno';
+import { findModRoot, GameVersion } from '../anno';
+import * as editor from '../editor';
 import * as logger from '../utils/logger';
+import { skipWorkspaceDirectory } from '../data/workspaceScan';
+import { mayHaveAutoInclude } from '../data/autoIncludeProbe';
 import { parseXml, XmlNode } from '../languages/xml/assetContext';
 
 export interface AutoIncludeBlock {
@@ -27,6 +30,7 @@ function comments(text: string) {
 }
 
 export function hasAutoInclude(text: string): boolean {
+  if (!/auto include/i.test(text)) { return false; }
   return comments(text).some(match => /^<!--\s*auto include\s*:/i.test(match[0]));
 }
 
@@ -165,6 +169,20 @@ export function activate(context: vscode.ExtensionContext) {
   let pending = Promise.resolve();
   let disposed = false;
 
+  const discoverable = (uri: vscode.Uri) => {
+    const workspace = vscode.workspace.getWorkspaceFolder(uri)?.uri;
+    if (workspace && path.relative(workspace.fsPath, uri.fsPath).split(path.sep).slice(0, -1).some(skipWorkspaceDirectory)) { return false; }
+    for (const version of [GameVersion.Anno7, GameVersion.Anno8]) {
+      const options = { uri, version };
+      if (!editor.isGamePathExtracted(options)) { continue; }
+      const gamePath = editor.getGamePath(options);
+      if (!gamePath) { continue; }
+      const relative = path.relative(path.resolve(gamePath), uri.fsPath);
+      if (relative === '' || relative !== '..' && !relative.startsWith('..' + path.sep) && !path.isAbsolute(relative)) { return false; }
+    }
+    return true;
+  };
+
   const remember = (uri: vscode.Uri, text: string) => {
     if (uri.scheme !== 'file') {
       return;
@@ -183,7 +201,9 @@ export function activate(context: vscode.ExtensionContext) {
       remember(uri, open.getText());
       return;
     }
+    if (!discoverable(uri)) { return; }
     try {
+      if (!await mayHaveAutoInclude(uri.fsPath)) { indexes.delete(uri.toString()); return; }
       remember(uri, Buffer.from(await vscode.workspace.fs.readFile(uri)).toString('utf8'));
     }
     catch {
@@ -239,6 +259,7 @@ export function activate(context: vscode.ExtensionContext) {
   };
 
   const discover = async (folder?: vscode.Uri) => {
+    const started = Date.now();
     const files = await vscode.workspace.findFiles(folder ? new vscode.RelativePattern(folder, '**/*.xml') : '**/*.xml');
     for (const uri of files) {
       if (disposed) {
@@ -246,6 +267,7 @@ export function activate(context: vscode.ExtensionContext) {
       }
       await inspect(uri);
     }
+    logger.log(`[scan] Auto-include discovery: ${Date.now() - started}ms, ${files.length} XML paths, ${indexes.size} indexes.`);
     schedule();
   };
 

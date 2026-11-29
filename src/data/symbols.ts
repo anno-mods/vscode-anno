@@ -8,6 +8,7 @@ import * as modContext from '../editor/modContext';
 import { AssetsDocument, ASSETS_FILENAME_PATTERN_STRICT, IAsset } from '../anno/xml';
 import { parseAssetPatchTargets, parseAssetSymbols } from './symbolIndex';
 import * as logger from '../utils/logger';
+import { WORKSPACE_SCAN_GLOB } from './workspaceScan';
 
 type GuidCache = Map<string, IAsset>;
 interface Contribution {
@@ -30,6 +31,8 @@ interface Registry {
   retryAfter?: number;
   files: Map<string, Contribution>;
   folders: Map<string, anno.ModInfo>;
+  scanned: Set<string>;
+  scans: Map<string, Promise<void>>;
   contexts: Map<string, string[]>;
   /** At most three recently used scopes; ordinary files in one mod share a scope. */
   views: Map<string, GuidCache>;
@@ -61,7 +64,7 @@ export namespace SymbolRegistry {
     let result = registries.get(key);
     if (!result) {
       result = { version, source, sourceFilePath, vanilla: new Map(), loaded: false,
-        files: new Map(), folders: new Map(), contexts: new Map(), views: new Map() };
+        files: new Map(), folders: new Map(), scanned: new Set(), scans: new Map(), contexts: new Map(), views: new Map() };
       registries.set(key, result);
     }
     if (sourceFilePath) { result.sourceFilePath = sourceFilePath; }
@@ -212,13 +215,41 @@ export namespace SymbolRegistry {
   export function scanFolder(mod: anno.ModInfo, _exceptFilePath?: string, sourceFilePath?: string) {
     const result = registry(mod.game, sourceFilePath ?? _exceptFilePath);
     const root = normalized(mod.path);
-    if (result.folders.has(root)) { return; }
+    if (result.scanned.has(root)) { return; }
     result.folders.set(root, mod);
     try {
-      for (const filename of glob.sync(ASSETS_FILENAME_PATTERN_STRICT, { cwd: root, nodir: true, absolute: true, silent: true, strict: false })) {
+      for (const filename of glob.sync(ASSETS_FILENAME_PATTERN_STRICT, { cwd: root, nodir: true, absolute: true, silent: true, strict: false, ignore: WORKSPACE_SCAN_GLOB })) {
         readDisk(result, mod, normalized(filename));
       }
+      result.scanned.add(root);
     } catch (error) { result.folders.delete(root); logger.warn(`Cannot scan asset symbols in ${root}: ${error}`); }
+  }
+
+  /** Discover files asynchronously and yield between parsing individual patches. */
+  export async function scanFolderAsync(mod: anno.ModInfo, _exceptFilePath?: string, sourceFilePath?: string): Promise<void> {
+    const result = registry(mod.game, sourceFilePath ?? _exceptFilePath), root = normalized(mod.path);
+    if (result.scanned.has(root)) { return; }
+    const previous = result.scans.get(root);
+    if (previous) { return previous; }
+    result.folders.set(root, mod);
+    const started = Date.now();
+    let scan!: Promise<void>;
+    scan = (async () => {
+      try {
+        const files = await new Promise<string[]>((resolve, reject) => glob(ASSETS_FILENAME_PATTERN_STRICT,
+          { cwd: root, nodir: true, absolute: true, strict: false, ignore: WORKSPACE_SCAN_GLOB },
+          (error, files) => error ? reject(error) : resolve(files)));
+        for (const filename of files) {
+          await new Promise<void>(resolve => setImmediate(resolve));
+          if (result.scans.get(root) !== scan) { return; }
+          readDisk(result, mod, normalized(filename));
+        }
+        if (result.scans.get(root) === scan) { result.scanned.add(root); }
+        logger.log(`[scan] Mod symbols: ${Date.now() - started}ms, ${files.length} files (${root}).`);
+      } catch (error) { logger.warn(`Cannot scan asset symbols in ${root}: ${error}`); }
+    })();
+    result.scans.set(root, scan);
+    try { await scan; } finally { if (result.scans.get(root) === scan) { result.scans.delete(root); } }
   }
 
   /** Replace this file's unsaved contribution; incomplete buffers retain the last valid contribution. */
@@ -262,7 +293,9 @@ export namespace SymbolRegistry {
     const root = normalized(modRoot);
     for (const result of registries.values()) {
       for (const filename of [...result.files.keys()]) { if (within(filename, root)) { result.files.delete(filename); } }
-      for (const folder of [...result.folders.keys()]) { if (within(folder, root)) { result.folders.delete(folder); result.contexts.delete(folder); } }
+      for (const folder of [...result.folders.keys()]) {
+        if (within(folder, root)) { result.folders.delete(folder); result.scanned.delete(folder); result.scans.delete(folder); result.contexts.delete(folder); }
+      }
       invalidate(result);
     }
   }

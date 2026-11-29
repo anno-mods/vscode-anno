@@ -107,6 +107,22 @@ suite('persistent document-scoped symbols', async () => {
     });
   }
 
+  test('background mod scans retain active overlays and skip generated duplicate definitions', async () => {
+    const vanilla = data('vanilla', [{ guid: '1', name: 'Vanilla' }]), h = harness({ 'doc.xml': vanilla });
+    await h.ready(GameVersion.Anno7);
+    const own = mod('own', GameVersion.Anno7);
+    const file = data('own', [{ guid: '2', name: 'Saved' }]);
+    data('own/build', [{ guid: '2', name: 'Generated' }]);
+    h.registry.scanText(own, xml([{ guid: '2', name: 'Unsaved' }]), file, 'doc.xml');
+    let yielded = false;
+    const tick = new Promise<void>(resolve => setImmediate(() => { yielded = true; resolve(); }));
+    await Promise.all([h.registry.scanFolderAsync(own, undefined, 'doc.xml'), h.registry.scanFolderAsync(own, undefined, 'doc.xml'), tick]);
+    assert.ok(yielded);
+    assert.strictEqual(h.registry.resolve('2', GameVersion.Anno7, 'doc.xml').name, 'Unsaved');
+    h.registry.closeFile(file);
+    assert.strictEqual(h.registry.resolve('2', GameVersion.Anno7, 'doc.xml').name, 'Saved');
+  });
+
   test('a changed export revision rebuilds the persistent index at startup', async () => {
     const filename = data('game', [{ guid: '1', template: 'Old' }]), paths = { 'doc.xml': filename };
     await harness(paths).ready();

@@ -77,6 +77,12 @@ Legacy extension-owned XML schema associations are removed automatically. The JS
 
 Configure the game path so the extension can read templates, property definitions and datasets. Parsed metadata is cached in extension storage. On startup and use, source signatures detect changed archives, including newly added Anno 117 patch RDAs, and rebuild only stale caches.
 
+To investigate slow initial performance labels, open **Output → Anno Modding Tools** after reloading VS Code with a patch file active. The `[startup]` lines report synchronous activation phases, background database loading (including disk cache hits), the wait before the first live validation, target resolution/extraction, native validation, and submission of performance labels. Activation timing starts when the extension's `activate` function is entered; it excludes VS Code startup and module loading. Database work runs separately and its duration should not be added to the live-validation duration. Compare a first launch with a subsequent reload to distinguish rebuilding game-data caches from repeated work.
+
+Workspace manifests and mod symbol files are discovered asynchronously; `[scan]` lines report their durations and directory/file counts. Broad workspace discovery skips version-control directories, `node_modules`, build/output directories (`build`, `out`, `dist`, `release`), temporary directories (`tmp`, `temp`), and tool caches such as `.rda-extraction` and `.modcache`. An explicitly selected mod root can still live in one of those directories. Individual mod XML files are parsed between event-loop yields; a particularly large patch can still take time to parse.
+
+Auto-include discovery skips those directories and configured extracted game-data folders. Other closed XML files are streamed in small chunks first; only possible marker matches are read in full. Open documents remain eligible, including unsaved auto-include blocks.
+
 See [Auto Complete](editing/auto-complete.md) and [Syntax and Error Checking](editing/analysis.md) for supported contexts and validation behavior.
 
 ## Recommended Plugins
