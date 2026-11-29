@@ -166,6 +166,8 @@ function findMatches(pattern: string, cwd: string): Promise<string[]> {
 export function activate(context: vscode.ExtensionContext) {
   const indexes = new Map<string, vscode.Uri>();
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let discoveryTimer: ReturnType<typeof setTimeout> | undefined;
+  const discoveryFolders = new Map<string, vscode.Uri>();
   let pending = Promise.resolve();
   let disposed = false;
 
@@ -259,7 +261,7 @@ export function activate(context: vscode.ExtensionContext) {
   };
 
   const discover = async (folder?: vscode.Uri) => {
-    const started = Date.now();
+    if (disposed) { return; }
     const files = await vscode.workspace.findFiles(folder ? new vscode.RelativePattern(folder, '**/*.xml') : '**/*.xml');
     for (const uri of files) {
       if (disposed) {
@@ -267,8 +269,27 @@ export function activate(context: vscode.ExtensionContext) {
       }
       await inspect(uri);
     }
-    logger.log(`[scan] Auto-include discovery: ${Date.now() - started}ms, ${files.length} XML paths, ${indexes.size} indexes.`);
     schedule();
+  };
+
+  const scheduleDiscovery = (uri: vscode.Uri) => {
+    if (disposed || !discoverable(uri) || skipWorkspaceDirectory(path.basename(uri.fsPath))) { return; }
+    // A parent search covers its children, even when create events arrive out of order.
+    const folderKey = key(uri.fsPath);
+    for (const existing of discoveryFolders.keys()) {
+      if (folderKey === existing || folderKey.startsWith(existing + '/')) { return; }
+      if (existing.startsWith(folderKey + '/')) { discoveryFolders.delete(existing); }
+    }
+    discoveryFolders.set(folderKey, uri);
+    if (discoveryTimer) { clearTimeout(discoveryTimer); }
+    discoveryTimer = setTimeout(() => {
+      discoveryTimer = undefined;
+      const folders = [...discoveryFolders.values()];
+      discoveryFolders.clear();
+      pending = pending.then(async () => {
+        for (const folder of folders) { await discover(folder); }
+      }).catch(error => logger.error(`Finding auto includes failed: ${error}`));
+    }, 200);
   };
 
   // Watch all paths because a pattern may include subdirectories or non-XML files.
@@ -284,9 +305,10 @@ export function activate(context: vscode.ExtensionContext) {
   context.subscriptions.push(
     watcher,
     watcher.onDidCreate(uri => {
+      if (disposed || !discoverable(uri)) { return; }
       void Promise.resolve(vscode.workspace.fs.stat(uri)).then(async stat => {
         if (stat.type & vscode.FileType.Directory) {
-          await discover(uri);
+          scheduleDiscovery(uri);
         }
         else {
           changed(uri);
@@ -347,6 +369,8 @@ export function activate(context: vscode.ExtensionContext) {
       if (timer) {
         clearTimeout(timer);
       }
+      if (discoveryTimer) { clearTimeout(discoveryTimer); }
+      discoveryFolders.clear();
       indexes.clear();
     } }
   );
