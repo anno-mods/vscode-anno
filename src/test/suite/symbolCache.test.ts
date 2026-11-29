@@ -209,9 +209,9 @@ suite('persistent document-scoped symbols', async () => {
     await h.ready();
     h.registry.scanText(own, xml([{ guid: '2', baseAsset: '1' }]), file);
     assert.strictEqual(h.registry.resolve('2', GameVersion.Anno8, file).template, 'Old');
-    fs.writeFileSync(vanilla, xml([{ guid: '1', template: 'New' }])); h.registry.resetVanilla();
+    fs.writeFileSync(vanilla, xml([{ guid: '1', template: 'Updated' }])); h.registry.resetVanilla();
     await h.ready();
-    assert.strictEqual(h.registry.resolve('2', GameVersion.Anno8, file).template, 'New');
+    assert.strictEqual(h.registry.resolve('2', GameVersion.Anno8, file).template, 'Updated');
   });
 
   test('missing initial data can recover without a restart and cyclic base chains terminate', async () => {
