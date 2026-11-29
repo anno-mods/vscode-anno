@@ -80,7 +80,7 @@ def windows_native(name, source, destination):
     run(['git', 'submodule', 'update', '--init', '--depth', '1',
          'third_party/pugixml', 'third_party/spdlog', 'third_party/json'], cwd=source,
         log=CACHE / (name + '-dependencies.log'))
-    run(['bazel', 'build', '//cmd/annomod:annomod', '-c', 'opt'], cwd=source,
+    run(['bazelisk', 'build', '//cmd/annomod:annomod', '-c', 'opt'], cwd=source,
         log=CACHE / (name + '-build.log'))
     destination.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(source / 'bazel-bin/cmd/annomod' / (name + '.exe'), destination)
@@ -183,7 +183,7 @@ def main():
     needed = ['git']
     if 'annotex' in selected: needed.append('cmake')
     if 'rdm4' in selected: needed.append('cargo')
-    if any(name == 'annomod' for name in selected): needed.append('bazel' if sys.platform == 'win32' else os.environ.get('CXX', 'c++'))
+    if any(name == 'annomod' for name in selected): needed.append('bazelisk' if sys.platform == 'win32' else os.environ.get('CXX', 'c++'))
     if 'FileDBReader' in selected: needed.append('dotnet')
     for command in needed:
         if shutil.which(command) is None: parser.error(f'Missing build prerequisite: {command}')
