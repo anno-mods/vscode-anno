@@ -139,7 +139,8 @@ suite('template support in the VS Code extension host', () => {
       }
     } finally {
       for (let index = 0; index < keys.length; index++) { await config.update(keys[index], original[index], vscode.ConfigurationTarget.Global); }
-      fs.rmSync(root, { recursive: true, force: true });
+      // Allow transient Windows directory/file-handle races while editor work settles.
+      await fs.promises.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     }
   });
   test('indirect dependency GUIDs are available without leaking the other game', async () => {
@@ -172,7 +173,8 @@ suite('template support in the VS Code extension host', () => {
       assert.ok(!symbols.has('2100000104'), 'the newer 1800 copy must not replace the 117 dependency');
     } finally {
       for (let i = 0; i < keys.length; i++) { await config.update(keys[i], original[i], vscode.ConfigurationTarget.Global); }
-      fs.rmSync(root, { recursive: true, force: true });
+      // Allow transient Windows directory/file-handle races while editor work settles.
+      await fs.promises.rm(root, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
     }
   });
 
