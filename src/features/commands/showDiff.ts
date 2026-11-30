@@ -1,4 +1,5 @@
 import * as fs from 'fs';
+import { GameTarget, describeGameTarget } from '../../tools/gameTarget';
 import * as path from 'path';
 import * as vscode from 'vscode';
 
@@ -12,7 +13,7 @@ import * as annomod from '../../tools/annomod';
 import { ModRegistry } from '../../data/modRegistry';
 
 class DiffRequest {
-  originalPath: string;
+  originalPath: GameTarget;
   patchPath?: string;
   patch?: string;
 
@@ -21,7 +22,7 @@ class DiffRequest {
   originalContent?: string;
   patchedContent?: string;
 
-  public constructor(originalPath: string, modInfo?: anno.ModInfo) {
+  public constructor(originalPath: GameTarget, modInfo?: anno.ModInfo) {
     this.originalPath = originalPath;
     this.modInfo = modInfo;
   }
@@ -48,7 +49,7 @@ class DiffRequest {
     }
   }
 
-  diff(originalPath: string, patchContent: string, patchFilePath: string, modPath: string, modsFolder?: string) {
+  diff(originalPath: GameTarget, patchContent: string, patchFilePath: string, modPath: string, modsFolder?: string) {
     return annomod.diff(originalPath, patchContent, patchFilePath, modPath, modsFolder);
   }
 
@@ -163,11 +164,6 @@ export class ShowDiffCommand {
   }
 
   static async gatherPaths(fileUri: vscode.Uri): Promise<DiffRequest | undefined> {
-    const textEditor = vscode.window.activeTextEditor;
-    if (!textEditor) {
-      return undefined;
-    }
-
     const modPath = anno.findModRoot(fileUri.fsPath);
     const modInfo = anno.ModInfo.read(modPath);
 
@@ -177,13 +173,13 @@ export class ShowDiffCommand {
 
     const version = modInfo?.game ?? anno.GameVersion.Anno7;
 
-    const vanillaAssetsFilePath = rda.getPatchTarget(fileUri.fsPath, version);
+    const vanillaAssetsFilePath = await rda.getPatchTargetAsync(fileUri.fsPath, version, modPath);
     if (!vanillaAssetsFilePath) {
       vscode.window.showWarningMessage(`Unknown target: '${fileUri.fsPath}' (${anno.gameVersionName(version)})`);
       return undefined;
     }
-    if (!fs.existsSync(vanillaAssetsFilePath)) {
-      vscode.window.showWarningMessage(`Can't find target: '${vanillaAssetsFilePath}' (${anno.gameVersionName(version)})`);
+    if (typeof vanillaAssetsFilePath === 'string' && !fs.existsSync(vanillaAssetsFilePath)) {
+      vscode.window.showWarningMessage(`Can't find target: '${describeGameTarget(vanillaAssetsFilePath)}' (${anno.gameVersionName(version)})`);
       return undefined;
     }
 
@@ -202,8 +198,9 @@ export class ShowDiffCommand {
     channel.show();
 
     vscode.commands.executeCommand('vscode.diff',
-      vscode.Uri.parse('annodiff:' + request.originalPath + '?original#' + timestamp),
-      vscode.Uri.parse('annodiff:' + request.patchPath + '?patch#' + timestamp),
+      vscode.Uri.from({ scheme: 'annodiff', path: typeof request.originalPath === 'string'
+        ? vscode.Uri.file(request.originalPath).path : '/' + request.originalPath.path, query: 'original', fragment: timestamp.toString() }),
+      vscode.Uri.from({ scheme: 'annodiff', path: vscode.Uri.file(request.patchPath!).path, query: 'patch', fragment: timestamp.toString() }),
       'Original ↔ Patched');
   }
 }

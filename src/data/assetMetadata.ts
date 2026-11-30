@@ -118,7 +118,7 @@ export async function getAssetMetadata(document: vscode.TextDocument): Promise<A
     dependenciesUncertain: unorderedTemplates || required.missing.length > 0, version: context.version, relativePath,
     sourceSignature: metadataSourceSignature(editor.getGamePath({ version: context.version, filePath: document.uri.fsPath }) ?? '',
       context.version, editor.isGamePathExtracted({ version: context.version, filePath: document.uri.fsPath })),
-    original: () => rda.getAsync(relativePath, context.version, document.uri.fsPath), external: externalFolder,
+    original: () => rda.getTargetAsync(relativePath, context.version, document.uri.fsPath), external: externalFolder,
     storage: storageFolder, documents: vscode.workspace.textDocuments, changed: () => changed.fire(document) });
 }
 

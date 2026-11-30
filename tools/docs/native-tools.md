@@ -1,6 +1,6 @@
 # Native tools
 
-Normal setup downloads the **annomod-tools v3.0.0-alpha.1** bundle containing
+Normal setup downloads the **annomod-tools v3.0.1** bundle containing
 `annomod`, `rdm4-bin` and `annotex`. Python 3 is required to install tools;
 Git, CMake, Rust and a C++ compiler are not required for this path.
 On Windows, run `npm run download` first for the separate texconv editor decoder.
@@ -12,8 +12,7 @@ npm test
 
 The installer checks the release checksum, complete manifest, payload hashes,
 licenses and host architecture. An unavailable release fails explicitly.
-Before publishing v3.0.0-alpha.1, use a locally packaged bundle with its adjacent
-`.sha256` file:
+To test a locally packaged bundle, provide its ZIP and adjacent `.sha256` file:
 
 ```sh
 npm run tools:build -- --tools-archive /path/to/annomod-tools-darwin-arm64.zip
@@ -47,38 +46,35 @@ FC/CF7 and RDP conversion use annomod without .NET. Packaging requires
 Deploy uses `annomod build`, streams diagnostics, and requests cooperative native
 cancellation so converters stop and staging is cleaned before the process exits. See [Deploy Mods](../../docs/tools/deploy.md).
 
+Completion and hover use a compact game-data index. With annomod's `targetVersion: 1`
+capability, validation, diffs, vanilla definitions and template patches read archive
+members directly via `--source`. Older tools and partial-data fallbacks use the
+file cache. Retired layouts are removed automatically; superseded extraction
+caches expire after one day without use, and other extractions after 30 days.
 
 ## Platform releases
 
-`.github/workflows/main.yml` builds and tests three VSIX packages on separate
-runners: `win32-x64`, `darwin-arm64` and `linux-x64`. Intel macOS is not built.
-Every package uses `package.json` unchanged, so the extension ID remains
-`JakobHarder.anno-modding-tools` and all packages have the same version.
-Windows now has an explicit VSIX target as well.
+`.github/workflows/main.yml` builds and tests `win32-x64`, `darwin-arm64` and
+`linux-x64` packages. All use the same extension ID and `package.json` version.
+A matching `vVERSION` tag creates a draft GitHub prerelease with the three VSIX
+files and the Windows command-line package. Branch/PR builds upload artifacts.
 
-The collection job validates the complete set, including each VSIX's identity,
-version, platform and prerelease channel. It uploads a `marketplace-packages`
-artifact. A `v<package.json version>` tag also creates a draft GitHub prerelease
-containing all three VSIX files and the Windows command-line npm package.
-Branch/PR runs only build and upload artifacts. The former `native.yml` jobs
-are consolidated into this workflow.
+- **Stable:** publish a draft as a full GitHub release or promote a prerelease.
+  The workflow rebuilds, tests and validates all packages before Marketplace publishing.
+- **Prerelease:** manually run **Build & Release** on the matching tag with
+  `publish_marketplace` enabled.
 
-Marketplace publishing is prepared but does not run on pushes or tags. To
-publish later, manually run **Build & Release**, select the matching `vVERSION`
-tag and enable `publish_marketplace` (defaults to false). The workflow rebuilds
-and tests that tag on all platforms, validates all packages, then publishes the
-existing VSIX files as prereleases under the same extension version. Publishing
-is sequential, so a Marketplace error can leave some platforms uploaded; there
-is no transactional upload across platforms.
+Marketplace requires distinct numeric versions for prerelease and stable
+packages. A version already published as a prerelease needs a version bump.
+A publishing failure can leave some platforms uploaded.
 
-Before the first Marketplace publish, configure Trusted Publishing for publisher
-`JakobHarder`, repository `anno-mods/vscode-anno`, workflow `main.yml` and GitHub
-environment `marketplace`. The publish job uses `id-token: write` and the current
-`@vscode/vsce` publishing CLI with `--oidc`; it does not use a stored PAT or the
-older CLI used for local packaging. No Marketplace credentials or settings are
-changed by these repository edits. See the [official publishing instructions](https://code.visualstudio.com/api/working-with-extensions/publishing-extension#publish-with-github-actions-and-trusted-publishing).
+Only `jakobharder` can create, move or delete `v*` tags and approve Marketplace
+publishing in the `marketplace` environment, including their own runs.
+Administrator deployment bypass is disabled; administrators can change these settings.
 
-The annomod bundle pin includes native build, archive access, FC and RDP support.
+Trusted Publishing uses publisher `JakobHarder`, repository `anno-mods/vscode-anno`,
+workflow `main.yml` and environment `marketplace`. The job uses `id-token: write`
+and `vsce publish --oidc`. See [Trusted Publishing setup](https://code.visualstudio.com/api/working-with-extensions/publishing-extension#publish-with-github-actions-and-trusted-publishing).
 
 ## Texture conversion
 

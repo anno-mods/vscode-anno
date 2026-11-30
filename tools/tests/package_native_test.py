@@ -33,17 +33,19 @@ class PackageTools(unittest.TestCase):
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_bytes(b'fixture')
 
-    def test_current_tools_package_without_any_other_converter(self):
-        with tempfile.TemporaryDirectory() as temporary:
-            root = Path(temporary)
-            self.fixture(root)
-            with patch.object(package, 'ROOT', root), patch.object(package.sys, 'platform', 'darwin'), patch.object(package.sys, 'argv', ['package-native.py']), patch.object(package.platform, 'machine', return_value='arm64'), patch.object(package.subprocess, 'check_output', side_effect=lambda args, **kwargs: 'rdm4-bin 0.12.0-alpha.1-jakob1' if args[-1] == '--version' else json.dumps({'tool': 'annomod', 'gameDataVersion': 2, 'fcVersion': 1, 'rdpVersion': 1, 'buildVersion': 1, 'games': {'1800': {}, '117': {}}})), patch.object(package.subprocess, 'run') as run, contextlib.redirect_stdout(io.StringIO()):
-                package.main()
-            self.assertEqual(run.call_count, 1)
-            self.assertIn('darwin-arm64', run.call_args.args[0])
-            ignore = (root / 'build/native-tools/package-darwin-arm64.ignore').read_text()
-            self.assertIn('!external/bin/darwin-arm64/annomod\n', ignore)
-            self.assertNotIn('!external/bin/darwin-arm64/**', ignore)
+    def test_requested_channel_packages_without_any_other_converter(self):
+        for channel in ['prerelease', 'release']:
+            with tempfile.TemporaryDirectory() as temporary:
+                root = Path(temporary)
+                self.fixture(root)
+                with patch.object(package, 'ROOT', root), patch.object(package.sys, 'platform', 'darwin'), patch.object(package.sys, 'argv', (['package-native.py'] if channel == 'prerelease' else ['package-native.py', '--channel', 'release'])), patch.object(package.platform, 'machine', return_value='arm64'), patch.object(package.subprocess, 'check_output', side_effect=lambda args, **kwargs: 'rdm4-bin 0.12.0-alpha.1-jakob1' if args[-1] == '--version' else json.dumps({'tool': 'annomod', 'gameDataVersion': 2, 'fcVersion': 1, 'rdpVersion': 1, 'buildVersion': 1, 'games': {'1800': {}, '117': {}}})), patch.object(package.subprocess, 'run') as run, contextlib.redirect_stdout(io.StringIO()):
+                    package.main()
+                self.assertEqual(run.call_count, 1)
+                self.assertEqual('--pre-release' in run.call_args.args[0], channel == 'prerelease')
+                self.assertIn('darwin-arm64', run.call_args.args[0])
+                ignore = (root / 'build/native-tools/package-darwin-arm64.ignore').read_text()
+                self.assertIn('!external/bin/darwin-arm64/annomod\n', ignore)
+                self.assertNotIn('!external/bin/darwin-arm64/**', ignore)
 
     def test_windows_uses_explicit_target_and_only_windows_tools(self):
         with tempfile.TemporaryDirectory() as temporary:

@@ -206,6 +206,22 @@ suite('live validation setting', () => {
     assert.deepStrictEqual(h.validated, [enabled]);
   });
 
+  for (const options of [{ file: 'README.md', language: 'markdown' }, { file: 'notes.txt', language: 'plaintext' }]) {
+    test(`does not run live XML validation for ${options.file} on startup, switch, edit or save (#67)`, async () => {
+      const h = harness(options);
+      await h.flush();
+      const patch = h.document({ file: 'mod/assets.xml' });
+      h.activate(patch);
+      await h.flush();
+      h.activate(h.doc);
+      await h.change(h.doc);
+      await h.save();
+      await h.flush();
+      assert.deepStrictEqual(h.validated, [patch]);
+      assert.strictEqual(h.patchContexts[h.patchContexts.length - 1], false);
+    });
+  }
+
   for (const options of [{ file: 'README.md', language: 'markdown' }, { scheme: 'annoasset7' }]) {
     test(`does not validate ${options.file ?? options.scheme} on startup`, async () => {
       const h = harness(options);

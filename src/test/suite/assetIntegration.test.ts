@@ -6,6 +6,9 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import { SymbolRegistry } from '../../data/symbols';
 import { refreshCustomAssets } from '../../features/guidUtilsProvider';
+import { AssetsDocument } from '../../anno/xml';
+import { GameVersion } from '../../anno/gameVersion';
+import * as staticDiagnostics from '../../languages/xml/diagnostics/issues';
 
 suite('template support in the VS Code extension host', () => {
   test('provides registered completion and diagnostics for both games without an XML extension', async function () {
@@ -178,4 +181,21 @@ suite('template support in the VS Code extension host', () => {
     }
   });
 
+});
+
+
+suite('ordinary document diagnostics (#67)', () => {
+  for (const language of ['markdown', 'plaintext']) {
+    test(`does not report XML errors for ${language} content`, async () => {
+      const document = await vscode.workspace.openTextDocument({ language, content: 'Just ordinary text, without an XML root.' });
+      const assets = AssetsDocument.from(document.getText(), GameVersion.Anno8, document.fileName, false);
+      assert.strictEqual(assets, undefined);
+      // Even a startup scan must clear diagnostics for an unrelated document.
+      staticDiagnostics.diagnosticsCollection.set(document.uri, [new vscode.Diagnostic(new vscode.Range(0, 0, 0, 1), 'stale')]);
+      await staticDiagnostics.refresh({} as vscode.ExtensionContext, {
+        version: document.version, document, gameVersion: GameVersion.Anno8, assets
+      });
+      assert.strictEqual(staticDiagnostics.diagnosticsCollection.get(document.uri)?.length ?? 0, 0);
+    });
+  }
 });

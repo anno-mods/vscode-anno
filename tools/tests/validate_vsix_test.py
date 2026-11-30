@@ -26,11 +26,12 @@ class ValidateVsix(unittest.TestCase):
                       'Version': MANIFEST['version'], 'TargetPlatform': target, **(xml_identity or {})}
         xml_attributes = ' '.join(f'{k}="{v}"' for k, v in attributes.items())
         filename = filename or f'anno-modding-tools-2.4.6-{target}.vsix'
+        channel_property = '' if prerelease is None else f'<Property Id="Microsoft.VisualStudio.Code.PreRelease" Value="{prerelease}"/>'
         with ZipFile(self.root / filename, 'w') as package:
             package.writestr('extension/package.json', json.dumps(identity))
             package.writestr('extension.vsixmanifest', f'''<PackageManifest xmlns="http://schemas.microsoft.com/developer/vsx-schema/2011">
 <Metadata><Identity {xml_attributes}/><Properties>
-<Property Id="Microsoft.VisualStudio.Code.PreRelease" Value="{prerelease}"/>
+{channel_property}
 </Properties></Metadata></PackageManifest>''')
             binary = ('extension/external/annomod.exe' if target == 'win32-x64' else
                       f'extension/external/bin/{target}/annomod')
@@ -46,6 +47,20 @@ class ValidateVsix(unittest.TestCase):
 
     def test_accepts_three_platforms_with_one_identity_and_version(self):
         self.assertEqual(len(validator.validate_packages(self.root, MANIFEST)), 3)
+
+    def test_accepts_stable_packages_with_absent_or_false_prerelease_flags(self):
+        for flag in [None, 'false']:
+            with self.subTest(flag=flag):
+                for target in validator.TARGETS:
+                    self.write(target, prerelease=flag)
+                self.assertEqual(len(validator.validate_packages(self.root, MANIFEST, 'release')), 3)
+
+    def test_stable_release_rejects_even_one_prerelease_package(self):
+        for target in validator.TARGETS:
+            self.write(target, prerelease=None)
+        self.write('linux-x64')
+        with self.assertRaisesRegex(ValueError, 'stable release'):
+            validator.validate_packages(self.root, MANIFEST, 'release')
 
     def test_rejects_missing_platform_and_extra_package(self):
         file = self.root / 'anno-modding-tools-2.4.6-linux-x64.vsix'

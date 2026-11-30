@@ -14,10 +14,10 @@ CACHE = ROOT / 'build/native-tools'
 SOURCES = {
     'rdm4': ('https://github.com/jakobharder/rdm4.git', '7bf3fe772f6a9f3ace091e24666b58094bd5045d'),
     'annotex': ('https://github.com/jakobharder/annotex.git', '0b9798dde50a1c9bd3a7dc430eec451fb63c2b1b'),
-    'annomod': ('https://github.com/jakobharder/anno-mod-loader.git', '090d9fd6972475216fc485d7b15b2d0d8e73f020'),
+    'annomod': ('https://github.com/jakobharder/anno-mod-loader.git', 'c364ce9b077d298f284e49a361602d68dea66d12'),
 }
 
-BUNDLE_VERSION = 'v3.0.0-alpha.1'
+BUNDLE_VERSION = 'v3.0.1'
 
 FLOAT_SOURCE = ('https://github.com/fastfloat/fast_float.git', '00c8c7b0d5c722d2212568d915a39ea73b08b973')
 

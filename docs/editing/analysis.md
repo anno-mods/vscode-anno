@@ -34,7 +34,7 @@ A warning about unresolved mod templates may require saving template files or fi
 
 ## Show Diff
 
-The diff view shows affected assets before and after patching.
+The diff view shows affected assets before and after patching. Other XML files, such as `camera.xml`, show the full document and use the same path relative to the mod’s `data` folder.
 
 ![](./images/modop-diff.gif)
 

@@ -7,7 +7,7 @@ import { prepareEnglishNames } from './assetNames';
 import { deserializeMetadata, parseAssetMetadata, serializeMetadata } from './assetMetadataModel';
 import { validMetadata } from './assetMetadataCache';
 import { runToolSync } from '../tools/runtime';
-import { gameDataTool, nativeGameDataAvailable, requireNativeGameData, readGameFileSync } from '../tools/nativeGameData';
+import { gameDataTool, nativeGameDataAvailable, requireNativeGameData, readGameFileSync, resolveGameTarget } from '../tools/nativeGameData';
 import { prepareVanillaAssets } from './vanillaTemplateBaseline';
 import type { IAsset } from '../anno/xml';
 
@@ -26,7 +26,7 @@ function shareProperties(assets: IAsset[]) {
 }
 
 export type GameDataJob = { type: 'database'; version: number; gamePath: string; storage: string; external: string; revision: string; extracted: boolean }
-  | { type: 'file'; relative: string; version: number; gamePath: string; storage: string; external: string; extracted: boolean };
+  | { type: 'file' | 'target'; relative: string; version: number; gamePath: string; storage: string; external: string; extracted: boolean };
 async function execute(job: GameDataJob): Promise<unknown> {
   if (job.type === 'database') {
     if (!job.extracted) { requireNativeGameData(job.external, job.version); }
@@ -110,7 +110,8 @@ async function execute(job: GameDataJob): Promise<unknown> {
     return { assets: database.assets, metadata: deserializeMetadata(database.metadata), cacheHit, durationMs: Date.now() - started };
   }
   if (job.extracted) { return path.join(job.gamePath, job.relative); }
-  return readGameFileSync(job.external, job.version, job.gamePath, job.relative, job.storage);
+  return job.type === 'target' ? resolveGameTarget(job.external, job.version, job.gamePath, job.relative, job.storage)
+    : readGameFileSync(job.external, job.version, job.gamePath, job.relative, job.storage);
 }
 parentPort?.on('message', async (job: GameDataJob) => {
   try { parentPort!.postMessage({ result: await execute(job) }); }

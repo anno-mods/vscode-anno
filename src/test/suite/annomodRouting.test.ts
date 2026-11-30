@@ -68,13 +68,14 @@ suite('annomod game selection', () => {
           return nativeRequire(name);
         };
         vm.runInNewContext(fs.readFileSync(modulePath, 'utf8'), {
-          exports, require, process: { platform }, console
+          exports, require, process: { platform }, console, Buffer
         }, { filename: modulePath });
         exports.init((relative: string) => path.resolve(root, relative));
         const patch = path.join(modPath, 'assets.xml');
         assert.strictEqual(exports.test(testPath, modPath, patch, tempPath), true);
         exports.show('123', patch, game);
         exports.fetchIssues(patch, modPath, patch, patch, '<ModOps />', undefined);
+        fs.writeFileSync(patch, '<AssetList/>');
         const diff = exports.diff(patch, '<ModOps />', patch, modPath, undefined);
         assert.strictEqual(diff.patched, 'patched');
         assert.strictEqual(diff.original, 'original');

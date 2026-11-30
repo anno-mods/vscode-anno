@@ -1,11 +1,13 @@
 # Change Log
 
-## [Unreleased]
+## 2.5
 
-- Added native XML tools and portable FC/RDP/RDA converters for macOS and Linux
+- Added native mod builds and portable XML, model, texture and FC/RDP/RDA tools for Windows, macOS and Linux
 - Fixed game paths and dependency ZIP extraction on Unix
 - Added Anno 1800 RDA support for installations, archive folders, and extracted data
-- Aligned Anno 1800 settings with Anno 117 using `anno.1800.gamePath`, `anno.1800.modsFolder`, and `anno.1800.autoGuid`; legacy values migrate automatically at their original scope and remain supported
+- Aligned Anno 1800 settings with Anno 117; existing values migrate automatically
+- Read patch targets directly from game archives and evict old file caches
+- Fixed generic XML diffs to use the matching game file and prerequisite patches
 
 ## 2.4
 

@@ -12,7 +12,7 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
-function harness() {
+function harness(version = 7, configured = true, exists = true) {
   const filename = require.resolve('../../languages/xml/diagnostics/life');
   const localRequire = createRequire(filename), exports: any = {};
   const published: any[][] = [], native: any[] = [];
@@ -21,9 +21,10 @@ function harness() {
   const doc = { fileName: uri.fsPath, uri, version: 1, isClosed: false, lineCount: 1, getText: () => '<ModOps/>',
     lineAt: () => ({ text: '<ModOps/>', range: { start: { translate: () => ({}) }, end: { translate: () => ({}) } } }) };
   const overrides: Record<string, any> = {
-    fs: { existsSync: () => true },
-    '../../../anno': { GameVersion: { Anno8: 8 }, findModRoot: () => '/mod', getAssetsXmlPath: () => uri.fsPath, ModInfo: { readVersion: () => 7 } },
-    '../../../editor': { getModsFolder: () => undefined, hasGamePath: () => true },
+    fs: { existsSync: () => exists },
+    '../../../anno': { GameVersion: { Anno8: 8 }, findModRoot: () => '/mod', getAssetsXmlPath: () => uri.fsPath, ModInfo: { readVersion: () => version } },
+    '../../../editor': { getModsFolder: () => undefined, hasGamePath: () => configured,
+      getGamePathSetting: () => version === 8 ? '117.gamePath' : '1800.gamePath' },
     '../../../editor/formats': { isAssetsXml: () => true },
     '../../../data/rda': { getPatchTargetAsync: () => target.promise },
     '../../../tools/annomod': { fetchIssuesAsync: (...args: any[]) => { native.push(args); return issues.promise; } },
@@ -41,6 +42,34 @@ function harness() {
 }
 
 suite('asynchronous live validation', () => {
+  for (const [version, game] of [[7, '1800'], [8, '117']] as const) {
+    for (const configured of [false, true]) {
+      test(`${game} missing ${configured ? 'target' : 'setting'} links to its own game settings (#61)`, async () => {
+        const h = harness(version, configured, false);
+        h.target.resolve(`/empty/${game}/assets.xml`);
+        await h.live.refresh({}, h.doc);
+        const diagnostic = h.published[0][0];
+        assert.strictEqual(diagnostic.code, `anno.${game}.gamePath`);
+        assert.ok(diagnostic.message.includes(configured ? `/empty/${game}/assets.xml` : `anno.${game}.gamePath`));
+        assert.ok(!diagnostic.message.includes(game === '1800' ? 'anno.117' : 'anno.1800'));
+        assert.strictEqual(h.native.length, 0);
+
+        const filename = require.resolve('../../languages/xml/diagnostics/actions');
+        const localRequire = createRequire(filename), exports: any = {};
+        const overrides: Record<string, any> = {
+          vscode: { CodeActionKind: { QuickFix: 'quickfix' }, CodeAction: class { constructor(public title: string) {} } },
+          './life': h.live, './issues': {}, '../../../anno/xml': {},
+          '../../../utils': { removeNulls: (value: unknown) => value !== undefined }, '../../../editor/modContext': {}
+        };
+        vm.runInNewContext(fs.readFileSync(filename, 'utf8'), { exports, require: (name: string) => overrides[name] ?? localRequire(name) }, { filename });
+        const actions = new exports.AssetsCodeActionProvider().provideCodeActions(h.doc, {}, { diagnostics: [diagnostic] }, {});
+        assert.strictEqual(actions.length, 1);
+        assert.strictEqual(actions[0].command.command, 'workbench.action.openSettings');
+        assert.strictEqual(actions[0].command.arguments[0], `anno.${game}.gamePath`);
+      });
+    }
+  }
+
   test('waits for background extraction and native patching before publishing', async () => {
     const h = harness();
     const work = h.live.refresh({}, h.doc);
