@@ -1,6 +1,6 @@
 # Native tools
 
-Normal setup downloads the **annomod-tools v3.0.0-alpha.1** bundle containing
+Normal setup downloads the **annomod-tools v3.0.0-alpha.3** bundle containing
 `annomod`, `rdm4-bin` and `annotex`. Python 3 is required to install tools;
 Git, CMake, Rust and a C++ compiler are not required for this path.
 On Windows, run `npm run download` first for the separate texconv editor decoder.
@@ -12,8 +12,7 @@ npm test
 
 The installer checks the release checksum, complete manifest, payload hashes,
 licenses and host architecture. An unavailable release fails explicitly.
-Before publishing v3.0.0-alpha.1, use a locally packaged bundle with its adjacent
-`.sha256` file:
+To test a locally packaged bundle, provide its ZIP and adjacent `.sha256` file:
 
 ```sh
 npm run tools:build -- --tools-archive /path/to/annomod-tools-darwin-arm64.zip
