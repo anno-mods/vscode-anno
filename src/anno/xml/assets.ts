@@ -12,6 +12,8 @@ export const ASSETS_FILENAME_PATTERN = '**/{assets*,*.include,game/asset/**/*,te
 export interface IAsset {
   guid: string;
   template?: string;
+  /** Vanilla template resolved by the game database; do not follow mod overrides of its base. */
+  templateResolved?: boolean;
   name?: string;
   english?: string;
   modName?: string;
@@ -20,6 +22,10 @@ export interface IAsset {
     line: number;
   }
   baseAsset?: string;
+  /** Serialized properties augment template defaults for capability filtering. */
+  properties?: string[];
+  /** A mod patch may change this asset's effective property capabilities. */
+  capabilitiesUncertain?: boolean;
 }
 
 export type PatchType = 'assets' | 'templates' | 'infotips' | 'texts' | 'generic';
@@ -28,10 +34,11 @@ export function getPatchType(filePath?: string): PatchType {
   if (!filePath) {
     return 'generic';
   }
-  if (path.basename(filePath) === 'assets.xml' || path.basename(filePath) === 'assets_.xml' || filePath.endsWith('.include.xml')) {
+  const filename = path.basename(filePath);
+  if (/^assets(?:_.*)?\.xml$/.test(filename) || filename.endsWith('.include.xml')) {
     return 'assets';
   }
-  else if (path.basename(filePath) === 'templates.xml') {
+  else if (filename === 'templates.xml') {
     return 'templates';
   }
 
@@ -142,7 +149,7 @@ export class AssetsDocument {
 
     const doc = new AssetsDocument(xml, text, game, filePath);
     if (!fast) {
-      doc.indexCloseEnds(text, xml);
+      doc.indexCloseEnds(text);
     }
     return doc;
   }
@@ -282,26 +289,24 @@ export class AssetsDocument {
 
   private _startEndPairs: Map<number, number> = new Map<number, number>();
 
-  private indexCloseEnds(xmlText: string, root: xmldoc.XmlDocument) {
+  private indexCloseEnds(xmlText: string) {
     const parser = sax.parser(true);
     const openStarts: number[] = [];
 
     parser.onopentag = () => {
-      // sax startTagPosition is 1-based index of '<'
-      openStarts.push((parser as any).startTagPosition as number);
+      // Normalize sax's one-based opening position to a zero-based offset.
+      openStarts.push((parser as any).startTagPosition - 1);
     };
     parser.onclosetag = () => {
-      // parser.position is 1-based index AFTER '>' of the closing tag
-      const openStart1 = openStarts.pop()!;
-      const closeAfter1 = parser.position;
-      this._startEndPairs.set(openStart1 - 1, closeAfter1 - 1);
+      // parser.position already is the exclusive end offset, including the final '>'.
+      this._startEndPairs.set(openStarts.pop()!, parser.position);
     };
 
     parser.write(xmlText).close();
   }
 
   public getEndOffset(el: xmldoc.XmlElement): number | undefined {
-    const endOffset = this._startEndPairs.get(el.startTagPosition);
+    const endOffset = this._startEndPairs.get(el.startTagPosition - 1);
     return endOffset != null ? endOffset : undefined;
   }
 }

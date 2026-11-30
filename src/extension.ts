@@ -4,7 +4,8 @@ import { registerGuidUtilsProvider } from './features/guidUtilsProvider';
 import * as dds from './tools/dds';
 import * as rdp from './tools/rdp';
 import * as commands from './features/commands';
-import * as assetsIndex from './features/assetsIndex';
+import * as autoIncludes from './features/autoIncludes';
+import * as toolAvailability from './features/toolAvailability';
 import * as cfg from './languages/cfg';
 import * as cf7 from './languages/cf7';
 import * as ifo from './languages/ifo';
@@ -14,19 +15,22 @@ import * as xml from './languages/xml';
 import * as statusBar from './features/statusBar';
 import * as rda from './data/rda';
 import * as editor from './editor';
-import * as xmltest from './tools/xmltest';
+import * as annomod from './tools/annomod';
 
 import * as logger from './utils/logger';
 import * as channel from './features/channel';
 import { SymbolRegistry } from './data/symbols';
+import * as assetMetadata from './data/assetMetadata';
+import { migrate1800Settings } from './editor/settings';
 
 
-export function activate(context: vscode.ExtensionContext) {
+export async function activate(context: vscode.ExtensionContext) {
 	logger.set(channel);
+	await migrate1800Settings(vscode.workspace, vscode.ConfigurationTarget, logger.warn);
 
 	rda.init(context);
-	xmltest.init(context.asAbsolutePath);
-	SymbolRegistry.init(context.asAbsolutePath('./generated/'));
+	annomod.init(context.asAbsolutePath);
+	assetMetadata.activate(context);
 
 	annoContext.activate(context);
 
@@ -46,7 +50,8 @@ export function activate(context: vscode.ExtensionContext) {
 	editor.onDidChangeGamePath(() => SymbolRegistry.resetVanilla());
 
 	statusBar.activate(context);
-	assetsIndex.activate(context);
+	autoIncludes.activate(context);
+	toolAvailability.activate(context);
 	commands.registerCommands(context);
 }
 

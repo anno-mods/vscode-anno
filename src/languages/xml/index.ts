@@ -9,6 +9,8 @@ import { registerFormatter } from './formatter';
 import { registerAutoClosing } from './autoClosing';
 import * as autoComplete from './autoComplete';
 import * as analyzer from './analyzer';
+import * as assetCompletion from './assetCompletion';
+import * as assetValidation from './assetValidation';
 
 export function activate(context: vscode.ExtensionContext) {
   decorations.activate(context);
@@ -24,4 +26,6 @@ export function activate(context: vscode.ExtensionContext) {
 
   AssetsSymbolProvider.activate(context);
   analyzer.activate(context);
+  assetCompletion.activate(context);
+  assetValidation.activate(context);
 }

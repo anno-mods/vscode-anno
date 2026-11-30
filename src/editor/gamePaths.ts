@@ -1,9 +1,13 @@
 import * as fs from 'fs';
 import * as path from 'path';
+import * as os from 'os';
+import { getSetting } from './settings';
+import { isAnno117ArchivePath, isAnno117Installation, isExtractedAnno117Path } from '../anno/paths';
 import * as vscode from 'vscode';
 
 import * as modContext from './modContext';
 import * as anno from '../anno';
+import { anno1800Archives } from '../data/rdaIndex';
 
 const ANNO8_SEARCH_PATHS = [
   `C:\\Program Files (x86)\\Ubisoft\\Ubisoft Game Launcher\\games\\Anno 117`,
@@ -12,10 +16,21 @@ const ANNO8_SEARCH_PATHS = [
   `D:\\Program Files (x86)\\Ubisoft\\Ubisoft Game Launcher\\games\\Anno 117 - Pax Romana - Demo`
 ]
 
+export interface GamePathOptions {
+  filePath?: string;
+  uri?: vscode.Uri;
+  version?: anno.GameVersion;
+}
+
+function configuration(options?: GamePathOptions) {
+  const uri = options?.uri ?? (options?.filePath ? vscode.Uri.file(options.filePath) : vscode.window?.activeTextEditor?.document.uri);
+  return vscode.workspace.getConfiguration('anno', uri);
+}
+
 export class GamePaths {
   public static activate(context: vscode.ExtensionContext): vscode.Disposable[] {
     vscode.workspace.onDidChangeConfiguration((event) => {
-      if (event.affectsConfiguration('anno.117.gamePath')) {
+      if (event.affectsConfiguration('anno.117.gamePath') || event.affectsConfiguration('anno.rdaFolder') || event.affectsConfiguration('anno.1800.gamePath')) {
         for (let listener of GamePaths._onDidChangeGamePath) {
           listener();
         }
@@ -37,30 +52,30 @@ export class GamePaths {
 
   // modsFolder
 
-  public static getModsFolder(options?: { filePath?: string, version?: anno.GameVersion }): string | undefined {
-    const config = vscode.workspace.getConfiguration('anno');
+  public static getModsFolder(options?: GamePathOptions): string | undefined {
+    const config = configuration(options);
 
     const version = options?.version ?? modContext.getVersion();
 
     if (version === anno.GameVersion.Anno8) {
       const gamePath = config.get<string>('117.gamePath');
-      let modsFolder = config.get<string>('117.modsFolder');
+      const modsFolder = config.get<string>('117.modsFolder')?.trim() || undefined;
       if (!modsFolder && gamePath && GamePaths.isValidGamePath(gamePath, true)) {
         return path.join(gamePath, 'mods');
       }
       return modsFolder;
     }
     else {
-      return config.get<string>('modsFolder');
+      return getSetting<string>(config, '1800.modsFolder')?.trim() || undefined;
     }
   }
 
-  public static ensureModsFolder(options?: { filePath?: string, version?: anno.GameVersion }): boolean {
-    const modsFolder = GamePaths.getModsFolder();
+  public static ensureModsFolder(options?: GamePathOptions): boolean {
+    const modsFolder = GamePaths.getModsFolder(options);
 
     const version = options?.version ?? modContext.getVersion();
-    const pathSetting = (version === anno.GameVersion.Anno8) ? 'anno.117.modsFolder' : 'anno.modsFolder';
-    const settingsFocus = (version === anno.GameVersion.Anno8) ? 'anno.117.gamePath mods' : 'anno.ModsFolder';
+    const pathSetting = (version === anno.GameVersion.Anno8) ? 'anno.117.modsFolder' : 'anno.1800.modsFolder';
+    const settingsFocus = (version === anno.GameVersion.Anno8) ? 'anno.117.gamePath mods' : 'anno.1800.modsFolder';
 
     const exists = modsFolder && fs.existsSync(modsFolder);
 
@@ -121,8 +136,8 @@ export class GamePaths {
 
   // gamePath
 
-  public static getGamePath(options?: { filePath?: string, version?: anno.GameVersion }): string | undefined {
-    const config = vscode.workspace.getConfiguration('anno');
+  public static getGamePath(options?: GamePathOptions): string | undefined {
+    const config = configuration(options);
 
     const version = options?.version ?? modContext.getVersion();
 
@@ -132,28 +147,27 @@ export class GamePaths {
       return gamePath;
     }
     else {
-      throw 'Not implemented';
+      return getSetting<string>(config, '1800.gamePath');
     }
   }
 
-  public static ensureGamePath(options?: { filePath?: string, version?: anno.GameVersion }): boolean {
-    const config = vscode.workspace.getConfiguration('anno');
+  public static ensureGamePath(options?: GamePathOptions): boolean {
+    const config = configuration(options);
     const version = options?.version ?? modContext.getVersion();
 
     let valid = false;
 
     if (version === anno.GameVersion.Anno7) {
-      const annoMods: string | undefined = config.get<string>('rdaFolder');
+      const annoMods: string | undefined = getSetting<string>(config, '1800.gamePath');
 
-      const validPath = annoMods !== undefined && annoMods !== "" && fs.existsSync(annoMods);
-      valid = validPath && fs.existsSync(path.join(annoMods, anno.ANNO7_ASSETS_PATH));
+      valid = !!annoMods && (fs.existsSync(path.join(annoMods, anno.ANNO7_ASSETS_PATH)) || anno1800Archives(annoMods).length > 0);
 
       if (!valid) {
         const goSettings = 'Change Settings';
         (async() => {
-          const chosen = await vscode.window.showErrorMessage("`anno.rdaFolder` is not set up correctly.\n\nIt does not contain `" + anno.ANNO7_ASSETS_PATH + "`.", goSettings);
+          const chosen = await vscode.window.showErrorMessage("`anno.1800.gamePath` is not set up correctly.\n\nChoose extracted data, a folder containing `.rda` files, or an Anno 1800 installation.", goSettings);
           if (chosen === goSettings) {
-            vscode.commands.executeCommand('workbench.action.openSettings', 'anno.rdaFolder');
+            vscode.commands.executeCommand('workbench.action.openSettings', 'anno.1800.gamePath');
           }
         })();
         return false;
@@ -161,10 +175,6 @@ export class GamePaths {
     }
     else if (version === anno.GameVersion.Anno8) {
       const annoMods: string | undefined = config.get<string>('117.gamePath');
-
-      // TODO rda files are not supported yet
-      // const validPath = annoMods !== undefined && annoMods !== "" && fs.existsSync(annoMods);
-      // const validExtractedPath = validPath && fs.existsSync(path.join(annoMods, utils.ANNO8_ASSETS_PATH));
 
       const validGamePath = annoMods !== undefined && annoMods !== "" && GamePaths.isValidGamePath(annoMods);
 
@@ -190,8 +200,8 @@ export class GamePaths {
     return true;
   }
 
-  public static hasGamePath(options?: { filePath?: string, uri?: vscode.Uri, version?: anno.GameVersion }): boolean {
-    const config = vscode.workspace.getConfiguration('anno');
+  public static hasGamePath(options?: GamePathOptions): boolean {
+    const config = configuration(options);
 
     const version = options?.version ?? modContext.getVersion();
 
@@ -200,12 +210,13 @@ export class GamePaths {
       return gamePath !== undefined && gamePath !== "";
     }
     else {
-      return true; // TODO ignore errors for now
+      const rdaFolder = getSetting<string>(config, '1800.gamePath');
+      return rdaFolder !== undefined && rdaFolder !== '';
     }
   }
 
-  public static getGamePathSetting(options?: { filePath?: string, uri?: vscode.Uri, version?: anno.GameVersion }): string {
-    return `117.gamePath`;
+  public static getGamePathSetting(options?: GamePathOptions): string {
+    return (options?.version ?? modContext.getVersion()) === anno.GameVersion.Anno8 ? '117.gamePath' : '1800.gamePath';
   }
 
   static async selectGamePath(fileUri: vscode.Uri) {
@@ -240,7 +251,6 @@ export class GamePaths {
     }
 
     await config.update('117.gamePath', gamePath, vscode.ConfigurationTarget.Global);
-    GamePaths._isGamePathExtracted8 = false;
 
     if (!GamePaths.isValidGamePath(gamePath)) {
       vscode.window.showErrorMessage(
@@ -258,6 +268,17 @@ export class GamePaths {
       }
     }
 
+    const home = os.homedir();
+    const steamFolders = process.platform === 'darwin'
+      ? [path.join(home, 'Library/Application Support/Steam/steamapps/common')]
+      : [path.join(home, '.local/share/Steam/steamapps/common'), path.join(home, '.steam/steam/steamapps/common')];
+    for (const folder of steamFolders) {
+      if (!fs.existsSync(folder)) { continue; }
+      for (const entry of fs.readdirSync(folder, { withFileTypes: true })) {
+        const candidate = path.join(folder, entry.name);
+        if (entry.isDirectory() && isAnno117Installation(candidate)) { return candidate; }
+      }
+    }
     return undefined;
   }
 
@@ -271,35 +292,25 @@ export class GamePaths {
   }
 
   static isValidGamePath(folderPath: string, archiveOnly: boolean = false): boolean {
-    const executable = fs.existsSync(path.join(folderPath, "Bin\\Win64\\Anno117.exe"))
-      || fs.existsSync(path.join(folderPath, "Bin\\Win64\\Anno8.exe"));
-    const config = fs.existsSync(path.join(folderPath, "maindata\\config.rda"));
-
-    const assets = !archiveOnly && fs.existsSync(path.join(folderPath, anno.ANNO8_ASSETS_PATH, 'assets.xml'));
-
-    return assets || (executable && config);
+    return (!archiveOnly && isExtractedAnno117Path(folderPath)) || isAnno117ArchivePath(folderPath);
   }
 
   static isExtractedGamePath(folderPath: string): boolean {
-    return fs.existsSync(path.join(folderPath, anno.ANNO8_ASSETS_PATH, 'assets.xml'));
+    return isExtractedAnno117Path(folderPath);
   }
 
-  static _isGamePathExtracted7: boolean | undefined = undefined;
-  static _isGamePathExtracted8: boolean | undefined = undefined;
-  public static isGamePathExtracted(options?: { filePath?: string, version?: anno.GameVersion }) {
+  public static isGamePathExtracted(options?: GamePathOptions): boolean {
     const version = options?.version ?? modContext.getVersion();
-
     if (version === anno.GameVersion.Anno7) {
-      GamePaths._isGamePathExtracted7 = true;
-      return GamePaths._isGamePathExtracted7;
+      const folder = GamePaths.getGamePath(options);
+      // Preserve the extracted-folder layout, including partial extractions.
+      return !!folder && fs.existsSync(path.join(folder, anno.ANNO7_ASSETS_PATH));
     }
-    else if (version === anno.GameVersion.Anno8) {
-      if (GamePaths._isGamePathExtracted8 === undefined) {
-        const gamePath = GamePaths.getGamePath({ filePath: options?.filePath, version });
-        GamePaths._isGamePathExtracted8 = gamePath !== undefined && GamePaths.isExtractedGamePath(gamePath);
-      }
-      return GamePaths._isGamePathExtracted8;
+    if (version === anno.GameVersion.Anno8) {
+      const gamePath = GamePaths.getGamePath(options);
+      return gamePath !== undefined && GamePaths.isExtractedGamePath(gamePath);
     }
+    return false;
   }
 }
 

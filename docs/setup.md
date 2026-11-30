@@ -1,93 +1,48 @@
-# Detailed Setup
+# Setup
 
-## Configure Path
+## Game Paths
 
-Go into `File` > `Preferences` > `Settings` and search for `anno` to configure the following:
+Open Settings and search for `anno`. Each game has its own settings:
 
-### Anno 117
+| Game | Game Path | Mods Folder |
+| --- | --- | --- |
+| Anno 117 | `anno.117.gamePath` | `anno.117.modsFolder` |
+| Anno 1800 | `anno.1800.gamePath` | `anno.1800.modsFolder` |
 
-- `Anno.117: Game Path`: Path to your Anno installation.
+**Game Path** can point to your game installation, an RDA archive folder, or extracted game data.
 
-  This can be either your normal game installation, with 'bin\win64\Anno117.exe'.
+- **Anno 117:** an installation or archive root contains `maindata/config.rda` and any `maindata/zz_patchfiles_*.rda` files.
+- **Anno 1800:** use the installation containing `maindata/data*.rda`, or a folder of selected `.rda` files.
 
-  E.g. *'C:\Program Files (x86)\Ubisoft\Ubisoft Game Launcher\games\Anno 117'*.
+For example: `C:\Program Files (x86)\Ubisoft\Ubisoft Game Launcher\games\Anno 1800`.
 
-  Alternatively, it can be where you extracted all RDA files using the [RDAExplorer](https://github.com/lysannschlegel/RDAExplorer).
+For extracted data, select the folder containing `data/`, with assets at:
 
-  E.g. *`c:\anno\all-rda`* if you have
-  *`c:\anno\all-rda\data\base\config\export\assets.xml`* in that location.
+| Game | Assets path |
+| --- | --- |
+| Anno 117 | `data/base/config/export/assets.xml` |
+| Anno 1800 | `data/config/export/main/asset/assets.xml` |
 
-- `Anno.117: Mods Folder`: Path to your `mods/` folder to deploy and resolve dependencies.
+Keep extracted data separate from archives: when both are present, extracted data takes precedence.
 
-  Defaults to *'&lt;Game Path&gt;/mods/'*.
+**Mods Folder** is used for deployment and dependency lookup.
+Anno 117 defaults to `<Game Path>/mods/` for installations and archive roots.
+Set it explicitly for Anno 1800 or extracted data.
 
-### Anno 1800
+## Completion and Validation
 
-- `Anno: Rda Folder`: Path to your extracted RDA data.
+Opening a mod workspace configures these features automatically:
 
-  Set it to where you extracted all RDA files using the [RDAExplorer](https://github.com/lysannschlegel/RDAExplorer).
+- JSON completion and validation for `modinfo.json` and `modinfo.jsonc`.
+- **Anno ModOps XML** mode for both games' configuration paths and `*.include.xml` files.
 
-  E.g. *`c:\anno\all-rda`* if you have
-  *`c:\anno\all-rda\data\config\export\main\asset\assets.xml`* in that location.
+The game path is required for template and GUID suggestions. Red Hat XML and XSD files are not required.
 
-- `Anno: Mods Folder`: Path to your `mods/` folder to deploy and resolve dependencies.
+To disable automatic workspace configuration, use `anno.workspaceSchemas` for JSON schemas and `anno.workspaceCustomXmlLanguage` for XML language assignments. Existing language overrides are preserved.
 
-## Syntax Check and Auto Complete
+See [Auto Complete](editing/auto-complete.md) and [Syntax and Error Checking](editing/analysis.md) for usage.
+For command results and errors, open the **Anno Modding Tools** output channel.
 
-The below features are set up for you by default, unless you change their settings.
+## Model Preview
 
-You can change a setting by going to `File` > `Preferences` > `Settings` and then search for the settings key.
-
-### Modinfo.json Schema
-
-The modinfo.json schema enables auto complete and syntax check.
-
-It is automatically added your workspace settings file `.vscode/settings.json`, unless you deactivate it under `anno.workspace.setModinfoSchema`.
-
-By default, it has the following content:
-
-```json
-"json.schemas": [
-  {
-    "fileMatch": [
-      "/modinfo.json"
-    ],
-    "url": "https://raw.githubusercontent.com/anno-mods/vscode-anno/main/languages/modinfo-schema.json"
-  }
-]
-```
-
-### XML Patch Schema
-
-The XML patch schema enables partial auto complete and syntax check for XML ModOp patches.
-
-It is automatically added your workspace settings file `.vscode/settings.json`, unless you deactivate it under `anno.workspace.setXmlSchema`.
-
-By default, it has the following content:
-
-```json
-"xml.fileAssociations": [
-  {
-    "pattern": "{assets*,*.include}.xml",
-    "systemId": "https://raw.githubusercontent.com/anno-mods/vscode-anno/main/generated/assets.xsd"
-  }
-]
-```
-
-You need to install the [XML Language Support by Red Hat](https://marketplace.visualstudio.com/items?itemName=redhat.vscode-xml) extension.
-
-*Note: If you want to force updates for auto-completion delete 'C:\\Users\\<user>\\.lemminx' and re-open VSCode.*
-
-## Recommended Plugins
-
-### XML
-
-In Anno 1800 mode, auto completion and other XML features work only in combination with a plugin that supports XSD validation.
-
-[XML Language Support by Red Hat](https://marketplace.visualstudio.com/items?itemName=redhat.vscode-xml)
-
-### glTF Tools
-
-There's a plugin that can preview glTF models which can be useful if you work with the glTF based Blender import/export tools.
-
-[glTF Tools](https://marketplace.visualstudio.com/items?itemName=cesium.gltf-vscode)
+[glTF Tools](https://marketplace.visualstudio.com/items?itemName=cesium.gltf-vscode) can preview exported glTF models in VS Code.

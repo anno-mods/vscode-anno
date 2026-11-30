@@ -2,7 +2,16 @@
 
 ## [Unreleased]
 
-- `assets__index.xml` files are kept up to date automatically: new files and sub indexes are added (alphabetically or at the end), deleted files are removed, renamed and moved files are updated with a notification (see `anno.assetsIndex.*` settings)
+- Added native XML tools and portable FC/RDP/RDA converters for macOS and Linux
+- Fixed game paths and dependency ZIP extraction on Unix
+- Added Anno 1800 RDA support for installations, archive folders, and extracted data
+- Aligned Anno 1800 settings with Anno 117 using `anno.1800.gamePath`, `anno.1800.modsFolder`, and `anno.1800.autoGuid`; legacy values migrate automatically at their original scope and remain supported
+
+## 2.4
+
+- Added `assets.xml` auto include feature
+- Anno 117: Use modinfo option defaults in patch tests and previews
+- Removed support for `src` in modinfo files
 - Improved responsiveness of diagnostics and outline
 - Outline improvements
   - Vanilla assets now show a property list
@@ -15,6 +24,7 @@
   - Quickfix to remove `/Values` in short ModOps and after `@GUID`
 - Show tooltip when hovering over `@GUID` in paths
 - Fixed show diff troubles with empty ModOps
+- Fixed RDP to XML conversion
 
 ## 2.3
 

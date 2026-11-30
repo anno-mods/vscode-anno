@@ -68,20 +68,7 @@ export namespace Loca {
       }
     });
 
-    // this.recursiveUpdateTexts(english, texts);
-    let content = english.toString({ compressed: true, preserveWhitespace: true, html: false });
-
-    // xmldoc automatically escapes texts, but we want the original text there
-    content = unescapeAll(content);
-
-    // update includes
-    const language = path.basename(targetPath, path.extname(targetPath));
-    content = content.replace(/texts_english/g, language);
-
-    // give me space before />
-    content = content.replace(/[^\s](\/>)/g, (match) => match.replace('\/>', ' \/>'));
-
-    fs.writeFileSync(targetPath, content, 'utf-8');
+    writeTexts(english, targetPath);
   }
 
   export function importTexts(templatePath: string, targetPath: string, texts?: Loca.Texts) : number {
@@ -93,17 +80,6 @@ export namespace Loca {
 
     const english = new xmldoc.XmlDocument(escapeContents(fs.readFileSync(templatePath, 'utf-8')));
 
-    // const getIndentation = (node: xmldoc.XmlNode) => {
-    //   if (node.type !== 'text') {
-    //     return '';
-    //   }
-
-    //   const pos = node.text.lastIndexOf('\n');
-    //   const indent = node.text.substring(pos + 1);
-    //   const newline = (pos > 0 && node.text[pos - 1] === '\r') ? node.text.substring(pos - 1, pos + 1) : node.text.substring(pos, pos + 1);
-    //   return newline + indent;
-    // };
-
     Loca.executeOnTexts(english, (guid: string, textNode: xmldoc.XmlTextNode, textElement: xmldoc.XmlElement, parentElement: xmldoc.XmlElement) => {
       if (guid && texts[guid]) {
         // translation available
@@ -111,41 +87,10 @@ export namespace Loca {
           textNode.text = texts[guid].text;
           importCount++;
         }
-
-        // TODO remove TODO comments
-        // const comments = texts[guid].comments;
-        // if (comments) {
-        //   parentElement.children.splice(1, 0, 
-        //     ...comments.flatMap(e => [
-        //       new xmldoc.XmlCommentNode(e), new xmldoc.XmlTextNode(getIndentation(parentElement.children[0])) 
-        //     ])
-        //   );
-        // }
       }
-      // else if (guid && textElement) {
-      //   // valid new text
-      //   // const position = parentElement.children.indexOf(textElement);
-      //   parentElement.children.splice(1, 0, 
-      //     new xmldoc.XmlCommentNode(" TODO translation "),
-      //     new xmldoc.XmlTextNode(getIndentation(parentElement.children[0])));
-      // }
     });
 
-    // this.recursiveUpdateTexts(english, texts);
-    let content = english.toString({ compressed: true, preserveWhitespace: true, html: false });
-
-    // xmldoc automatically escapes texts, but we want the original text there
-    content = unescapeAll(content);
-
-    // update includes
-    // TODO
-    const language = path.basename(targetPath, path.extname(targetPath));
-    content = content.replace(/texts_english/g, language);
-
-    // give me space before />
-    content = content.replace(/[^\s](\/>)/g, (match) => match.replace('\/>', ' \/>'));
-
-    fs.writeFileSync(targetPath, content, 'utf-8');
+    writeTexts(english, targetPath);
 
     return importCount;
   }
@@ -174,13 +119,14 @@ export namespace Loca {
   }
 
   export function getModOpGuid(node: xmldoc.XmlElement) {
+    if (/^\d+$/.test(node.attr.GUID ?? '')) { return node.attr.GUID; }
     const pathAttr = node.attr.Path;
     if (!pathAttr) {
       return undefined;
     }
-    const match = pathAttr.match(/\[GUID='(\d+)'\]/);
+    const match = pathAttr.match(/\[\s*GUID\s*=\s*(['"])(\d+)\1\s*\]/);
     if (match && match.length > 1) {
-      return match[1];
+      return match[2];
     }
 
     return undefined;
@@ -198,6 +144,24 @@ export namespace Loca {
 
       return after;
     });
+  }
+
+  function writeTexts(document: xmldoc.XmlDocument, targetPath: string) {
+    const language = path.basename(targetPath).replace(/(?:\.include)?\.xml$/i, '');
+    const updateIncludes = (node: xmldoc.XmlNode) => {
+      if (node.type !== 'element') { return; }
+      if (node.name === 'Include' && node.attr.File) {
+        node.attr.File = node.attr.File.replace(/texts_english(?=[._/-]|$)/g, language);
+      }
+      node.children.forEach(updateIncludes);
+    };
+    updateIncludes(document);
+    let content = document.toString({ compressed: true, preserveWhitespace: true, html: false });
+    // escapeContents protects game text as literal source. Restore that layer only
+    // inside Text values; XML attribute entities must remain escaped.
+    content = content.replace(/<Text>([^<]*)<\/Text>/g, (_match, text: string) => `<Text>${unescapeAll(text)}</Text>`);
+    content = content.replace(/[^\s](\/>)/g, match => match.replace('/>', ' />'));
+    fs.writeFileSync(targetPath, content, 'utf8');
   }
 
   function unescapeAll(content: string) {

@@ -1,0 +1,157 @@
+{
+  "formatVersion": 1,
+  "anno": 7,
+  "modId": [
+    "jakob-modular-factories",
+    "jakob_compact_menus",
+    "jakob_pescatarians",
+    "jakob_terraced_houses",
+    "merge-tabs-jakob",
+    "ow-commercial-jakob",
+    "ow-seafood-jakob",
+    "ow-tea-jakob",
+    "ow-vegetables-jakob"
+  ],
+  "extensions": [
+    {
+      "property": "ConstructionCategory",
+      "path": [
+        "BuildingList"
+      ],
+      "fields": [
+        {
+          "name": "City",
+          "dataType": "String",
+          "allowEmpty": true,
+          "description": "Empty menu-alignment marker used by Compact Build Menus and Merge Tabs."
+        },
+        {
+          "name": "CompactAdministration",
+          "dataType": "String",
+          "allowEmpty": true,
+          "description": "Empty menu-alignment marker used by Compact Build Menus and Merge Tabs."
+        },
+        {
+          "name": "CompactBasicFood",
+          "dataType": "String",
+          "allowEmpty": true,
+          "description": "Empty menu-alignment marker used by Compact Build Menus and Merge Tabs."
+        },
+        {
+          "name": "CompactBuilding",
+          "dataType": "Asset",
+          "neededProperty": "ConstructionCategory;ProductionChain;Building;Tree",
+          "description": "Alternative building reference used by Compact Build Menus to keep an entry out of the original group."
+        },
+        {
+          "name": "CompactCulture",
+          "dataType": "String",
+          "allowEmpty": true,
+          "description": "Empty menu-alignment marker used by Compact Build Menus and Merge Tabs."
+        },
+        {
+          "name": "CompactDefense",
+          "dataType": "String",
+          "allowEmpty": true,
+          "description": "Empty menu-alignment marker used by Compact Build Menus and Merge Tabs."
+        },
+        {
+          "name": "CompactEducation",
+          "dataType": "String",
+          "allowEmpty": true,
+          "description": "Empty menu-alignment marker used by Compact Build Menus and Merge Tabs."
+        },
+        {
+          "name": "CompactEntertainment",
+          "dataType": "String",
+          "allowEmpty": true,
+          "description": "Empty menu-alignment marker used by Compact Build Menus and Merge Tabs."
+        },
+        {
+          "name": "CompactFood",
+          "dataType": "String",
+          "allowEmpty": true,
+          "description": "Empty menu-alignment marker used by Compact Build Menus and Merge Tabs."
+        },
+        {
+          "name": "CompactHide",
+          "dataType": "String",
+          "allowEmpty": true,
+          "description": "Empty menu-alignment marker used by Compact Build Menus and Merge Tabs."
+        },
+        {
+          "name": "CompactInstitution",
+          "dataType": "String",
+          "allowEmpty": true,
+          "description": "Empty menu-alignment marker used by Compact Build Menus and Merge Tabs."
+        },
+        {
+          "name": "CompactMall",
+          "dataType": "String",
+          "allowEmpty": true,
+          "description": "Empty menu-alignment marker used by Compact Build Menus and Merge Tabs."
+        },
+        {
+          "name": "CompactMarket",
+          "dataType": "String",
+          "allowEmpty": true,
+          "description": "Empty menu-alignment marker used by Compact Build Menus and Merge Tabs."
+        },
+        {
+          "name": "CompactOrchard",
+          "dataType": "String",
+          "allowEmpty": true,
+          "description": "Empty menu-alignment marker used by Compact Build Menus and Merge Tabs."
+        },
+        {
+          "name": "CompactPost",
+          "dataType": "String",
+          "allowEmpty": true,
+          "description": "Empty menu-alignment marker used by Compact Build Menus and Merge Tabs."
+        },
+        {
+          "name": "CompactReligion",
+          "dataType": "String",
+          "allowEmpty": true,
+          "description": "Empty menu-alignment marker used by Compact Build Menus and Merge Tabs."
+        },
+        {
+          "name": "CompactResidence",
+          "dataType": "String",
+          "allowEmpty": true,
+          "description": "Empty menu-alignment marker used by Compact Build Menus and Merge Tabs."
+        },
+        {
+          "name": "CompactStreet",
+          "dataType": "String",
+          "allowEmpty": true,
+          "description": "Empty menu-alignment marker used by Compact Build Menus and Merge Tabs."
+        },
+        {
+          "name": "CompactTourist",
+          "dataType": "String",
+          "allowEmpty": true,
+          "description": "Empty menu-alignment marker used by Compact Build Menus and Merge Tabs."
+        },
+        {
+          "name": "CompactVenue",
+          "dataType": "String",
+          "allowEmpty": true,
+          "description": "Empty menu-alignment marker used by Compact Build Menus and Merge Tabs."
+        },
+        {
+          "name": "CompactWarehouse",
+          "dataType": "String",
+          "allowEmpty": true,
+          "description": "Empty menu-alignment marker used by Compact Build Menus and Merge Tabs."
+        },
+        {
+          "name": "Secondary",
+          "dataType": "String",
+          "allowEmpty": true,
+          "description": "Empty menu-alignment marker used by Compact Build Menus and Merge Tabs."
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,92 @@
+/* eslint-disable @typescript-eslint/naming-convention */
+import * as assert from 'assert';
+import * as fs from 'fs';
+import * as path from 'path';
+import * as vm from 'vm';
+import { createRequire } from 'module';
+import { TestCancellationTokenSource } from '../cancellation';
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>(done => { resolve = done; });
+  return { promise, resolve };
+}
+
+function harness() {
+  const filename = require.resolve('../../languages/xml/diagnostics/life');
+  const localRequire = createRequire(filename), exports: any = {};
+  const published: any[][] = [], native: any[] = [];
+  const target = deferred<string>(), issues = deferred<any[]>();
+  const uri = { fsPath: '/mod/assets.xml', toString: () => '/mod/assets.xml' };
+  const doc = { fileName: uri.fsPath, uri, version: 1, isClosed: false, lineCount: 1, getText: () => '<ModOps/>',
+    lineAt: () => ({ text: '<ModOps/>', range: { start: { translate: () => ({}) }, end: { translate: () => ({}) } } }) };
+  const overrides: Record<string, any> = {
+    fs: { existsSync: () => true },
+    '../../../anno': { GameVersion: { Anno8: 8 }, findModRoot: () => '/mod', getAssetsXmlPath: () => uri.fsPath, ModInfo: { readVersion: () => 7 } },
+    '../../../editor': { getModsFolder: () => undefined, hasGamePath: () => true },
+    '../../../editor/formats': { isAssetsXml: () => true },
+    '../../../data/rda': { getPatchTargetAsync: () => target.promise },
+    '../../../tools/annomod': { fetchIssuesAsync: (...args: any[]) => { native.push(args); return issues.promise; } },
+    vscode: {
+      CancellationTokenSource: TestCancellationTokenSource,
+      window: { createTextEditorDecorationType: () => ({}) },
+      workspace: { getConfiguration: () => ({ get: () => 80 }) },
+      languages: { createDiagnosticCollection: () => ({ set: (_uri: unknown, items: any[]) => published.push(items), delete() {} }) },
+      ThemeColor: class {}, Range: class {}, DiagnosticSeverity: { Error: 0, Warning: 1 },
+      Diagnostic: class { constructor(public range: unknown, public message: string) {} }
+    }
+  };
+  vm.runInNewContext(fs.readFileSync(filename, 'utf8'), { exports, require: (name: string) => overrides[name] ?? localRequire(name) }, { filename });
+  return { live: exports, doc, target, issues, published, native };
+}
+
+suite('asynchronous live validation', () => {
+  test('waits for background extraction and native patching before publishing', async () => {
+    const h = harness();
+    const work = h.live.refresh({}, h.doc);
+    assert.strictEqual(h.native.length, 0);
+    h.target.resolve('/vanilla/assets.xml');
+    await new Promise<void>(resolve => setImmediate(resolve));
+    assert.strictEqual(h.native.length, 1);
+    assert.strictEqual(h.published.length, 0);
+    h.issues.resolve([]);
+    await work;
+    assert.strictEqual(h.published.length, 1);
+  });
+
+  test('clearing during extraction prevents native work and stale results', async () => {
+    const h = harness();
+    const work = h.live.refresh({}, h.doc);
+    h.live.clear(h.doc.uri);
+    h.target.resolve('/vanilla/assets.xml');
+    await work;
+    assert.strictEqual(h.native.length, 0);
+    assert.strictEqual(h.published.length, 0);
+  });
+
+  test('clearing during patching cancels the child and suppresses diagnostics', async () => {
+    const h = harness();
+    h.target.resolve('/vanilla/assets.xml');
+    const work = h.live.refresh({}, h.doc);
+    await new Promise<void>(resolve => setImmediate(resolve));
+    const token = h.native[0][6];
+    h.live.clear(h.doc.uri);
+    assert.strictEqual(token.isCancellationRequested, true);
+    h.issues.resolve([]);
+    await work;
+    assert.strictEqual(h.published.length, 0);
+  });
+
+  test('editing or closing during patching discards the old result', async () => {
+    for (const change of ['edit', 'close']) {
+      const h = harness();
+      h.target.resolve('/vanilla/assets.xml');
+      const work = h.live.refresh({}, h.doc);
+      await new Promise<void>(resolve => setImmediate(resolve));
+      if (change === 'edit') { h.doc.version++; } else { h.doc.isClosed = true; }
+      h.issues.resolve([]);
+      await work;
+      assert.strictEqual(h.published.length, 0);
+    }
+  });
+});

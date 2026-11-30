@@ -14,13 +14,12 @@
   - Annotations: Inline asset name display next to GUIDs
   - Definitions: Jump to asset (vanilla or modded).<br/>
     _`Ctrl+T` > type name; or right click on GUID > `Go to Definition`_
-  - Name to GUID conversion and auto GUID counter. _`Ctrl+Space`_
-  - XML auto completion (only Anno 1800)
+  - GUID suggestions and auto GUID counter. _`Ctrl+Space`_
 
 ### Syntax and Error Checking
 
   - Modinfo.json syntax analysis
-  - XML syntax analysis using Red Hat XML (only Anno 1800)
+  - Template-aware XML completion and syntax validation for Anno 117 and Anno 1800
   - Live patch error and performance analysis
   - Missing filename check
 

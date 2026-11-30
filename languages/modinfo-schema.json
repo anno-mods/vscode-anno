@@ -32,6 +32,7 @@
         "OptionalDependencies": { "$ref": "#/definitions/DevDependencies" },
         "out": { "$ref": "#/definitions/DevTargetPath" },
         "bundle": { "$ref": "#/definitions/DevBundle" },
+        "Development": { "$ref": "#/definitions/Development" },
 
         "Description": { "$ref": "#/definitions/Description" },
         "KnownIssues": { "$ref": "#/definitions/KnownIssues" },
@@ -146,16 +147,7 @@
           }
         },
 
-        "Development": {
-          "type": "object",
-          "description": "Properties for development purposes.",
-          "additionalProperties": false,
-          "properties": {
-            "Dependencies": { "$ref": "#/definitions/DevDependencies" },
-            "DeployPath": { "$ref": "#/definitions/DevTargetPath" },
-            "Bundle": { "$ref": "#/definitions/DevBundle" }
-          }
-        },
+        "Development": { "$ref": "#/definitions/Development" },
 
         "Difficulty": {
           "description": "Define how the mod changes difficulty\n\"cheat\": e.g. no construction costs\n\"easier\": makes the game easier, e.g. reduced needs consumption\n\"unchanged\": is balanced similar as the vanilla game\n\"harder\": makes the game harder",
@@ -233,8 +225,8 @@
                   "type": "object",
                   "properties": {
                     "default": {
-                      "description": "Default to be used when there's no user choice yet.",
-                      "type": [ "string", "number", "boolean" ]
+                      "description": "Default to be used when there's no user choice yet. Quote numeric defaults as strings.",
+                      "type": [ "string", "boolean" ]
                     }
                   },
                   "required": [ "default" ]
@@ -393,9 +385,19 @@
         "Taiwanese": { "type": [ "string", "null" ] }
       }
     },
+    "Development": {
+      "type": "object",
+      "description": "Properties for development purposes.",
+      "additionalProperties": false,
+      "properties": {
+        "Dependencies": { "$ref": "#/definitions/DevDependencies" },
+        "DeployPath": { "$ref": "#/definitions/DevTargetPath" },
+        "Bundle": { "$ref": "#/definitions/DevBundle" }
+      }
+    },
     "DevTargetPath": {
       "description": "Development: Target path for mod deployment.\nDefault is `${annoMods}/${modName}`.",
-      "markdownDescription": "*Development*: Target path for mod deployment.\n\nDefault is `${annoMods}/${modName}`.\n\n[More about Deploy](https://github.com/anno-mods/vscode-anno/blob/main/doc/annomod.md#build-and-deploy-mods)",
+      "markdownDescription": "*Development*: Target path for mod deployment.\n\nDefault is `${annoMods}/${modName}`.\n\n[More about Deploy](https://anno-mods.github.io/vscode-anno/tools/deploy/)",
       "type": "string"
     },
     "DevDependencies": {
@@ -408,7 +410,7 @@
     },
     "DevBundle": {
       "description": "Development: List of mods that should be included as a sub mod.",
-      "markdownDescription": "*Development:* List of mods that should be included as a sub mod.\n\n[More about Deploy](https://github.com/anno-mods/vscode-anno/blob/main/doc/annomod.md#build-and-deploy-mods)",
+      "markdownDescription": "*Development:* List of mods that should be included as a sub mod.\n\n[More about Deploy](https://anno-mods.github.io/vscode-anno/tools/deploy/)",
       "type": "array",
       "items": {
         "$ref": "#/definitions/FolderOrUrl"

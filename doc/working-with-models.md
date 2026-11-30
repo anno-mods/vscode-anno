@@ -1,6 +1,10 @@
 # Working with Models
 
 This extension uses [rdm4](https://github.com/lukts30/rdm4) in the background to do the conversion from glTF to RDM.
+One upstream binary handles ordinary models, animations and plants on Windows
+x64, macOS ARM64 and Linux x64. Plants selected by `plantPattern` require glTF
+`COLOR_0` and `COLOR_1` vertex colors. The former fake-plant conversion from skin
+weights is retired; export both color attributes when updating older models.
 
 Most of the conversion magic on top is based on naming conventions.
 

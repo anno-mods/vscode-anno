@@ -1,3 +1,4 @@
+import { getSetting } from '../../editor/settings';
 import * as vscode from 'vscode';
 import * as minimatch from 'minimatch';
 
@@ -20,10 +21,6 @@ export function activate(context: vscode.ExtensionContext) {
 
     const tagName = match[1];
     const filePathValue = match[2];
-    if (tagName === 'DetailMap') {
-      console.log(tagName);
-      console.log(filePathValue);
-    }
 
     let checked;
     const tagContentSame = (tagName == filePathValue);
@@ -52,8 +49,8 @@ export function activate(context: vscode.ExtensionContext) {
 
     const config = vscode.workspace.getConfiguration('anno');
     const checkFileNames = vscode.workspace.getConfiguration('anno', doc.uri).get('checkFileNames');
-    const annoRda: string | undefined = config.get('rdaFolder');
-    const modsFolder: string | undefined = config.get('modsFolder');
+    const annoRda: string | undefined = getSetting<string>(config, '1800.gamePath');
+    const modsFolder: string | undefined = getSetting<string>(config, '1800.modsFolder');
 
     const diagnostics: vscode.Diagnostic[] = [];
 

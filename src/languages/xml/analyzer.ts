@@ -1,15 +1,21 @@
 import * as vscode from "vscode";
+import * as path from 'path';
+import * as logger from '../../utils/logger';
+import { ModRegistry } from '../../data/modRegistry';
+import * as editor from '../../editor';
 
 import * as decorations from './decorations';
 import * as diagnostics from './diagnostics';
 import * as life from './diagnostics/life';
 import * as xml from '../../anno/xml';
-import * as editor from '../../editor';
+import { findModRoot, GameVersion, isModinfoFile } from '../../anno';
+import { getForDocument } from '../../editor/modContext';
 import * as editorFormats from '../../editor/formats';
 
 export interface StaticAnalysis {
   version: number;
   document: vscode.TextDocument;
+  gameVersion: GameVersion;
   assets: xml.AssetsDocument | undefined;
 }
 
@@ -91,13 +97,19 @@ export var staticAnalyzer: Analyzer<StaticAnalysis>;
 
 export function activate(context: vscode.ExtensionContext) {
   var activeEditor = vscode.window.activeTextEditor;
+  const updatePatchContext = () => {
+    void vscode.commands.executeCommand('setContext', 'anno-modding-tools.openPatchFile',
+      !!activeEditor && editorFormats.isPatchXml(activeEditor.document));
+  };
 
   staticAnalyzer = new Analyzer<StaticAnalysis>(100,
     (document: vscode.TextDocument) => {
+      const gameVersion = getForDocument(document).version;
       return {
         version: document.version,
         document,
-        assets: xml.AssetsDocument.from(document.getText(), editor.ModContext.getVersion(), document.uri.fsPath, false)
+        gameVersion,
+        assets: xml.AssetsDocument.from(document.getText(), gameVersion, document.uri.fsPath, false)
        };
     },
     (uri: vscode.Uri) => { diagnostics.clear(uri); }
@@ -106,40 +118,111 @@ export function activate(context: vscode.ExtensionContext) {
     if (vscode.window.activeTextEditor?.document === result.document) {
       decorations.refresh(vscode.window.activeTextEditor);
     }
-    diagnostics.refresh(context, result);
+    void Promise.resolve(diagnostics.refresh(context, result)).catch(error => logger.warn(`Cannot update static diagnostics: ${error}`));
   });
 
   const dynamicAnalyzer = new Analyzer<Analysis>(1000,
     (document: vscode.TextDocument) => { return { version: document.version, document } },
     (uri: vscode.Uri) => { life.clear(uri); });
+  const allowLiveValidation = (document: vscode.TextDocument) =>
+    editorFormats.isPatchXml(document) && editorFormats.allowLiveValidation(document);
+  const liveRevisions = new WeakMap<vscode.TextDocument, number>();
   dynamicAnalyzer.onAnalyzed((result: Analysis) => {
-    life.refresh(context, result.document);
+    void (async () => {
+      const version = result.version, revision = liveRevisions.get(result.document);
+      const game = getForDocument(result.document).version;
+      await Promise.all([
+        ModRegistry.useAsync(vscode.workspace.getWorkspaceFolder(result.document.uri)?.uri.fsPath, true),
+        ModRegistry.useAsync(editor.getModsFolder({ filePath: result.document.uri.fsPath, version: game }))
+      ]);
+      if (result.document.isClosed || result.document.version !== version || liveRevisions.get(result.document) !== revision) { return; }
+      // Settings may have changed while this analysis was queued.
+      if (allowLiveValidation(result.document)) {
+        await life.refresh(context, result.document);
+      }
+      else {
+        dynamicAnalyzer.clear(result.document.uri);
+      }
+    })().catch(error => logger.warn(`Cannot update live diagnostics: ${error}`));
   });
 
+  const scheduleLiveValidation = (document: vscode.TextDocument) => {
+    liveRevisions.set(document, (liveRevisions.get(document) ?? 0) + 1);
+    // Includes, dependencies and settings can change without changing this document.
+    dynamicAnalyzer.clear(document.uri);
+    if (allowLiveValidation(document)) {
+      dynamicAnalyzer.schedule(document);
+    }
+  };
+
+  updatePatchContext();
   if (activeEditor) {
     staticAnalyzer.ensure(activeEditor.document);
-    dynamicAnalyzer.schedule(activeEditor.document);
+    scheduleLiveValidation(activeEditor.document);
   }
 
   vscode.window.onDidChangeActiveTextEditor(editor => {
     activeEditor = editor;
+    updatePatchContext();
+    if (editor) {
+      // Decorations belong to an editor, even when its document analysis is cached.
+      decorations.refresh(editor);
+    }
     if (editor && editorFormats.isPatchXml(editor.document)) {
       staticAnalyzer.ensure(editor.document);
-      dynamicAnalyzer.schedule(editor.document);
+      scheduleLiveValidation(editor.document);
     }
   }, null, context.subscriptions);
 
   vscode.workspace.onDidChangeTextDocument(async (event) => {
-    if (activeEditor?.document && event.document && editorFormats.isPatchXml(event.document)) {
-      staticAnalyzer.schedule(activeEditor.document);
-      dynamicAnalyzer.clear(activeEditor.document.uri);
+    if (activeEditor?.document === event.document) {
+      updatePatchContext();
+    }
+    if (editorFormats.isPatchXml(event.document)) {
+      staticAnalyzer.schedule(event.document);
+      dynamicAnalyzer.clear(event.document.uri);
+    }
+    else {
+      staticAnalyzer.clear(event.document.uri);
+      dynamicAnalyzer.clear(event.document.uri);
     }
   }, null, context.subscriptions);
 
   vscode.workspace.onDidSaveTextDocument(async (event) => {
+    if (event.uri.scheme === 'file' && isModinfoFile(event.fileName)) {
+      const modRoot = path.dirname(event.fileName);
+      for (const document of vscode.workspace.textDocuments) {
+        if (document.uri.scheme === 'file' && path.relative(modRoot, findModRoot(document.uri.fsPath)) === '') {
+          staticAnalyzer.clear(document.uri);
+          dynamicAnalyzer.clear(document.uri);
+          if (editorFormats.isPatchXml(document)) {
+            staticAnalyzer.schedule(document);
+            if (activeEditor?.document === document) {
+              scheduleLiveValidation(document);
+            }
+          }
+        }
+      }
+      return;
+    }
     if (activeEditor?.document.uri === event.uri && editorFormats.isPatchXml(activeEditor?.document)) {
       staticAnalyzer.ensure(activeEditor.document);
-      dynamicAnalyzer.schedule(activeEditor.document);
+      scheduleLiveValidation(activeEditor.document);
+    }
+  }, null, context.subscriptions);
+
+  vscode.workspace.onDidChangeConfiguration(event => {
+    const affectsLiveValidation = (document: vscode.TextDocument) => [
+      'anno.liveModopAnalysis', 'anno.1800.gamePath', 'anno.1800.modsFolder', 'anno.rdaFolder', 'anno.modsFolder',
+      'anno.117.gamePath', 'anno.117.modsFolder'
+    ].some(setting => event.affectsConfiguration(setting, document.uri));
+    for (const document of vscode.workspace.textDocuments) {
+      if (affectsLiveValidation(document)) {
+        dynamicAnalyzer.clear(document.uri);
+      }
+    }
+    if (activeEditor && affectsLiveValidation(activeEditor.document)) {
+      scheduleLiveValidation(activeEditor.document);
     }
   }, null, context.subscriptions);
 

@@ -1,7 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import * as yaml from 'js-yaml';
-import * as child from 'child_process';
+import { runToolSync } from '../../tools/runtime';
 
 import { Converter } from '../Converter';
 import { ModCache } from '../ModCache';
@@ -16,7 +16,6 @@ export class CfgYamlConverter extends Converter {
   }
 
   public async run(files: string[], sourceFolder: string, outFolder: string, options: { variables?: { [index: string]: string }, dontOverwrite?: boolean, modCache: ModCache }) {
-    const converterPath = this._asAbsolutePath("./external/AnnoFCConverter.exe");
     const _dontOverwrite = options.dontOverwrite ? fsutils.dontOverwrite : (fp: string) => fp;
     this._variables = options.variables || {};
 
@@ -65,12 +64,12 @@ export class CfgYamlConverter extends Converter {
                 }
 
                 try {
-                  child.execFileSync(converterPath, ['-y', '-o', _dontOverwrite(targetPathWithoutExt + '.fc', '.fc'), '-w', targetPathWithoutExt + '.cf7']);
+                  runToolSync(this._asAbsolutePath('./external'), 'annomod', ['fc', '-y', '-o', _dontOverwrite(targetPathWithoutExt + '.fc', '.fc'), '-w', targetPathWithoutExt + '.cf7']);
                   fs.rmSync(targetPathWithoutExt + '.cf7');
                   this._logger.log(`  <= ${path.basename(targetPathWithoutExt)}.fc`);
                 }
                 catch {
-                  this._logger.warn(`     AnnoFCConverter failed to write ${path.basename(targetPathWithoutExt)}.fc`);
+                  this._logger.warn(`     annomod failed to write ${path.basename(targetPathWithoutExt)}.fc`);
                 }
               }
               // then fc

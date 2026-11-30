@@ -1,24 +1,20 @@
-import * as child from 'child_process';
+import { runTool, runToolSync, ToolCancellation } from './runtime';
 import * as fs from 'fs';
 import * as glob from 'glob';
 import * as path from 'path';
-import * as vscode from 'vscode';
 
 import * as anno from '../anno';
 import { ModRegistry } from '../data/modRegistry';
 import * as logger from '../utils/logger';
 
-const XMLTEST_PATH = "./external/xmltest.exe";
-const XMLTEST2_PATH = "./external/xmltest2.exe";
-
-let _asAbsolutePath: (relative: string) => string
+let _asAbsolutePath: (relative: string) => string;
 
 export function init(asAbsolutePath: (relative: string) => string) {
   _asAbsolutePath = asAbsolutePath;
 }
 
 export function test(testFolder: string, modFolder: string, patchFile: string, tempFolder: string) {
-  const tester = _asAbsolutePath(XMLTEST2_PATH);
+  const game = anno.ModInfo.readVersion(modFolder) === anno.GameVersion.Anno8 ? '117' : '1800';
   let result = true;
 
   const inputFiles = glob.sync('**/*-input.xml', { cwd: testFolder, nodir: true });
@@ -30,7 +26,8 @@ export function test(testFolder: string, modFolder: string, patchFile: string, t
     try {
       const root = anno.findModRoot(patchFile);
 
-      testerOutput = child.execFileSync(tester, [
+      testerOutput = runToolSync(_asAbsolutePath('./external'), 'annomod', [
+        'patch', game,
         '-o', path.join(tempFolder, 'patched.xml'),
         '-v',
         '-m', root,
@@ -68,7 +65,7 @@ export function test(testFolder: string, modFolder: string, patchFile: string, t
 }
 
 function parseIssue(line: string): IIssue | undefined {
-  const regex = /\[(\w+)\]\s[^:]+:\s(.+)\s\(([^:]+):(\d+)\)/;
+  const regex = /\[(\w+)\]\s[^:]+:\s(.+)\s\((.+):(\d+)\)/;
   const match = regex.exec(line);
 
   if (match) {
@@ -109,71 +106,77 @@ export interface IIssue {
   modOpType?: 'ModOp' | 'Group' | 'Asset'
 }
 
+function prepatchArguments(modInfo: anno.ModInfo | undefined, modsFolder: string | undefined): string[] {
+  ModRegistry.use(modsFolder);
+  return modInfo ? ModRegistry.resolveDependencies(modInfo, true).mods.flatMap(mod => ['-p', mod.path]) : [];
+}
+
+function issueRequest(vanillaXml: string, modPath: string, mainPatchFile: string, patchFile: string, patchContent: string,
+  modsFolder: string | undefined) {
+  const modInfo = anno.ModInfo.read(modPath);
+  const root = modInfo ? [ '-m', modInfo.path ] : [];
+  const version = modInfo?.game || anno.GameVersion.Auto;
+  const game = version === anno.GameVersion.Anno8 ? '117' : '1800';
+
+  const prepatch = prepatchArguments(modInfo, modsFolder);
+
+  return { args: [
+    'patch', game,
+    '-s',
+    '-v',
+    '-i', patchFile,
+    ...root,
+    ...prepatch,
+    vanillaXml,
+    mainPatchFile], options: {
+    input: patchContent, encoding: 'utf8', cwd: modPath,
+    maxBuffer: 20 * 1024 * 1024, timeout: 30000, killSignal: 'SIGKILL' as const
+  } };
+}
+
 export function fetchIssues(vanillaXml: string, modPath: string, mainPatchFile: string,
   patchFile: string, patchContent: string, modsFolder: string | undefined): IIssue[] {
-
-  const removeNulls = <S>(value: S | null | undefined): value is S => value !== null && value !== undefined;
   patchFile = patchFile.replace(/\\/g, '/');
-
-  let testerOutput;
   try {
-    const modInfo = anno.ModInfo.read(modPath);
-    const root = modInfo ? [ '-m', modInfo.path ] : [];
-    const version = modInfo?.game || anno.GameVersion.Auto;
-    const tester = _asAbsolutePath(version === anno.GameVersion.Anno8 ? XMLTEST2_PATH : XMLTEST_PATH);
+    const request = issueRequest(vanillaXml, modPath, mainPatchFile, patchFile, patchContent, modsFolder);
+    const output = runToolSync(_asAbsolutePath('./external'), 'annomod', request.args, { ...request.options, encoding: 'utf8' });
+    return issuesFromOutput(patchFile, output);
+  } catch (error) { return issuesFromOutput(patchFile, String((error as any).stdout ?? ''), error); }
+}
 
-    let prepatch = modInfo?.getRequiredLoadAfter().map(e => ['-p', e]) ?? [];
-
-    if (prepatch && modsFolder) {
-      prepatch = prepatch.map((e: string[]) => [ e[0], ModRegistry.getModFolder(modsFolder, e[1]) ?? "" ]).filter((e: string[]) => e[1] && e[1] !== "");
-    }
-
-    const maxBuffer = 20;
-    testerOutput = child.execFileSync(tester, [
-      '-s',
-      '-v',
-      '-i', patchFile,
-      ...root,
-      ...prepatch.flat(),
-      vanillaXml,
-      mainPatchFile], {
-        input: patchContent,
-        encoding: 'utf-8',
-        cwd: modPath,
-        maxBuffer: maxBuffer * 1024 * 1024
-      });
+export async function fetchIssuesAsync(vanillaXml: string, modPath: string, mainPatchFile: string,
+  patchFile: string, patchContent: string, modsFolder: string | undefined, cancellation?: ToolCancellation): Promise<IIssue[]> {
+  patchFile = patchFile.replace(/\\/g, '/');
+  try {
+    const request = issueRequest(vanillaXml, modPath, mainPatchFile, patchFile, patchContent, modsFolder);
+    const output = await runTool(_asAbsolutePath('./external'), 'annomod', request.args, request.options, cancellation);
+    return issuesFromOutput(patchFile, output);
+  } catch (error) {
+    if (cancellation?.isCancellationRequested) { return []; }
+    return issuesFromOutput(patchFile, String((error as any).stdout ?? ''), error);
   }
-  catch (exception: any) {
-    logger.error(`Fetching issues for '${path.basename(patchFile)}' failed with exception`);
-    logger.error(exception.message);
+}
 
-    return [ {
+function issuesFromOutput(patchFile: string, testerOutput: string, failure?: any): IIssue[] {
+  const removeNulls = <S>(value: S | null | undefined): value is S => value !== null && value !== undefined;
+  const issues = testerOutput.split('\n')
+    .filter(line => line.includes(patchFile))
+    .map(line => line.match(/\[(?:debug|warning|error)\] .*/)?.[0])
+    .filter(removeNulls)
+    .map(parseIssue)
+    .filter(removeNulls);
+  if (failure && !issues.some(issue => issue.error)) {
+    logger.error(`Fetching issues for '${path.basename(patchFile)}' failed with exception`);
+    logger.error(failure.message);
+    return [...issues, {
       error: true,
       modOpType: 'Group',
-      message: `Fetching issues for '${path.basename(patchFile)}' failed with exception`,
+      message: failure.killed ? 'Live ModOp analysis exceeded its time limit or was cancelled.'
+        : `Fetching issues for '${path.basename(patchFile)}' failed: ${failure.message ?? failure}`,
       file: patchFile,
       line: 0
-    } ];
+    }];
   }
-
-  const testerLines = testerOutput.split('\n');
-  if (testerLines.length <= 1) {
-    return [];
-  }
-
-  const levelIndex = testerLines[1].indexOf('[', 2);
-  const filteredLines = testerLines
-    .filter(e => e.indexOf(patchFile) >= 0)
-    .filter(e => {
-      return e.startsWith('w', levelIndex + 1)
-        || e.startsWith('e', levelIndex + 1)
-        || e.startsWith('[debug] Time:', levelIndex);
-    });
-
-  const issues = filteredLines
-    .map(e => parseIssue(e.substring(levelIndex)))
-    .filter(removeNulls);
-
   return issues;
 }
 
@@ -191,20 +194,17 @@ export function diff(originalPath: string, patchContent: string, patchFilePath: 
   // TODO modInfo is usually already available, pass as argument
   const modInfo = anno.ModInfo.read(modPath);
   const version = modInfo?.game || anno.GameVersion.Auto;
-  const differ = _asAbsolutePath(version === anno.GameVersion.Anno8 ? XMLTEST2_PATH : XMLTEST_PATH);
+  const game = version === anno.GameVersion.Anno8 ? '117' : '1800';
 
-  let prepatch = modInfo?.getRequiredLoadAfter().map(e => ['-p', e]) ?? [];
-  if (prepatch && modsFolder) {
-    prepatch = prepatch.map((e: string[]) => [ e[0], ModRegistry.getPath(e[1]) ?? "" ]).filter((e: string[]) => e[1] && e[1] !== "");
-  }
+  const prepatch = prepatchArguments(modInfo, modsFolder);
 
   try {
     const modRelativePath = path.relative(modPath, patchFilePath);
 
-    const res = child.execFileSync(differ, [
-        '-c', 'diff',
+    const res = runToolSync(_asAbsolutePath('./external'), 'annomod', [
+        'diff', game,
         '-i', modRelativePath,
-        ...prepatch.flat(),
+        ...prepatch,
         originalPath,
         patchFilePath,
         '-m', modPath
@@ -279,16 +279,16 @@ function _sameWhenMinimized(expectation: string, patched: string) {
   return true;
 }
 
-export function show(guid: string|number, filePath: string) {
-  const differ = _asAbsolutePath(XMLTEST2_PATH);
+export function show(guid: string|number, filePath: string, version: anno.GameVersion) {
+  const game = version === anno.GameVersion.Anno8 ? '117' : '1800';
 
   try {
-    const res = child.execFileSync(differ, ['-c', 'show', filePath, guid.toString()]);
+    const res = runToolSync(_asAbsolutePath('./external'), 'annomod', ['show', game, filePath, guid.toString()]);
     return res.toString();
   }
   catch (e)
   {
-    vscode.window.showErrorMessage((<Error>e).message);
+    logger.errorMessage((<Error>e).message);
     throw e;
   }
 }

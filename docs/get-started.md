@@ -1,34 +1,28 @@
 # Get Started
 
-## How to Get
+## Install
 
 1. Install [Visual Studio Code](https://code.visualstudio.com/).
 2. Install the [Anno Modding Tools](https://marketplace.visualstudio.com/items?itemName=JakobHarder.anno-modding-tools) plugin.
 
-## How to Open Files
+See [Platforms](platforms.md) for supported systems and manual installation.
 
-Most features only activate if you a open folder (e.g. `File` > `Open Folder...`) that includes one or more full mods (detected by `modinfo.json`).
+## Open a Mod
 
-You can also work with parent folders, or your complete `mods/` folder.
+Use `File` > `Open Folder...` to open a mod containing `modinfo.json` or `modinfo.jsonc`.
+You can also open a parent folder containing several mods, or your complete `mods/` folder.
 
-??? info "The plugin will prompt you to select your game path."
+## Configure Game Paths
 
-    You can adjust that manually. Go to `File` > `Preferences` > `Settings` and search for `anno` to configure the following:
+Open Settings and search for `anno`. Under **Anno 117** or **Anno 1800**, set **Game Path** to your game installation and **Mods Folder** to your `mods/` folder.
+Anno 117 can use the `mods/` folder under its game path by default.
 
-    <div class="annotate" markdown>
-    - `Anno.*: Game Path`: path to your Anno installation (1)
-    </div>
-
-    1.  For example `C:\Program Files (x86)\Ubisoft\Ubisoft Game Launcher\games\Anno 117 - Pax Romana`.
-
-    See also the [Setup](./setup.md) page for detailed documentation.
+See [Setup](setup.md) for archive folders, extracted data, and settings keys.
 
 ## Learn to Mod
-
-Check these resources to learn how to mod:
 
 - [Modloader Reference](https://jakobharder.github.io/anno-mod-loader/)
 - [Community Modding Guide](https://github.com/anno-mods/modding-guide#readme)
 
 ??? tip "Create Mod from Template"
-    Press ++f1++ and run `Anno: Create Mod from Template` to generate a template with common files.
+    Press ++f1++ and run `Anno: Create Mod from Template` to generate common mod files.

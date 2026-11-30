@@ -2,7 +2,7 @@ import * as fs from 'fs';
 import * as jsonc from 'jsonc-parser';
 import * as path from 'path';
 import { ConvertToGLB } from 'gltf-import-export';
-import * as child from 'child_process';
+import { runToolSync } from '../../tools/runtime';
 
 import { Converter } from '../Converter';
 import * as fsutils from '../../utils/fsutils';
@@ -36,7 +36,6 @@ export class GltfConverter extends Converter {
     converterOptions: any }) {
 
     const fakePngPath = this._asAbsolutePath("./images/fake.png");
-    const rdmPath = this._asAbsolutePath("./external/rdm4-bin-plant.exe");
     const changePath = options.converterOptions.changePath || '';
     const animPath = options.converterOptions.animPath || '';
     const plantPattern = options.converterOptions.plantPattern || '';
@@ -127,7 +126,7 @@ export class GltfConverter extends Converter {
                 this._replaceImages(gltfForAnim, fakePngPath);
 
                 this._makeUniqueBoneNames(gltfForAnim, anims, anim.name);
-                await this._writeRdmFile(gltfForAnim, tempAnimFile, tempGlbFile, resourceDirectory, rdmPath, meshIdx, useAnimation,
+                await this._writeRdmFile(gltfForAnim, tempAnimFile, tempGlbFile, resourceDirectory, meshIdx, useAnimation,
                   useSkeleton ? VertexFormat.Skeleton : VertexFormat.Normal);
                 // move only anim rdm to target location
                 fs.rmSync(tempGlbFile);
@@ -164,7 +163,7 @@ export class GltfConverter extends Converter {
               if (isPlant) {
                 vertexFormat = VertexFormat.Plant;
               }
-              await this._writeRdmFile(gltf, targetFile, tempGlbFile, resourceDirectory, rdmPath, meshIdx, useAnimation, vertexFormat);
+              await this._writeRdmFile(gltf, targetFile, tempGlbFile, resourceDirectory, meshIdx, useAnimation, vertexFormat);
               fs.rmSync(tempGlbFile);
             }
             else {
@@ -251,12 +250,12 @@ export class GltfConverter extends Converter {
           name: gltf.nodes[child].name.slice()
         });
         if (gltf.nodes[child].children) {
-          addStack.push([...gltf.nodes[child].children]);
+          addStack.push(...gltf.nodes[child].children);
         }
       }
 
       animations.push({
-        name: animParent.name || animParent.idx.toString(),
+        name: animParent.name || animParent.index.toString(),
         // bonesIdx: animParent.idx,
         animIdx: i,
         children 
@@ -284,7 +283,7 @@ export class GltfConverter extends Converter {
     }
   }
 
-  private _writeRdmFile(gltf: any, targetFile: string, tempFile: string, resourceDirectory: string, rdmPath: string, 
+  private _writeRdmFile(gltf: any, targetFile: string, tempFile: string, resourceDirectory: string,
     meshIdx: number, 
     useAnimation: boolean, 
     vertexFormat: VertexFormat) {
@@ -292,7 +291,7 @@ export class GltfConverter extends Converter {
       try {
         ConvertToGLB(gltf, path.join(resourceDirectory, 'fake.gltf'), tempFile);
 
-        const stdout = child.execFileSync(rdmPath, [
+        const stdout = runToolSync(this._asAbsolutePath('./external'), 'rdm', [
           '--gltf-mesh-index', meshIdx.toString(),
           '-g', VertexFormatStrings.get(vertexFormat) ?? 'P4h_N4b_G4b_B4b_T2h',
           '-n', '-o', path.dirname(targetFile),

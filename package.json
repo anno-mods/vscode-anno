@@ -2,7 +2,7 @@
 	"name": "anno-modding-tools",
 	"displayName": "Anno Modding Tools",
 	"description": "Tools to create mods for Anno 1800 and Anno 117: Pax Romana.",
-	"version": "2.3.1",
+	"version": "2.4.6",
 	"publisher": "JakobHarder",
 	"repository": {
 		"type": "git",
@@ -214,6 +214,10 @@
 				"title": "Anno: Increment Auto GUID"
 			},
 			{
+				"command": "anno-modding-tools.searchAllAssets",
+				"title": "Anno: Insert GUID from All Assets"
+			},
+			{
 				"command": "anno-modding-tools.importLoca",
 				"title": "Anno: Import Translations into Workspace"
 			},
@@ -327,19 +331,19 @@
 			],
 			"explorer/context": [
 				{
-					"when": "resourceExtname == .fc",
+					"when": "resourceExtname == .fc && anno-modding-tools.tools.fc",
 					"command": "anno-modding-tools.convertFcCf7"
 				},
 				{
-					"when": "resourceLangId == anno-cf7",
+					"when": "resourceLangId == anno-cf7 && anno-modding-tools.tools.fc",
 					"command": "anno-modding-tools.convertCf7Fc"
 				},
 				{
-					"when": "resourceExtname == .png",
+					"when": "resourceExtname == .png && anno-modding-tools.tools.annotex",
 					"command": "anno-modding-tools.pngToDds"
 				},
 				{
-					"when": "resourceExtname == .dds",
+					"when": "resourceExtname == .dds && anno-modding-tools.tools.texconv",
 					"command": "anno-modding-tools.ddsToPng"
 				},
 				{
@@ -355,23 +359,23 @@
 					"command": "anno-modding-tools.importFeedback"
 				},
 				{
-					"when": "resourceExtname == .rdm",
+					"when": "resourceExtname == .rdm && anno-modding-tools.tools.rdm",
 					"command": "anno-modding-tools.convertRdmToGlb"
 				},
 				{
-					"when": "resourceExtname == .gltf",
+					"when": "resourceExtname == .gltf && anno-modding-tools.tools.rdm",
 					"command": "anno-modding-tools.convertGltfToRdm"
 				},
 				{
-					"when": "resourceExtname == .rdp",
+					"when": "resourceExtname == .rdp && anno-modding-tools.tools.annomod",
 					"command": "anno-modding-tools.rdpToXml"
 				},
 				{
-					"when": "resourceExtname == .rdp",
+					"when": "resourceExtname == .rdp && anno-modding-tools.tools.annomod",
 					"command": "anno-modding-tools.rdpToSimplified"
 				},
 				{
-					"when": "resourceFilename =~ /.rdp.xml$/",
+					"when": "resourceFilename =~ /.rdp.xml$/ && anno-modding-tools.tools.annomod",
 					"command": "anno-modding-tools.xmlToRdp"
 				},
 				{
@@ -379,7 +383,7 @@
 					"command": "anno-modding-tools.cfgyamlToCfg"
 				},
 				{
-					"when": "resourceExtname == .xml && (resourceFilename =~ /.+\\.(cfg|fc|include)\\.xml$/ || resourceFilename == export.bin.xml || resourceFilename =~ /assets.*\\.xml$/ || resourcePath =~ /data\\\\.+\\.xml$/)",
+					"when": "resourceExtname == .xml && (resourceFilename =~ /.+\\.(cfg|fc|include)\\.xml$/ || resourceFilename == export.bin.xml || resourceFilename =~ /assets.*\\.xml$/ || resourcePath =~ /data[\\\\/].+\\.xml$/)",
 					"command": "anno-modding-tools.showFileDiff",
 					"group": "anno@1"
 				},
@@ -429,18 +433,24 @@
 		},
 		"configuration": [
 			{
-				"title": "Anno Modding Tools",
+				"title": "All Games",
 				"properties": {
+					"anno.guidRanges.autoUpdate": {
+						"type": "boolean",
+						"default": true,
+						"markdownDescription": "Automatically refresh community GUID reservations for Anno 1800 and Anno 117 from GitHub at most once daily. Bundled or cached ranges remain available offline.",
+						"scope": "application"
+					},
 					"anno.workspaceCustomXmlLanguage": {
 						"type": "boolean",
 						"default": true,
-						"markdownDescription": "Enable custom `Anno ModOps XML` language for Anno specific highlighting, validation and behavior without relying on other XML extensions.\n\nThis writes to your workspace folder settings (`.vscode/settings.json`) when you open a workspace containing `modinfo.json` files.\n\n- `files.associations` entry for `assets*.xml`, `texts_*.xml` and `*.include.xml`.",
+						"markdownDescription": "Enable `Anno ModOps XML` for template-aware completion, validation and Anno specific editing in both games. Red Hat XML is not required.\n\nThis writes to your workspace folder settings (`.vscode/settings.json`) when you open a workspace containing `modinfo.json` files.\n\n- `files.associations` entry for `assets*.xml`, `texts_*.xml` and `*.include.xml`.",
 						"scope": "resource"
 					},
 					"anno.workspaceSchemas": {
 						"type": "boolean",
 						"default": true,
-						"markdownDescription": "Enable schemas for validation and auto complete.\n\nThis writes to your workspace folder settings (`.vscode/settings.json`) when you open a workspace containing `modinfo.json` files.\n\n- `json.schemas` entry for `modinfo.json`.\n- `xml.fileAssociations` entry for `assets*.xml`, `texts_*.xml` and `*.include.xml`.\n\n  You need to install the [XML Language Support by Red Hat](https://marketplace.visualstudio.com/items?itemName=redhat.vscode-xml) extension to use XML validations.",
+						"markdownDescription": "Enable the JSON schema for `modinfo.json` and `modinfo.jsonc` in workspace settings. XML completion and validation are supplied by Anno ModOps XML and do not require an XSD or the Red Hat XML extension.",
 						"scope": "resource"
 					},
 					"anno.checkFileNames": {
@@ -449,48 +459,10 @@
 						"markdownDescription": "Check file paths set in `Filename`, `FileName` and `IconFilename`.",
 						"scope": "resource"
 					},
-					"anno.assetsIndex.autoUpdate": {
-						"type": "boolean",
-						"default": true,
-						"markdownDescription": "Keep `assets__index.xml` files up to date: newly created files (and indexes in sub folders) are added to the closest index above them, deleted files and folders are removed and renamed or moved ones are updated.",
-						"scope": "resource"
-					},
-					"anno.assetsIndex.insertPosition": {
-						"type": "string",
-						"default": "sorted",
-						"enum": [
-							"sorted",
-							"end"
-						],
-						"enumDescriptions": [
-							"Insert new entries alphabetically by path.",
-							"Append new entries behind the last `<Include>`."
-						],
-						"markdownDescription": "Where new entries are inserted into an index.",
-						"scope": "resource"
-					},
-					"anno.assetsIndex.showNotifications": {
-						"type": "boolean",
-						"default": true,
-						"markdownDescription": "Show a notification whenever an `assets__index.xml` was changed automatically.",
-						"scope": "resource"
-					},
-					"anno.assetsIndex.indexName": {
-						"type": "string",
-						"default": "assets__index.xml",
-						"markdownDescription": "File name of the index files that list the `<Include>` entries.",
-						"scope": "resource"
-					},
-					"anno.assetsIndex.filePattern": {
-						"type": "string",
-						"default": "assets_*.xml",
-						"markdownDescription": "Pattern (`*` and `?` wildcards) for files that are added to the index.",
-						"scope": "resource"
-					},
 					"anno.liveModopAnalysis.validate": {
 						"type": "boolean",
 						"default": true,
-						"markdownDescription": "Validate ModOp's on save or open by running xmltest in the background.",
+						"markdownDescription": "Validate ModOp's on save or open by running annomod in the background.",
 						"scope": "resource"
 					},
 					"anno.liveModopAnalysis.warningThreshold": {
@@ -516,7 +488,7 @@
 							"uri",
 							null
 						],
-						"markdownDescription": "Path to your Anno 117 installation. E.g. *'C:\\Program Files (x86)\\Ubisoft\\Ubisoft Game Launcher\\games\\Anno 117'*.\n\n[Select Folder](command:anno-modding-tools.selectAnno117GamePath)",
+						"markdownDescription": "Path to your Anno 117 installation, a folder containing `.rda` archives, or extracted game data. E.g. *'C:\\Program Files (x86)\\Ubisoft\\Ubisoft Game Launcher\\games\\Anno 117'*.\n\n[Select Folder](command:anno-modding-tools.selectAnno117GamePath)",
 						"scope": "window"
 					},
 					"anno.117.modsFolder": {
@@ -533,11 +505,36 @@
 			{
 				"title": "Anno 1800",
 				"properties": {
-					"anno.autoGuid": {
+					"anno.1800.autoGuid": {
 						"type": "number",
 						"markdownDescription": "Use automatically increasing GUIDs. Enter next free number.",
 						"minimum": 0,
 						"scope": "resource"
+					},
+					"anno.1800.modsFolder": {
+						"type": "string",
+						"format": [
+							"uri",
+							null
+						],
+						"markdownDescription": "Path to your Anno 1800 `mods/` folder to deploy mods and resolve dependencies.",
+						"scope": "window"
+					},
+					"anno.1800.gamePath": {
+						"type": "string",
+						"format": [
+							"uri",
+							null
+						],
+						"markdownDescription": "Path to your Anno 1800 installation, a folder containing `.rda` archives, or extracted game data. E.g. *'C:\\Program Files (x86)\\Ubisoft\\Ubisoft Game Launcher\\games\\Anno 1800'*.",
+						"scope": "window"
+					},
+					"anno.autoGuid": {
+						"type": "number",
+						"markdownDescription": "Use automatically increasing GUIDs. Enter next free number.",
+						"minimum": 0,
+						"scope": "resource",
+						"markdownDeprecationMessage": "Use `#anno.1800.autoGuid#` instead."
 					},
 					"anno.modsFolder": {
 						"type": "string",
@@ -546,7 +543,8 @@
 							null
 						],
 						"markdownDescription": "Your `mods/` folder to deploy mods into. It is also used to resolve dependencies.",
-						"scope": "window"
+						"scope": "window",
+						"markdownDeprecationMessage": "Use `#anno.1800.modsFolder#` instead."
 					},
 					"anno.rdaFolder": {
 						"type": "string",
@@ -554,8 +552,9 @@
 							"uri",
 							null
 						],
-						"markdownDescription": "Path to extracted RDA data.\nIt is used for compare and live error features.\n\nUse `c:\\anno\\all-rda` if you have `c:\\anno\\all-rda\\data\\config\\export\\main\\asset\\assets.xml`.",
-						"scope": "window"
+						"markdownDescription": "Path to your Anno 1800 installation, a folder containing `.rda` archives, or extracted game data. E.g. *'C:\\Program Files (x86)\\Ubisoft\\Ubisoft Game Launcher\\games\\Anno 1800'*.",
+						"scope": "window",
+						"markdownDeprecationMessage": "Use `#anno.1800.gamePath#` instead."
 					}
 				}
 			}
@@ -571,15 +570,16 @@
 				"editor.wordSeparators": "`~!@#$%^&*()=+[{]}\\|;:'\",.<>/?"
 			},
 			"[anno-xml]": {
+				"editor.wordBasedSuggestions": "off",
 				"editor.wordSeparators": "`~!@#$%^&*()=+[{]}\\|;:'\",.<>/?"
 			}
 		}
 	},
 	"bin": {
-		"buildMod": "./out/buildMod.js"
+		"buildMod": "./out/buildmod.js"
 	},
 	"pkg": {
-		"scripts": "out/buildMod.js",
+		"scripts": "out/buildmod.js",
 		"assets": [
 			"external/**/*",
 			"templates/**/*"
@@ -596,13 +596,18 @@
 		"t-watch": "tsc -watch -p ./",
 		"compile": "webpack --mode none",
 		"watch": "webpack --mode none --watch",
-		"pretest": "tsc -p ./ && npm run lint",
+		"pretest": "npm run compile && tsc -p ./ && npm run lint",
 		"lint": "eslint src --ext ts",
 		"test": "node ./out/test/runTest.js",
+		"test:rdp": "npm run buildmod:compile && mocha --ui tdd --timeout 30000 out/test/suite/rdpTools.test.js",
+		"test:models": "npm run t-compile && mocha --ui tdd --timeout 30000 out/test/suite/modelTools.test.js",
+		"test:textures": "npm run t-compile && mocha --ui tdd out/test/suite/textureTools.test.js",
 		"assets": "tsc -p ./ && node ./out/scripts/compileAssets.js c:/anno/all-rda/data/config/export/main/asset/assets.xml",
 		"height": "tsc -p ./ && node ./out/scripts/heightmap.js ./generated/update.xml",
 		"buildmod:compile": "tsc -p ./",
-		"buildmod:pack": "npm run buildmod:compile && npm pack"
+		"buildmod:pack": "npm run buildmod:compile && npm pack",
+		"tools:build": "python3 tools/build-native.py",
+		"package:native": "python3 tools/package-native.py"
 	},
 	"devDependencies": {
 		"@types/glob": "^7.1.4",

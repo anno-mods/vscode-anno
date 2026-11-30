@@ -5,7 +5,7 @@ import { ASSETS_FILENAME_PATTERN, guidNamed, IAsset } from '../../anno/xml';
 import * as rda from '../../data/rda';
 import * as editorFormats from '../../editor/formats';
 import * as modContext from '../../editor/modContext';
-import * as xmltest from '../../tools/xmltest';
+import * as annomod from '../../tools/annomod';
 import { SymbolRegistry } from '../../data/symbols';
 
 const vanillaAssetContentProvider = new (class implements vscode.TextDocumentContentProvider {
@@ -27,7 +27,7 @@ const vanillaAssetContentProvider = new (class implements vscode.TextDocumentCon
     }
     const guid = match[0];
 
-    return xmltest.show(guid, vanillaPath);
+    return annomod.show(guid, vanillaPath, version);
   }
 })();
 
@@ -49,42 +49,46 @@ const infotipContentProvider = new (class implements vscode.TextDocumentContentP
     }
     const guid = match[0];
 
-    return xmltest.show(guid, vanillaPath);
+    return annomod.show(guid, vanillaPath, version);
   }
 })();
 
-function getLocationFromSymbol(symbol: IAsset) {
+function getLocationFromSymbol(symbol: IAsset, version: anno.GameVersion) {
   if (symbol.location) {
     return new vscode.Location(vscode.Uri.file(symbol.location.filePath), new vscode.Position(symbol.location.line, 0));
   }
   else if (symbol.template === 'InfoTip') {
-    const versionNumber = modContext.getVersion().toString();
+    const versionNumber = version.toString();
     return new vscode.Location(vscode.Uri.from({ scheme: "annoinfotip" + versionNumber, path: guidNamed(symbol) }), new vscode.Position(0, 0));
   }
   else {
-    const versionNumber = modContext.getVersion().toString();
+    const versionNumber = version.toString();
     return new vscode.Location(vscode.Uri.from({ scheme: "annoasset" + versionNumber, path: guidNamed(symbol) }), new vscode.Position(0, 0));
   }
 }
 
 export class WorkspaceSymbolProvider implements vscode.WorkspaceSymbolProvider {
   public async provideWorkspaceSymbols(search: string, token: vscode.CancellationToken): Promise<vscode.SymbolInformation[]> {
-    if (!modContext.getVersion()) {
+    const version = modContext.getVersion();
+    const sourceFilePath = modContext.get().document?.fileName;
+    if (!version) {
       return [];
     }
 
-    const matchingSymbols = SymbolRegistry.all();
+    await SymbolRegistry.ensureLoaded(version, sourceFilePath, token);
+    if (token.isCancellationRequested) { return []; }
+    const matchingSymbols = SymbolRegistry.all(version, sourceFilePath);
     let result: vscode.SymbolInformation[] = [];
 
     for (const [_, symbol] of matchingSymbols) {
-      SymbolRegistry.resolveTemplate(symbol);
+      SymbolRegistry.resolveTemplate(symbol, version, sourceFilePath);
 
       result.push(
         new vscode.SymbolInformation(
           (symbol.english ?? symbol.name ?? symbol.guid) + (symbol.template ? ` (${symbol.template})` : ''),
           vscode.SymbolKind.Class,
           symbol.modName ?? 'vanilla',
-          getLocationFromSymbol(symbol))
+          getLocationFromSymbol(symbol, version))
       );
     }
 
@@ -93,7 +97,7 @@ export class WorkspaceSymbolProvider implements vscode.WorkspaceSymbolProvider {
 }
 
 export class DefinitionProvider implements vscode.DefinitionProvider {
-  public provideDefinition(document: vscode.TextDocument, position: vscode.Position, token: vscode.CancellationToken): vscode.ProviderResult<vscode.Definition | vscode.LocationLink[]> {
+  public async provideDefinition(document: vscode.TextDocument, position: vscode.Position, token: vscode.CancellationToken): Promise<vscode.Definition | vscode.LocationLink[] | undefined> {
     if (!editorFormats.isAnnoXml(document)) {
       return;
     }
@@ -105,14 +109,18 @@ export class DefinitionProvider implements vscode.DefinitionProvider {
       return undefined;
     }
     const text = document.getText(word);
+    const documentVersion = document.version;
 
-    const asset = SymbolRegistry.resolve(text);
+    const version = modContext.getForDocument(document).version;
+    await SymbolRegistry.ensureLoaded(version, document.fileName, token);
+    if (token.isCancellationRequested || document.isClosed || document.version !== documentVersion) { return undefined; }
+    const asset = SymbolRegistry.resolve(text, version, document.fileName);
 
     if (asset && asset.location) {
       return new vscode.Location(vscode.Uri.file(asset.location.filePath), new vscode.Position(asset.location.line, 0));
     }
     else if (asset) {
-      return getLocationFromSymbol(asset);
+      return getLocationFromSymbol(asset, version);
     }
 
     return undefined;
@@ -144,11 +152,16 @@ export function activate(context: vscode.ExtensionContext) {
   vscode.workspace.registerTextDocumentContentProvider("annoinfotip7", infotipContentProvider);
   vscode.workspace.registerTextDocumentContentProvider("annoinfotip8", infotipContentProvider);
 
-  modContext.onCheckTextEditorContext(editor => {
-    if (editor.document.uri.scheme.startsWith('annoasset')) {
-      vscode.languages.setTextDocumentLanguage(editor.document, 'anno-xml');
-      const version = editor.document.uri.scheme === 'annoasset8' ? anno.GameVersion.Anno8 : anno.GameVersion.Anno7;
-      return new modContext.ModContext(editor?.document, version);
+  modContext.onCheckDocumentContext(document => {
+    if (document.uri.scheme.startsWith('annoasset')) {
+      const version = document.uri.scheme === 'annoasset8' ? anno.GameVersion.Anno8 : anno.GameVersion.Anno7;
+      return new modContext.ModContext(document, version);
+    }
+  });
+  modContext.onDidChangeActiveTextEditor(context => {
+    const document = context.document;
+    if (document?.uri.scheme.startsWith('annoasset') && document.languageId !== 'anno-xml') {
+      void vscode.languages.setTextDocumentLanguage(document, 'anno-xml');
     }
   });
 }

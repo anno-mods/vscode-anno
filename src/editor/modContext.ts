@@ -37,25 +37,10 @@ export function activate(context: vscode.ExtensionContext) {
       if (!editor) {
         // keep version stable until a document is opened
         // this avoids flickering when switching between documents
-        _current = new ModContext(undefined, _current.version);
+        _current = new ModContext(undefined, _current?.version);
       }
       else {
-        let newContext: ModContext | undefined;
-        for (let listener of _onCheckTextEditorContext) {
-          newContext = listener(editor);
-          if (newContext) {
-            break;
-          }
-        }
-
-        newContext ??= new ModContext(editor.document);
-
-        // keep version stable
-        if (newContext.version === anno.GameVersion.Auto) {
-          newContext.version === _current.version;
-        }
-
-        _current = newContext;
+        _current = getForDocument(editor.document);
       }
 
       for (let listener of _onDidChangeActiveTextEditor) {
@@ -74,7 +59,8 @@ export function activate(context: vscode.ExtensionContext) {
   vscode.workspace.onDidSaveTextDocument(document => {
     if ((document.languageId === 'json' || document.languageId === 'jsonc')
         && anno.isModinfoFile(document.fileName)) {
-      _current = new ModContext(document);
+      const activeDocument = vscode.window.activeTextEditor?.document;
+      _current = activeDocument ? getForDocument(activeDocument) : new ModContext(undefined, _current?.version);
       for (let listener of _onDidChangeActiveTextEditor) {
         listener(_current);
       }
@@ -91,9 +77,21 @@ export function activate(context: vscode.ExtensionContext) {
 }
 
 let _current: ModContext;
+export function getForDocument(document: vscode.TextDocument | undefined): ModContext {
+  if (document) {
+    for (const listener of _onCheckDocumentContext) {
+      const context = listener(document);
+      if (context) {
+        return context;
+      }
+    }
+  }
+  return new ModContext(document);
+}
+
 export function get() {
   if (!_current) {
-    _current = new ModContext(vscode.window.activeTextEditor?.document);
+    _current = getForDocument(vscode.window.activeTextEditor?.document);
   }
 
   return _current;
@@ -117,8 +115,8 @@ export function onDidChangeActiveTextEditor(listener: ModEditorEvent) {
   _onDidChangeActiveTextEditor.push(listener);
 }
 
-type CheckContextEvent = (e: vscode.TextEditor) => ModContext | undefined;
-let _onCheckTextEditorContext: CheckContextEvent[] = []
-export function onCheckTextEditorContext(listener: CheckContextEvent) {
-  _onCheckTextEditorContext.push(listener);
+type CheckContextEvent = (document: vscode.TextDocument) => ModContext | undefined;
+let _onCheckDocumentContext: CheckContextEvent[] = []
+export function onCheckDocumentContext(listener: CheckContextEvent) {
+  _onCheckDocumentContext.push(listener);
 }

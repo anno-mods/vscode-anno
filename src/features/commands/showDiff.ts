@@ -8,7 +8,8 @@ import * as rda from '../../data/rda';
 import * as editor from '../../editor';
 import * as modContext from '../../editor/modContext';
 import * as text from '../../editor/text';
-import * as xmltest from '../../tools/xmltest';
+import * as annomod from '../../tools/annomod';
+import { ModRegistry } from '../../data/modRegistry';
 
 class DiffRequest {
   originalPath: string;
@@ -48,7 +49,7 @@ class DiffRequest {
   }
 
   diff(originalPath: string, patchContent: string, patchFilePath: string, modPath: string, modsFolder?: string) {
-    return xmltest.diff(originalPath, patchContent, patchFilePath, modPath, modsFolder);
+    return annomod.diff(originalPath, patchContent, patchFilePath, modPath, modsFolder);
   }
 
 
@@ -103,14 +104,14 @@ export class ShowDiffCommand {
       vscode.workspace.registerTextDocumentContentProvider("annodiff", annodiffContentProvider)
     ];
 
-    modContext.onCheckTextEditorContext(editor => {
-      const uri = editor.document.uri;
+    modContext.onCheckDocumentContext(document => {
+      const uri = document.uri;
       if (uri.scheme.startsWith('annodiff')) {
         const modInfo = DiffRequest.get(uri.fragment)?.modInfo;
 
         // TODO after 1800 supports anno-xml
-        // vscode.languages.setTextDocumentLanguage(editor.document, 'anno-xml');
-        return new modContext.ModContext(editor?.document, modInfo?.game, modInfo);
+        // vscode.languages.setTextDocumentLanguage(document, 'anno-xml');
+        return new modContext.ModContext(document, modInfo?.game, modInfo);
       }
     });
 
@@ -185,6 +186,11 @@ export class ShowDiffCommand {
       vscode.window.showWarningMessage(`Can't find target: '${vanillaAssetsFilePath}' (${anno.gameVersionName(version)})`);
       return undefined;
     }
+
+    await Promise.all([
+      ModRegistry.useAsync(vscode.workspace.getWorkspaceFolder(fileUri)?.uri.fsPath, true),
+      ModRegistry.useAsync(editor.getModsFolder({ filePath: fileUri.fsPath, version }))
+    ]);
 
     return new DiffRequest(vanillaAssetsFilePath, modInfo);
   }

@@ -9,8 +9,10 @@ external/*
 !external/dependencies.md
 !external/download.sh
 
-# to be removed eventually
-!external/AnnoFCConverter.exe
-!external/annodiff.exe
-!external/xmltest.exe
-!external/xmltest2.exe
+# Native tool source/build cache
+/build/
+
+__pycache__/
+
+# macOS metadata
+.DS_Store

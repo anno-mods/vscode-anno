@@ -1,6 +1,7 @@
 import * as path from 'path';
 import * as fs from 'fs';
 import * as jsonc from 'jsonc-parser';
+import { URL } from 'url';
 
 import * as anno from '../anno';
 import * as utils from '../utils';
@@ -17,19 +18,23 @@ export function isModinfoFile(filePath: string) {
 export class ModInfoCache {
   private static cached_: ModInfo | undefined;
   private static cachedFilePath_: string | undefined;
+  private static cachedRequireModinfoFile_: boolean | undefined;
 
   static clear() {
     this.cachedFilePath_ = undefined;
+    this.cachedRequireModinfoFile_ = undefined;
     this.cached_ = undefined;
   }
 
   static read(filePath: string, requireModinfoFile: boolean = false) : ModInfo | undefined {
-    if (this.cachedFilePath_ === filePath) {
+    if (this.cachedFilePath_ === filePath && this.cachedRequireModinfoFile_ === requireModinfoFile) {
       return this.cached_;
     }
 
     this.cached_ = ModInfo.read(filePath, requireModinfoFile);
     this.cachedFilePath_ = filePath;
+    this.cachedRequireModinfoFile_ = requireModinfoFile;
+    return this.cached_;
   }
 }
 
@@ -41,6 +46,7 @@ export class ModInfo {
   readonly path: string;
   readonly game: anno.GameVersion;
   readonly filename: string | undefined;
+  readonly isValid: boolean;
 
   /** filePath: modinfo.json or folder containing one */
   static readVersion(filePath: string) : anno.GameVersion {
@@ -55,8 +61,15 @@ export class ModInfo {
     let id: string | undefined;
     let modInfo: any;
     let game: anno.GameVersion = anno.GameVersion.Anno7;
+    let isValid = false;
 
-    const fstat = fs.statSync(filePath);
+    let fstat: fs.Stats;
+    try {
+      fstat = fs.statSync(filePath);
+    }
+    catch {
+      return undefined;
+    }
     var modinfoPath: string | undefined;
 
     if (fstat.isFile() && anno.isModinfoFile(filePath)) {
@@ -81,7 +94,9 @@ export class ModInfo {
     }
 
     try {
-      modInfo = jsonc.parse(fs.readFileSync(modinfoPath, 'utf8'));
+      const errors: jsonc.ParseError[] = [];
+      modInfo = jsonc.parse(fs.readFileSync(modinfoPath, 'utf8'), errors, { allowTrailingComma: true });
+      isValid = errors.length === 0 && modInfo !== null && typeof modInfo === 'object' && !Array.isArray(modInfo);
       id = modInfo?.ModID;
       if (modInfo && modInfo.Anno === undefined && fs.existsSync(path.join(modPath, "data/base/config"))) {
         // try to detect Anno8 if the file is valid but doesn't contain a version yet
@@ -99,17 +114,51 @@ export class ModInfo {
       id = path.basename(modPath);
     }
 
-    return new ModInfo(id, modPath, modInfo, game, path.basename(modinfoPath));
+    const filename = fs.existsSync(modinfoPath) ? path.basename(modinfoPath) : undefined;
+    return new ModInfo(id, modPath, modInfo, game, filename, isValid);
   }
 
-  private constructor(id: string, path: string, modInfo: any, game: anno.GameVersion, filename: string) {
+  private constructor(id: string, path: string, modInfo: any, game: anno.GameVersion, filename: string | undefined, isValid: boolean) {
     this.id = id;
     this.path = path;
     this.modInfo_ = modInfo;
     this.game = game;
     this.filename = filename;
+    this.isValid = isValid;
 
     this.version = new Version(this.modInfo_?.Version);
+    this.normalizeDependencyBundles();
+  }
+
+  private normalizeDependencyBundles() {
+    const dependencies = this.game === anno.GameVersion.Anno8
+      ? this.modInfo_?.Dependencies?.Require
+      : this.modInfo_?.ModDependencies;
+    if (!Array.isArray(dependencies)) {
+      return;
+    }
+
+    const bundles = new Set(this.getBundledDependencies());
+    let changed = false;
+    for (let i = 0; i < dependencies.length; i++) {
+      const dependency = dependencies[i];
+      if (typeof dependency !== 'string') {
+        continue;
+      }
+      const isUrl = /^https?:\/\//i.test(dependency);
+      if (!isUrl && !dependency.startsWith('.')) {
+        continue;
+      }
+
+      bundles.add(dependency);
+      const sourcePath = isUrl ? new URL(dependency).pathname : dependency.replace(/\\/g, '/');
+      dependencies[i] = path.posix.basename(sourcePath).replace(/\.zip$/i, '');
+      changed = true;
+    }
+    if (changed) {
+      this.modInfo_.Development ??= {};
+      this.modInfo_.Development.Bundle = [...bundles];
+    }
   }
 
   public getAllDependencies(): string[] {
@@ -159,12 +208,13 @@ export class ModInfo {
   }
 
   public getBundledDependencies(): string[] {
-    return this.modInfo_?.Development?.Bundle as string[] ?? this.modInfo_?.bundle as string[];
+    const bundles = this.modInfo_?.Development?.Bundle ?? this.modInfo_?.bundle ?? [];
+    return Array.isArray(bundles) ? bundles : Object.values(bundles);
   }
 
   public getModName() {
     if (!this.modInfo_?.ModName?.English) {
-      return path.basename(path.dirname(this.path));
+      return path.basename(this.path);
     }
     return `[${this.modInfo_?.Category?.English}] ${this.modInfo_?.ModName?.English}`;
   }

@@ -2,177 +2,108 @@ import * as fs from 'fs';
 import * as jsonc from 'jsonc-parser';
 import * as path from 'path';
 import * as vscode from 'vscode';
-
 import * as anno from '../anno';
 
+const languagePatterns = [
+  '**/data/base/config/{engine,export,game,gui}/**/*.xml',
+  '**/data/config/{engine,export,game,gui}/**/*.xml',
+  '**/*.include.xml'
+];
+const legacySchema = /^https:\/\/raw\.githubusercontent\.com\/anno-mods\/vscode-anno(?:-modding-tools)?\/main\/generated\/assets\.xsd$/;
+const legacyPatterns = new Set(['data/config/{engine,export,game,gui}/**/*.xml', '{assets*,*.include}.xml']);
+const pending = new Map<string, Promise<void>>();
+
+/** Migrate extension-owned settings while preserving unrelated schemas and overrides. */
+export function migrateSettings(content: string, languageMode: boolean, modinfoSchema: boolean): string {
+  const errors: jsonc.ParseError[] = [];
+  const settings = jsonc.parse(content, errors, { allowTrailingComma: true }) ?? {};
+  if (errors.length || typeof settings !== 'object' || Array.isArray(settings)) {
+    throw new Error('Workspace settings contain invalid JSON.');
+  }
+  const edits: { path: (string | number)[]; value: any }[] = [];
+  const associations = { ...settings['files.associations'] };
+  for (const pattern of languagePatterns) {
+    if (languageMode && associations[pattern] === undefined) {
+      edits.push({ path: ['files.associations', pattern], value: 'anno-xml' });
+    }
+    else if (!languageMode && associations[pattern] === 'anno-xml') {
+      edits.push({ path: ['files.associations', pattern], value: undefined });
+    }
+  }
+  const xmlSchemas = settings['xml.fileAssociations'];
+  if (Array.isArray(xmlSchemas)) {
+    for (let index = xmlSchemas.length - 1; index >= 0; index--) {
+      const entry = xmlSchemas[index];
+      if (legacyPatterns.has(entry?.pattern) && legacySchema.test(entry?.systemId ?? '')) {
+        edits.push({ path: ['xml.fileAssociations', index], value: undefined });
+      }
+    }
+  }
+  if (modinfoSchema) {
+    const schemas: any[] = Array.isArray(settings['json.schemas']) ? settings['json.schemas'] : [];
+    const index = schemas.findIndex(entry => Array.isArray(entry.fileMatch) && entry.fileMatch.includes('/modinfo.json'));
+    const existing = schemas[index];
+    if (existing && !existing.fileMatch.includes('/modinfo.jsonc')) {
+      edits.push({ path: ['json.schemas', index, 'fileMatch', -1], value: '/modinfo.jsonc' });
+    }
+    else if (!existing) {
+      edits.push({ path: ['json.schemas', -1], value: { fileMatch: ['/modinfo.json', '/modinfo.jsonc'],
+        url: 'https://raw.githubusercontent.com/anno-mods/vscode-anno/main/languages/modinfo-schema.json' } });
+    }
+  }
+  for (const edit of edits) {
+    content = jsonc.applyEdits(content, jsonc.modify(content, edit.path, edit.value,
+      { formattingOptions: { insertSpaces: true, tabSize: 2 } }));
+  }
+  return content;
+}
+
 export function activate(context: vscode.ExtensionContext) {
-  vscode.workspace.onDidCreateFiles((e) => {
-    for (const file of e.files) {
-      if (anno.isModinfoFile(file.fsPath)) {
-        refreshFolderSchemas(file);
-        break;
+  context.subscriptions.push(
+    vscode.workspace.onDidCreateFiles(e => {
+      for (const file of e.files) { if (anno.isModinfoFile(file.fsPath)) { void refreshFolderSchemas(file); } }
+    }),
+    vscode.workspace.onDidRenameFiles(e => {
+      for (const file of e.files) { if (anno.isModinfoFile(file.newUri.fsPath)) { void refreshFolderSchemas(file.newUri); } }
+    }),
+    vscode.workspace.onDidChangeConfiguration(e => {
+      if (e.affectsConfiguration('anno.workspaceCustomXmlLanguage') || e.affectsConfiguration('anno.workspaceSchemas')) {
+        refreshSchemas();
       }
-    }
-  });
-
-  vscode.workspace.onDidRenameFiles((e) => {
-    for (const file of e.files) {
-      if (anno.isModinfoFile(file.newUri.fsPath)) {
-        refreshFolderSchemas(file.newUri);
-        break;
-      }
-    }
-  });
-
+    })
+  );
   refreshSchemas();
 }
 
 export function refreshSchemas() {
-  if (!vscode.workspace.workspaceFolders) {
-    return;
-  }
-
-  for (const folder of vscode.workspace.workspaceFolders) {
-    refreshFolderSchemas(folder.uri);
-  }
+  for (const folder of vscode.workspace.workspaceFolders ?? []) { void refreshFolderSchemas(folder.uri); }
 }
 
-export function refreshFolderSchemas(scopeUri: vscode.Uri) {
-  const config = vscode.workspace.getConfiguration('anno', scopeUri);
-  const customXmlLanguageMode: boolean = config.get('workspaceCustomXmlLanguage') || true;
-  const modopSchema: boolean = config.get('workspaceSchemas') || true;
-  const modinfoSchema: boolean = config.get('workspaceSchemas') || true;
-
-  if (customXmlLanguageMode || modopSchema || modinfoSchema) {
-    writeWorkspaceSettings(customXmlLanguageMode, modopSchema, modinfoSchema, scopeUri);
-  }
-}
-
-interface IJsonSchema {
-  fileMatch: string[],
-  url: string
-}
-
-interface IXmlSchema {
-  pattern: string,
-  systemId: string
-}
-
-async function writeWorkspaceSettings(languageMode: boolean, modopSchema: boolean,
-  modinfoSchema: boolean, scopeUri: vscode.Uri) {
-
-  const workspaceFolder = vscode.workspace.getWorkspaceFolder(scopeUri);
-  if (!workspaceFolder) {
-    return;
-  }
-
-  const modinfoFiles = await vscode.workspace.findFiles(
-    new vscode.RelativePattern(workspaceFolder, '**/modinfo.{json,jsonc}'),
-    new vscode.RelativePattern(workspaceFolder, '**/node_modules/**'),
-    1);
-  if (modinfoFiles.length === 0) {
-    return;
-  }
-
-  const folderPath = workspaceFolder.uri.fsPath;
-
-  const vscodeDir = path.join(folderPath, '.vscode');
-  const settingsPath = path.join(vscodeDir, 'settings.json');
-
-  try {
-    if (!fs.existsSync(vscodeDir)) {
-      fs.mkdirSync(vscodeDir);
-    }
-
-    let settings: any = {};
-    if (fs.existsSync(settingsPath)) {
-      const content = fs.readFileSync(settingsPath, 'utf8');
-      settings = jsonc.parse(content);
-    }
-
-    let updateLanguage = true;
-    let updateModopSchema = true;
-    let updateModinfoSchema = true;
-    let addModinfoSchema = true;
-
-    if (languageMode) {
-      settings['files.associations'] ??= {};
-
-      if (settings['files.associations']['**/data/base/config/{engine,export,game,gui}/**/*.xml'] === 'anno-xml') {
-        updateLanguage = false;
-      }
-
-      if (updateLanguage) {
-        settings['files.associations']['**/data/base/config/{engine,export,game,gui}/**/*.xml'] = 'anno-xml';
+export async function refreshFolderSchemas(scopeUri: vscode.Uri): Promise<void> {
+  const folder = vscode.workspace.getWorkspaceFolder(scopeUri);
+  if (!folder) { return; }
+  const key = folder.uri.toString();
+  const previous = pending.get(key) ?? Promise.resolve();
+  const update = previous.then(async () => {
+    try {
+      const files = await vscode.workspace.findFiles(new vscode.RelativePattern(folder, '**/modinfo.{json,jsonc}'),
+        new vscode.RelativePattern(folder, '**/node_modules/**'), 1);
+      if (!files.length) { return; }
+      const config = vscode.workspace.getConfiguration('anno', scopeUri);
+      const target = path.join(folder.uri.fsPath, '.vscode', 'settings.json');
+      const original = fs.existsSync(target) ? fs.readFileSync(target, 'utf8') : '{}\n';
+      const updated = migrateSettings(original, config.get<boolean>('workspaceCustomXmlLanguage') ?? true,
+        config.get<boolean>('workspaceSchemas') ?? true);
+      if (updated !== original) {
+        fs.mkdirSync(path.dirname(target), { recursive: true });
+        fs.writeFileSync(target, updated, 'utf8');
       }
     }
-    else {
-      updateLanguage = false;
+    catch (error) {
+      void vscode.window.showWarningMessage(`Failed to update workspace XML settings: ${error instanceof Error ? error.message : String(error)}`);
     }
-
-    if (modopSchema) {
-      const schemaUrl = "https://raw.githubusercontent.com/anno-mods/vscode-anno/main/generated/assets.xsd";
-
-      settings['xml.fileAssociations'] ??= [];
-
-      for (const entry of settings['xml.fileAssociations']) {
-        if ((entry as IXmlSchema).systemId === schemaUrl) {
-          updateModopSchema = false;
-          break;
-        }
-      }
-
-      if (updateModopSchema) {
-        settings['xml.fileAssociations'].push({
-          "pattern": "data/config/{engine,export,game,gui}/**/*.xml",
-          "systemId": schemaUrl
-        });
-      }
-    }
-    else {
-      updateModopSchema = false;
-    }
-    if (modinfoSchema) {
-      settings['json.schemas'] ??= [];
-
-      var modinfoEntry: IJsonSchema | undefined;
-
-      for (const entry of settings['json.schemas']) {
-        if ((entry as IJsonSchema).fileMatch.includes('/modinfo.json')) {
-          addModinfoSchema = false;
-          modinfoEntry = entry;
-          break;
-        }
-      }
-
-      // add new modinfo.jsonc to existing entries
-      if (modinfoEntry && !modinfoEntry?.fileMatch.includes('/modinfo.jsonc')) {
-        modinfoEntry.fileMatch.push('/modinfo.jsonc');
-        updateModinfoSchema = true;
-      }
-      else {
-        updateModinfoSchema = false;
-      }
-
-      if (addModinfoSchema) {
-        (settings['json.schemas'] as any[]).push({
-          "fileMatch": [ '/modinfo.json', '/modinfo.jsonc' ],
-          "url": "https://raw.githubusercontent.com/anno-mods/vscode-anno/main/languages/modinfo-schema.json"
-        });
-      }
-    }
-    else {
-      addModinfoSchema = false;
-      updateModinfoSchema = false;
-    }
-
-    if (updateLanguage || updateModinfoSchema || addModinfoSchema || updateModopSchema) {
-      fs.writeFileSync(settingsPath, JSON.stringify(settings, null, 2), 'utf8');
-    }
-  }
-  catch (err) {
-    vscode.window.showWarningMessage(
-      `Failed to update '.vscode/settings.json': ${err instanceof Error ? err.message : String(err)}`
-    );
-  }
+  });
+  pending.set(key, update);
+  await update;
+  if (pending.get(key) === update) { pending.delete(key); }
 }

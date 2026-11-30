@@ -472,37 +472,40 @@ export function getNameRange(element: xmldoc.XmlElement, doc: xml.AssetsDocument
   return new vscode.Range(position.line, position.column, position.line, position.column + element.name.length);
 }
 
+function getAttributeOffsets(element: xmldoc.XmlElement, name: string, doc: xml.AssetsDocument) {
+  const start = element.startTagPosition - 1;
+  const tag = doc.textLines.slice(start, element.position);
+  // Consume whole attributes so names inside another attribute's value cannot match.
+  const attributes = /\s+([^\s=/>]+)\s*=\s*(["'])([\s\S]*?)\2/g;
+  for (const match of tag.matchAll(attributes)) {
+    if (match[1] !== name) {
+      continue;
+    }
+    const nameStart = start + match.index! + match[0].indexOf(match[1]);
+    const valueStart = start + match.index! + match[0].indexOf(match[2]) + 1;
+    return { nameStart, nameEnd: nameStart + name.length, valueStart, valueEnd: valueStart + match[3].length };
+  }
+}
+
+function getOffsetRange(doc: xml.AssetsDocument, start: number, end: number) {
+  const from = doc.textLines.positionAt(start);
+  const to = doc.textLines.positionAt(end);
+  return new vscode.Range(from.line, from.column, to.line, to.column);
+}
+
 export function getAttributeNameRange(element: xmldoc.XmlElement, name: string, doc: xml.AssetsDocument) {
-  const position = doc.textLines.positionAt(element.startTagPosition + 1);
-  const line = doc.textLines.lineAt(position.line);
-  if (!line) {
-    return getNameRange(element, doc);
-  }
-
-  const match = line.match(new RegExp("(?<= )" + name + "(?=[ =])"));
-  if (!match || !match.index) {
-    return getNameRange(element, doc);
-  }
-
-  return new vscode.Range(position.line, match.index, position.line, match.index + name.length);
+  const attribute = getAttributeOffsets(element, name, doc);
+  return attribute ? getOffsetRange(doc, attribute.nameStart, attribute.nameEnd) : getNameRange(element, doc);
 }
 
 export function getAttributeValueRange(element: xmldoc.XmlElement, name: string, doc: xml.AssetsDocument) {
-  const position = doc.textLines.positionAt(element.startTagPosition + 1);
-  const line = doc.textLines.lineAt(position.line);
-  if (!line) {
+  const attribute = getAttributeOffsets(element, name, doc);
+  if (!attribute) {
     return getNameRange(element, doc);
   }
-
-  const match = line.match(new RegExp(name + "\s*=\s*(?:[\"]([^\"]*)[\"]|[\']([^']*)[\'])"));
-  if (!match || !match.index || match[1].length === 0) {
-    return getAttributeNameRange(element, name, doc);
-  }
-
-  const start = match.index + match[0].indexOf(match[1]);
-  const end = start + match[1].length;
-
-  return new vscode.Range(position.line, start, position.line, end);
+  return attribute.valueStart === attribute.valueEnd
+    ? getOffsetRange(doc, attribute.nameStart, attribute.nameEnd)
+    : getOffsetRange(doc, attribute.valueStart, attribute.valueEnd);
 }
 
 export function getElementRange(element: xmldoc.XmlElement, doc: xml.AssetsDocument) {

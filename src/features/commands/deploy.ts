@@ -13,10 +13,6 @@ export class DeployCommand {
 	public static register(context: vscode.ExtensionContext): vscode.Disposable[] {
     const disposable = [
       vscode.commands.registerCommand('anno-modding-tools.buildMod', async (fileUri) => {
-        if (!editor.ensureModsFolder(fileUri)) {
-          return;
-        }
-
         await DeployCommand._commandCompileMod(fileUri?.fsPath, context);
       }),
     ];
@@ -41,7 +37,7 @@ export class DeployCommand {
       }
     }
 
-    const selectedMods = [];
+    const selectedMods: vscode.QuickPickItem[] = [];
     if (mods.length > 1) {
       const result = await vscode.window.showQuickPick([{ label: 'All' }, ...mods], {
           title: 'Which mod do you want to deploy?',
@@ -63,28 +59,25 @@ export class DeployCommand {
 
     channel.show();
 
-    for (const mod of selectedMods) {
-      if (!mod.detail) {
-        // shouldn't happen
-        continue;
+    await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification,
+      title: 'Building Anno mods', cancellable: true }, async (_progress, cancellation) => {
+      for (const mod of selectedMods) {
+        if (cancellation.isCancellationRequested) { break; }
+        if (!mod.detail) { continue; }
+        const options = { filePath: mod.detail, version: anno.ModInfo.readVersion(mod.detail) };
+        if (!editor.ensureModsFolder(options)) { break; }
+        const annoMods = editor.getModsFolder(options);
+        if (!annoMods) { continue; }
+        const annoRda = editor.isGamePathExtracted(options) ? editor.getGamePath(options) ?? '' : '';
+        const builder = new ModBuilder(channel, context.asAbsolutePath, { annoMods, annoRda });
+        if (!await builder.build(mod.detail, { refreshAssets: true, cancellation })) {
+          if (!cancellation.isCancellationRequested) {
+            vscode.window.showErrorMessage('Mod build failed. See the Anno Modding Tools output for details.');
+          }
+          break;
+        }
       }
-
-      const annoMods = editor.getModsFolder({ filePath: mod.detail, version: anno.ModInfo.readVersion(mod.detail) });
-      if (!annoMods) {
-        // shouldn't happen, we ensured before
-        continue;
-      }
-      // TODO gamePath doesn't support this (yet), we need errors later on
-      const config = vscode.workspace.getConfiguration('anno');
-      const annoRda: string = config.get('rdaFolder') || "";
-
-      const builder = new ModBuilder(channel, context.asAbsolutePath, { annoMods, annoRda });
-
-      if (!await builder.build(mod.detail as string)) {
-        console.error('building mods failed');
-        break;
-      }
-    }
+    });
   }
 
   private static _findMods() {

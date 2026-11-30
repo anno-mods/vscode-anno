@@ -1,9 +1,4 @@
-Go to `File` > `Preferences` > `Settings` and search for `anno` to configure the following:
+Open Settings and set `anno.117.modsFolder` or `anno.1800.modsFolder` to your `mods/` folder.
+Anno 117 defaults to `<Game Path>/mods/` when using an installation or archive root.
 
-<div class="annotate" markdown>
-- `Anno.*: Mods Folder`: path to your `mods/` folder to deploy and resolve dependencies (1)
-</div>
-
-1.  Defaults to `<Game Path>/mods/`.
-
-See also the [Setup](../setup.md) page for detailed documentation.
+See [Setup](../setup.md) for details.

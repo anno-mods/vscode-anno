@@ -1,4 +1,5 @@
 import * as path from 'path';
+import { inspectSetting } from '../editor/settings';
 import * as vscode from 'vscode';
 
 import * as anno from '../anno';
@@ -10,6 +11,8 @@ export namespace GuidCounter {
   let config_: vscode.WorkspaceConfiguration | undefined;
   let scope_: vscode.ConfigurationTarget | undefined;
   let name_: string | undefined;
+  let version_: anno.GameVersion | undefined;
+  let uri_: vscode.Uri | undefined;
   // let reset_: boolean = true;
 
   export function getCompletionItems(): vscode.CompletionItem[] {
@@ -34,7 +37,7 @@ export namespace GuidCounter {
   }
 
   function getSettingsKey() {
-    return modContext.getVersion() === anno.GameVersion.Anno8 ? '117.autoGuid' : 'autoGuid';
+    return (version_ ?? modContext.getVersion()) === anno.GameVersion.Anno8 ? '117.autoGuid' : '1800.autoGuid';
   }
 
   function isConfigured(): boolean {
@@ -50,7 +53,7 @@ export namespace GuidCounter {
       return `Open settings to configure \`anno.${getSettingsKey()}\``;
     }
 
-    const versionName = anno.gameVersionName(modContext.getVersion());
+    const versionName = anno.gameVersionName(version_ ?? modContext.getVersion());
 
     if (scope_ === vscode.ConfigurationTarget.WorkspaceFolder) {
       return `(${versionName}) Next in '${name_}' range: ${next_}`;
@@ -79,18 +82,20 @@ export namespace GuidCounter {
       return;
     }
 
-    for (let i = 0; i < 10000 && SymbolRegistry.resolve(`${next_}`) !== undefined; i++) {
+    for (let i = 0; i < 10000 && SymbolRegistry.resolve(`${next_}`, version_, uri_?.fsPath) !== undefined; i++) {
       next_++;
     }
   }
 
-  export function use(uri: vscode.Uri) {
+  export function use(uri: vscode.Uri, version?: anno.GameVersion) {
     // if (!reset_) {
     //   return;
     // }
 
+    version_ = version ?? anno.ModInfo.readVersion(anno.findModRoot(uri.fsPath));
+    uri_ = uri;
 		config_ = vscode.workspace.getConfiguration('anno', uri);
-    const next = config_.inspect(getSettingsKey());
+    const next = inspectSetting<number>(config_, getSettingsKey());
 
     if (next?.workspaceFolderValue as number > 0) {
       next_ = next?.workspaceFolderValue as number;

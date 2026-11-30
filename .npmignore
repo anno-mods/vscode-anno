@@ -12,7 +12,8 @@ out/test/**
 
 # vscode extension related
 dist/**
-doc/**
+docs/**
+mkdocs.yml
 generated/**
 external/dependencies.md
 external/download.sh
@@ -25,3 +26,37 @@ src/**
 # build results
 **/*.vsix
 **/*.tgz
+
+build/**
+
+# Include native setup instructions, not the tool build sources
+!docs/platforms.md
+tools/**
+
+# Keep retired tool artifacts out of CLI packages from older local installations.
+external/build/**
+external/RdaConsole*
+external/managed/**
+external/licenses/**
+!external/licenses/annomod/**
+!external/licenses/rdm4/**
+!external/licenses/annotex/**
+!external/licenses/texconv/**
+!external/licenses/fast_float/**
+
+external/xmltest*
+external/bin/**/xmltest*
+
+external/annokit*
+external/bin/**/annokit*
+
+# One upstream rdm4 handles every model format.
+external/rdm4-bin-plant*
+external/bin/**/rdm4-bin-plant*
+
+external/FileDBReader*
+external/FileDBReader*/**
+external/bin/**/FileDBReader*
+
+external/AnnoFCConverter*
+external/bin/**/AnnoFCConverter*

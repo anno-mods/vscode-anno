@@ -1,0 +1,11 @@
+{
+  "formatVersion": 1,
+  "anno": 7,
+  "modId": ["jakob_diagonal_residences", "jakob_terraced_houses", "jakob_pescatarians"],
+  "properties": [
+    {
+      "name": "InstantResidences",
+      "description": "Empty presence marker on a mod's Cheats Marker asset. Residence mods set it when a supported instant-residence cheat mod is active, then test its presence to enable direct-build residences."
+    }
+  ]
+}

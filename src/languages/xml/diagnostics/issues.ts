@@ -1,3 +1,4 @@
+import { getSetting } from '../../../editor/settings';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as vscode from 'vscode';
@@ -15,9 +16,10 @@ import * as issues7 from './issues7.json';
 import * as issues8 from './issues8.json';
 import { StaticAnalysis } from '../analyzer';
 import * as modops from '../modops';
+import { ModRegistry } from '../../../data/modRegistry';
 
-export function getIssues(): IIssueDescription[] {
-  return editor.ModContext.get().version === anno.GameVersion.Anno7 ? issues7 : issues8;
+export function getIssues(version: anno.GameVersion): IIssueDescription[] {
+  return version === anno.GameVersion.Anno7 ? issues7 : version === anno.GameVersion.Anno8 ? issues8 : [];
 }
 
 export interface IIssueDescription {
@@ -160,25 +162,28 @@ function _checkModOps(element: xmldoc.XmlElement, assetsDocument: xml.AssetsDocu
   }
 }
 
-export function refresh(context: vscode.ExtensionContext, parsed: StaticAnalysis): void {
-  if (!editor.isActive()) {
+export async function refresh(context: vscode.ExtensionContext, parsed: StaticAnalysis): Promise<void> {
+  if (parsed.gameVersion === anno.GameVersion.Auto) {
+    diagnosticsCollection.delete(parsed.document.uri);
     return;
   }
 
-  if (!editorFormats.isPatchXml(parsed.document)) {
-    vscode.commands.executeCommand('setContext', 'anno-modding-tools.openPatchFile', false);
+  const isPatch = editorFormats.isPatchXml(parsed.document);
+  if (!isPatch) {
+    diagnosticsCollection.delete(parsed.document.uri);
     return;
   }
-  vscode.commands.executeCommand('setContext', 'anno-modding-tools.openPatchFile', true);
 
-  const config = vscode.workspace.getConfiguration('anno');
-  const checkFileNames = vscode.workspace.getConfiguration('anno', parsed.document.uri).get('checkFileNames');
-  const annoRda: string | undefined = config.get('rdaFolder'); // TODO
-  const modsFolder: string | undefined = config.get('modsFolder'); // TODO
+  const version = parsed.gameVersion;
+  const config = vscode.workspace.getConfiguration('anno', parsed.document.uri);
+  const checkFileNames = config.get('checkFileNames');
+  const annoRda: string | undefined = getSetting<string>(config, '1800.gamePath'); // TODO
+  const modsFolder = editor.getModsFolder({ filePath: parsed.document.uri.fsPath, version });
+  await ModRegistry.useAsync(modsFolder);
+  if (parsed.document.isClosed || parsed.document.version !== parsed.version) { return; }
 
   const modPaths = anno.searchModPaths(parsed.document.uri.fsPath, modsFolder);
   const modPath = anno.findModRoot(parsed.document.fileName);
-  const version = anno.ModInfo.readVersion(modPath);
 
   const result: vscode.Diagnostic[] = [];
   result.push(...versionChecks.checkFilePaths(parsed.document, version));
@@ -186,14 +191,15 @@ export function refresh(context: vscode.ExtensionContext, parsed: StaticAnalysis
   var inComment = false;
 
   // line diagnostics
-  const issues = getIssues();
+  const issues = getIssues(version);
   for (let lineIndex = 0; lineIndex < parsed.document.lineCount; lineIndex++) {
     const lineOfText = parsed.document.lineAt(lineIndex);
 
     var line, comment;
     [ line, inComment, comment ] = xml.removeComments(lineOfText.text, inComment);
 
-    if (comment.trim()) {
+    // The tolerant asset parser owns XML syntax diagnostics in custom language mode.
+    if (comment.trim() && parsed.document.languageId !== 'anno-xml') {
       const [ problem, found ] = utils.indexOfFirst(comment, '<!--', '--');
       if (problem >= 0) {
         const range = new vscode.Range(lineIndex, problem, lineIndex, problem + found.length);

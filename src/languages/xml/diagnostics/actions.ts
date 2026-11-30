@@ -4,6 +4,7 @@ import * as diagnostics from './issues';
 import * as life from './life';
 import * as xml from '../../../anno/xml';
 import * as utils from '../../../utils';
+import { getForDocument } from '../../../editor/modContext';
 
 export class AssetsActionProvider {
   public static register(context: vscode.ExtensionContext): vscode.Disposable[] {
@@ -34,19 +35,19 @@ export class AssetsCodeActionProvider implements vscode.CodeActionProvider {
   }
 
   private createCommandCodeAction(diagnostic: vscode.Diagnostic, document: vscode.TextDocument): vscode.CodeAction | undefined {
-    if (diagnostic.code === life.GAME_PATH_117) {
-      const action = new vscode.CodeAction(`Open settings for \`${life.GAME_PATH_117}\``, vscode.CodeActionKind.QuickFix);
+    if (diagnostic.code === life.GAME_PATH_117 || diagnostic.code === life.GAME_PATH_1800) {
+      const action = new vscode.CodeAction(`Open settings for \`${diagnostic.code}\``, vscode.CodeActionKind.QuickFix);
       action.command = {
         title: action.title,
         command: 'workbench.action.openSettings',
-        arguments: [ life.GAME_PATH_117 ]
+        arguments: [ diagnostic.code ]
       };
       action.diagnostics = [diagnostic];
       action.isPreferred = true;
       return action;
     }
     else {
-      const issues = diagnostics.getIssues();
+      const issues = diagnostics.getIssues(getForDocument(document).version);
       for (var issue of issues) {
         if (issue.fix !== undefined && diagnostic.code === issue.code) {
           const action = new vscode.CodeAction(issue.fixMessage || 'Fix it', vscode.CodeActionKind.QuickFix);

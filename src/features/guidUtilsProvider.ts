@@ -1,19 +1,25 @@
 import * as vscode from 'vscode';
 import * as fs from 'fs';
+import * as path from 'path';
 
-import { GuidCounter } from './guidCounter';
 import * as xml from '../anno/xml';
 import { ModRegistry } from '../data/modRegistry';
 import { SymbolRegistry } from '../data/symbols';
+import { getAssetMetadata } from '../data/assetMetadata';
+import { resolveAssetContext } from '../languages/xml/assetContext';
+import { isOwnGuidContext, referenceFieldForContext, selectorGuidAtPosition } from '../languages/xml/referenceFields';
 import * as editor from '../editor';
 import * as editorFormats from '../editor/formats';
-import * as text from '../editor/text';
 import { AssetsTocProvider } from '../languages/xml/outline';
 import * as analyzer from '../languages/xml/analyzer';
-import { AllGuidCompletionItems, GuidCompletionItems } from './guidCompletionItems';
+import { provideAssetCompletionItems } from '../languages/xml/assetCompletion';
+import { provideModOpCompletionItems } from '../languages/xml/autoComplete';
+import * as logger from '../utils/logger';
+import { GameVersion } from '../anno/gameVersion';
+import { GuidRangeStore, GUID_RANGE_REFRESH_INTERVAL, GuidRangeGame } from '../data/guidRanges';
 
-function resolveGuidRange(guid: string) {
-  const vanilla = _guidRanges || {};
+function resolveGuidRange(guid: string, game: GuidRangeGame) {
+  const vanilla = _guidRanges!.get(game);
   const result = [];
 
   const guidNumber = parseInt(guid);
@@ -27,17 +33,18 @@ function resolveGuidRange(guid: string) {
   }
 
   if (entry) {
-    result.push(`${entry.name}'s GUID range. See [github.com/anno-mods/GuidRanges](https://github.com/anno-mods/GuidRanges)`);
+    const name = entry.name.replace(/[\\`*_{}\[\]()<>!#|]/g, '\\$&');
+    result.push(`${name}'s GUID range. See [github.com/anno-mods/GuidRanges](https://github.com/anno-mods/GuidRanges/blob/main/${game}/guids.md)`);
   }
   return result;
 }
 
-function resolveSafeRange(guid: string) {
-  const vanilla = _guidRanges || {};
+function resolveSafeRange(guid: string, game: GuidRangeGame) {
+  const vanilla = _guidRanges!.get(game);
   const guidNumber = parseInt(guid);
-  const addYourRange = 'add your range at [github.com/anno-mods/GuidRanges](https://github.com/anno-mods/GuidRanges)';
-  if (guidNumber >= vanilla.safe.start && guidNumber < vanilla.safe.end) {
-    return [ `Is safe for your own assets. Remember to ${addYourRange}.` ];
+  const addYourRange = `add your range at [github.com/anno-mods/GuidRanges](https://github.com/anno-mods/GuidRanges/blob/main/${game}/guids.md)`;
+  if (guidNumber >= vanilla.safe.start && guidNumber <= vanilla.safe.end) {
+    return [ `Within the modding GUID range; no reservation found. Remember to ${addYourRange}.` ];
   }
   else {
     return [ `⚠ Is not safe for your own assets.\n\nPlease use from 1.337.471.142 to 2.147.483.647 and ${addYourRange}.` ];
@@ -91,20 +98,6 @@ function _findLastKeywordInLine(line: string, position?: number): IKeyword | und
   return undefined;
 }
 
-function findKeywordBeforePosition(document: vscode.TextDocument, position: vscode.Position) {
-  const result = text.getAutoCompletePath(document, position);
-
-  if (!result.tag) {
-    return undefined;
-  }
-
-  return {
-    name: result?.tag,
-    path: result?.path,
-    type: result.path?.startsWith('XPath') ? 'xpath' : 'tag'
-  };
-}
-
 function findKeywordAtPosition(document: vscode.TextDocument, position: vscode.Position, assetsDocument?: xml.AssetsDocument) {
   const word = document.getWordRangeAtPosition(position);
   if (!word) {
@@ -124,46 +117,23 @@ function findKeywordAtPosition(document: vscode.TextDocument, position: vscode.P
   };
 }
 
-function getGuidAt(line: string, position: number) {
-  let valueEnd = line.length;
-  for (let i = position; i < line.length; i++) {
-    const codeValue = line.charCodeAt(i);
-    if (codeValue < 48 || codeValue > 57) {
-      valueEnd = i;
-      break;
-    }
-  }
-  let valueBegin = 0;
-  for (let i = position; i >= 0; i--) {
-    const codeValue = line.charCodeAt(i);
-    if (codeValue < 48 || codeValue > 57) {
-      valueBegin = i + 1;
-      break;
-    }
-  }
-  if (valueBegin >= valueEnd) {
-    return undefined;
-  }
-
-  const linePrefix = line.substr(0, valueBegin);
-  const match = linePrefix.match(/[\s'"<\[](\w+)\s*(=\s*['"]!?@?(\s*\d+\s*,\s*)*|>\s*)$/);
-  if (!match) {
-    return undefined;
-  }
-
-  return {
-    name: match[1],
-    text: line.substr(valueBegin, valueEnd - valueBegin)
-  };
-}
-
-let _guidRanges: { safe: { start: number, end: number }, ranges: { name: string, start: number, end: number }[] };
-async function loadGuidRanges(context: vscode.ExtensionContext) {
-  if (!_guidRanges) {
-    const assetPath = context.asAbsolutePath('./generated/guidranges.json');
-    _guidRanges = JSON.parse(fs.readFileSync(assetPath, { encoding: 'utf8' }));
-  }
-  return _guidRanges;
+let _guidRanges: GuidRangeStore | undefined;
+function loadGuidRanges(context: vscode.ExtensionContext) {
+  _guidRanges = new GuidRangeStore(path.join(context.globalStorageUri.fsPath, 'guid-ranges'), {
+    ['1800']: JSON.parse(fs.readFileSync(context.asAbsolutePath('./generated/guidranges.json'), 'utf8')),
+    ['117']: JSON.parse(fs.readFileSync(context.asAbsolutePath('./generated/guidranges-117.json'), 'utf8'))
+  }, undefined, logger.warn);
+  let active = true;
+  const enabled = () => active && vscode.workspace.getConfiguration('anno').get<boolean>('guidRanges.autoUpdate', true);
+  const refresh = () => { void _guidRanges!.refresh(enabled); };
+  refresh();
+  const timer = setInterval(refresh, GUID_RANGE_REFRESH_INTERVAL);
+  context.subscriptions.push(
+    vscode.workspace.onDidChangeConfiguration(event => {
+      if (event.affectsConfiguration('anno.guidRanges.autoUpdate')) { refresh(); }
+    }),
+    { dispose() { active = false; clearInterval(timer); } }
+  );
 }
 
 interface IKeywordHelp {
@@ -188,69 +158,128 @@ async function loadKeywordHelp(context: vscode.ExtensionContext) {
   return _keywordHelp;
 }
 
-let _customCompletionItems: GuidCompletionItems | undefined = undefined;
-export function refreshCustomAssets(document: vscode.TextDocument | undefined): void {
+const refreshes = new WeakMap<vscode.TextDocument, number>();
+let disposed = false;
+
+export async function refreshCustomAssets(document: vscode.TextDocument | undefined): Promise<void> {
   if (!document || !editorFormats.isAnnoXml(document)
     || document.uri.scheme === 'annoasset'
     || document.uri.scheme === 'annodiff') {
-    // _customAssets = undefined;
-    // _customCompletionItems = undefined;
     return;
   }
-
-  // Don't clear completion items anymore
-  // _customCompletionItems = new GuidCompletionItems();
 
   const mod = ModRegistry.findMod(document.fileName);
   if (!mod) {
     return;
   }
 
-  ModRegistry.use(vscode.workspace.getWorkspaceFolder(document.uri)?.uri?.fsPath, true);
-  ModRegistry.use(editor.getModsFolder({ filePath: document.uri.fsPath, version: mod.game }));
-
-  if (!_customCompletionItems) {
-    _customCompletionItems = new GuidCompletionItems();
+  const workspace = vscode.workspace.getWorkspaceFolder(document.uri)?.uri?.fsPath;
+  const mods = editor.getModsFolder({ filePath: document.uri.fsPath, version: mod.game });
+  const revision = (refreshes.get(document) ?? 0) + 1;
+  refreshes.set(document, revision);
+  // The current buffer is immediately available; workspace discovery is background work.
+  SymbolRegistry.scanText(mod, document.getText(), document.uri.fsPath);
+  watchManifestFolder(workspace);
+  watchManifestFolder(mods);
+  watchModFolder(mod.path);
+  try {
+    await Promise.all([ModRegistry.useAsync(workspace, true), ModRegistry.useAsync(mods)]);
+    if (disposed || document.isClosed || refreshes.get(document) !== revision) { return; }
+    const dependencyMods = ModRegistry.resolveDependencies(mod).mods;
+    SymbolRegistry.setModContext(mod, dependencyMods, document.uri.fsPath);
+    for (const dependency of dependencyMods) { watchModFolder(dependency.path); }
+    await Promise.all([...dependencyMods, mod].map(dependency => SymbolRegistry.scanFolderAsync(dependency, undefined, document.uri.fsPath)));
+  } catch (error) {
+    logger.warn(`Cannot refresh mod symbols for ${document.fileName}: ${error}`);
   }
-  // SymbolRegistry.setCompletionItems(_customCompletionItems);
-
-  const dependencies = mod.getAllDependencies();
-  for (const dependency of dependencies) {
-    const dependencyModinfo = ModRegistry.get(dependency);
-    if (dependencyModinfo) {
-      SymbolRegistry.scanFolder(dependencyModinfo);
-    }
-  }
-  SymbolRegistry.scanFolder(mod, document.uri.fsPath);
-
-  const text = document.getText();
-  SymbolRegistry.scanText(mod, text, document.uri.fsPath);
 }
 
+let watchModFolder: (folder: string) => void = () => {};
+let watchManifestFolder: (folder?: string) => void = () => {};
+
 function subscribeToDocumentChanges(context: vscode.ExtensionContext): void {
-  if (vscode.window.activeTextEditor) {
-    refreshCustomAssets(vscode.window.activeTextEditor.document);
-  }
-  context.subscriptions.push(
-    vscode.window.onDidChangeActiveTextEditor(editor => {
-      if (editor) {
-        refreshCustomAssets(editor.document);
+  disposed = false;
+  const watched = new Set<string>();
+  const manifests = new Set<string>();
+  const pendingManifests = new Set<string>();
+  let manifestTimer: ReturnType<typeof setTimeout> | undefined;
+  const manifestChanged = (filename: string) => {
+    const folder = path.dirname(filename);
+    let root: string;
+    try { root = fs.realpathSync(folder); } catch { root = path.resolve(folder); }
+    pendingManifests.add(root);
+    if (manifestTimer) { clearTimeout(manifestTimer); }
+    manifestTimer = setTimeout(() => {
+      manifestTimer = undefined;
+      let changed = false;
+      for (const root of pendingManifests) {
+        if (!ModRegistry.refreshMod(root)) { continue; }
+        SymbolRegistry.invalidateMod(root);
+        changed = true;
       }
-    })
-  );
-
+      pendingManifests.clear();
+      if (changed) { vscode.workspace.textDocuments.forEach(refreshCustomAssets); }
+    }, 50);
+  };
+  const isManifest = (filename: string) => /^modinfo\.jsonc?$/i.test(path.basename(filename));
+  watchManifestFolder = folder => {
+    if (!folder?.trim()) { return; }
+    try { folder = fs.realpathSync(folder); if (!fs.statSync(folder).isDirectory()) { return; } }
+    catch { return; }
+    if (folder === path.parse(folder).root || manifests.has(folder) || watched.has(folder)) { return; }
+    manifests.add(folder);
+    const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(folder, '**/modinfo.{json,jsonc}'));
+    context.subscriptions.push(watcher,
+      watcher.onDidCreate(uri => manifestChanged(uri.fsPath)),
+      watcher.onDidChange(uri => manifestChanged(uri.fsPath)),
+      watcher.onDidDelete(uri => manifestChanged(uri.fsPath)));
+  };
+  watchModFolder = folder => {
+    if (watched.has(folder)) { return; }
+    watched.add(folder);
+    const watcher = vscode.workspace.createFileSystemWatcher(new vscode.RelativePattern(folder,
+      `{${xml.ASSETS_FILENAME_PATTERN_STRICT},**/modinfo.json,**/modinfo.jsonc}`));
+    context.subscriptions.push(watcher,
+      watcher.onDidCreate(uri => isManifest(uri.fsPath) ? manifestChanged(uri.fsPath) : SymbolRegistry.refreshFile(uri.fsPath)),
+      watcher.onDidChange(uri => isManifest(uri.fsPath) ? manifestChanged(uri.fsPath) : SymbolRegistry.refreshFile(uri.fsPath)),
+      watcher.onDidDelete(uri => isManifest(uri.fsPath) ? manifestChanged(uri.fsPath) : SymbolRegistry.removeFile(uri.fsPath)));
+  };
+  if (vscode.window.activeTextEditor) { refreshCustomAssets(vscode.window.activeTextEditor.document); }
   context.subscriptions.push(
-    vscode.workspace.onDidChangeTextDocument(e => refreshCustomAssets(e.document))
+    vscode.window.onDidChangeActiveTextEditor(editor => { if (editor) { refreshCustomAssets(editor.document); } }),
+    vscode.workspace.onDidChangeTextDocument(event => refreshCustomAssets(event.document)),
+    vscode.workspace.onDidSaveTextDocument(document => {
+      if (/^modinfo\.jsonc?$/i.test(path.basename(document.uri.fsPath))) {
+        manifestChanged(document.uri.fsPath);
+        return;
+      }
+      SymbolRegistry.closeFile(document.uri.fsPath);
+      refreshCustomAssets(document);
+    }),
+    vscode.workspace.onDidCloseTextDocument(document => SymbolRegistry.closeFile(document.uri.fsPath)),
+    vscode.workspace.onDidDeleteFiles(event => event.files.forEach(uri => isManifest(uri.fsPath) ? manifestChanged(uri.fsPath) : SymbolRegistry.removeFile(uri.fsPath))),
+    vscode.workspace.onDidRenameFiles(event => {
+      for (const file of event.files) {
+        if (isManifest(file.oldUri.fsPath)) { manifestChanged(file.oldUri.fsPath); } else { SymbolRegistry.removeFile(file.oldUri.fsPath); }
+        if (isManifest(file.newUri.fsPath)) { manifestChanged(file.newUri.fsPath); } else { SymbolRegistry.refreshFile(file.newUri.fsPath); }
+      }
+      vscode.workspace.textDocuments.forEach(refreshCustomAssets);
+    }),
+    vscode.workspace.onDidChangeConfiguration(event => {
+      if (['anno.1800.gamePath', 'anno.1800.modsFolder', 'anno.rdaFolder', 'anno.117.gamePath', 'anno.modsFolder', 'anno.117.modsFolder'].some(setting => event.affectsConfiguration(setting))) {
+        vscode.workspace.textDocuments.forEach(refreshCustomAssets);
+      }
+    }),
+    { dispose() {
+      disposed = true;
+      if (manifestTimer) { clearTimeout(manifestTimer); }
+      pendingManifests.clear();
+      watched.clear(); manifests.clear(); watchModFolder = () => {}; watchManifestFolder = () => {};
+    } }
   );
-
-  context.subscriptions.push(
-    vscode.workspace.onDidCloseTextDocument(doc => refreshCustomAssets(undefined))
-  );
-
 }
 
 export function registerGuidUtilsProvider(context: vscode.ExtensionContext): vscode.Disposable[] {
-  AllGuidCompletionItems.load(context);
   loadGuidRanges(context);
   loadKeywordHelp(context);
   subscribeToDocumentChanges(context);
@@ -262,57 +291,18 @@ export function registerGuidUtilsProvider(context: vscode.ExtensionContext): vsc
   ];
 }
 
-function provideCompletionItems(document: vscode.TextDocument, position: vscode.Position) {
-  const keyword = findKeywordBeforePosition(document, position);
-  if (!keyword) {
-    return undefined;
-  }
-
-  const isXpath = keyword.type === 'xpath';
-
-  if (isXpath && keyword.name !== 'Path' && keyword.name !== 'GUID' && keyword.name !== 'Content') {
-    // only show for Path, GUID and Content attributes
-    return undefined;
-  }
-  else if (!isXpath && (keyword.name === 'ModOp' || keyword.name === 'ModOps' || keyword.name === 'Include' || keyword.name === 'Group')) {
-    return undefined;
-  }
-
-  // <New GUID>
-  GuidCounter.use(document.uri);
-  const items: vscode.CompletionItem[] = [];
-  if (!isXpath) {
-    // show <New GUID> only in tag scenarios
-    items.push(...GuidCounter.getCompletionItems());
-  }
-
-  // ignore path in case of xpath checks and allow all templates instead
-  const path = isXpath ? undefined : keyword.path;
-  const useAnyTemplate = isXpath;
-  const templates = useAnyTemplate ? undefined : AllGuidCompletionItems.getAllowedTemplates(keyword.name, path?.replace(/\./g, '/'));
-
-  const symbols = SymbolRegistry.all();
-  for (const symbol of symbols.values()) {
-    SymbolRegistry.resolveTemplate(symbol);
-
-    if (templates && symbol.template && !templates?.has(symbol.template) &&
-      !(symbol.template.indexOf('Building') >= 0 && templates.has('OrnamentalBuilding'))) {
-      continue;
-    }
-
-    const item = new vscode.CompletionItem({
-      label: `${symbol.english ?? symbol.name}`,
-      description: `${symbol.template}: ${symbol.guid} (${symbol.name})`
-    }, vscode.CompletionItemKind.Snippet);
-    item.insertText = symbol.guid;
-    item.kind = vscode.CompletionItemKind.Value;
-    items.push(item);
-  }
-
-  return items;
+async function provideCompletionItems(document: vscode.TextDocument, position: vscode.Position, token: vscode.CancellationToken) {
+  const assetItems = await provideAssetCompletionItems(document, position, token);
+  return assetItems.length || token.isCancellationRequested ? assetItems : provideModOpCompletionItems(document, position, token);
 }
 
 async function provideHover(document: vscode.TextDocument, position: vscode.Position, token: vscode.CancellationToken) {
+  const documentVersion = document.version;
+  const sourceKey = () => {
+    const version = editor.ModContext.getForDocument(document).version;
+    return JSON.stringify([version, editor.getGamePath({ version, filePath: document.fileName, uri: document.uri })]);
+  };
+  const source = sourceKey();
   const staticAnalyzerResult = await analyzer.staticAnalyzer.ensure(document);
 
   const keyword = findKeywordAtPosition(document, position, staticAnalyzerResult.assets);
@@ -327,14 +317,23 @@ async function provideHover(document: vscode.TextDocument, position: vscode.Posi
     }
   }
 
-  const value = getGuidAt(document.lineAt(position).text, position.character);
-  if (!value) {
-    return undefined;
+  const context = resolveAssetContext(document, document.offsetAt(position));
+  if (context.kind === 'none' || token.isCancellationRequested) { return undefined; }
+  let guid: string | undefined;
+  if (context.kind === 'attribute') {
+    guid = selectorGuidAtPosition(document, position, context);
+  } else if (context.kind === 'value' && context.node && !context.node.children.length) {
+    const metadata = await getAssetMetadata(document);
+    if (token.isCancellationRequested || (!isOwnGuidContext(context) && !referenceFieldForContext(metadata, context))) { return undefined; }
+    const candidate = context.node.text.trim();
+    if (/^[+-]?\d+$/.test(candidate)) { guid = candidate; }
   }
-
-  const guid = value.text;
   if (guid) {
-    const namedGuid = SymbolRegistry.resolve(guid);
+    if (!isOwnGuidContext(context) && guid === '0') { return { contents: ['No target (0).'] }; }
+    if (!isOwnGuidContext(context) && guid === '-1') { return { contents: ['Not set (-1).'] }; }
+    await SymbolRegistry.ensureLoaded(editor.ModContext.getForDocument(document).version, document.fileName, token);
+    if (token.isCancellationRequested || document.isClosed || document.version !== documentVersion || sourceKey() !== source) { return undefined; }
+    const namedGuid = SymbolRegistry.resolve(guid, editor.ModContext.getForDocument(document).version, document.fileName);
     const templateText = namedGuid?.template ? `${namedGuid.template}: ` : '';
     let name = [ ];
     if (namedGuid) {
@@ -342,14 +341,15 @@ async function provideHover(document: vscode.TextDocument, position: vscode.Posi
         name = [ `${templateText}${namedGuid.english} (${namedGuid.name})` ];
       }
       else {
-        name = [ `${templateText}${namedGuid.name}` ];
+        name = [ `${templateText}${namedGuid.name ?? namedGuid.guid}` ];
       }
     }
     else {
-      name = [ `GUID ${guid} not found. Some assets like Audio are omitted due to performance.` ];
+      name = [ `GUID ${guid} not found in the current game or loaded mods.` ];
     }
-    const range = resolveGuidRange(guid);
-    const safe = (namedGuid || range.length > 0) ? [] : resolveSafeRange(guid);
+    const game = editor.ModContext.getForDocument(document).version === GameVersion.Anno8 ? '117' : '1800';
+    const range = resolveGuidRange(guid, game);
+    const safe = (namedGuid || range.length > 0) ? [] : resolveSafeRange(guid, game);
 
     return {
       contents: [ ...name, ...range, ...safe ]

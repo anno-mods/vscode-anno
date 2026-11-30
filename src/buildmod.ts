@@ -1,43 +1,35 @@
 import * as path from 'path';
-import * as fs from 'fs';
-import { exit } from 'process';
-import * as glob from 'glob';
-import { ModBuilder } from './builder';
+import { BuildCancellation, runNativeBuild } from './tools/build';
 
+/** Deprecated npm entry point. Pipelines should download annomod-tools directly. */
 async function main() {
-  if (process.argv.length < 3) {
-    console.warn('provide filepath to annomod.json');
-    exit(0);
+  console.warn('buildMod is deprecated; use annomod build from the native build-tools release.');
+  const args = process.argv.slice(2);
+  if (args.length === 0) {
+    console.error('Provide a mod folder, modinfo.json/jsonc, or a quoted glob.');
+    process.exitCode = 1;
+    return;
   }
-  
-  const packageRoot = path.normalize(path.join(path.dirname(process.argv[1]), '..'));
-  const outPath = path.join(process.cwd(), 'out');
-  if (!fs.existsSync(outPath)) {
-    fs.mkdirSync(outPath, { recursive: true });
-  }
-  
-  const modinfoPaths = glob.sync(process.argv[2]);
-  if (!modinfoPaths || modinfoPaths.length === 0) {
-    if (process.argv[2].indexOf('*') !== -1) {
-      console.warn('no matching file found');
-      exit(0);
-    }
-    else {
-      console.error('input file/glob does not exist');
-      exit(-1);
-    }
-  }
-  
-  for (let modinfoPath of modinfoPaths) {
-    const annoRda = path.join(process.cwd(), path.dirname(modinfoPath), '.vanilla');
-    const builder = new ModBuilder(console, (relative: string) => path.join(packageRoot, relative), { annoMods: outPath, annoRda });
-
-    const result = await builder.build(path.join(process.cwd(), modinfoPath));
-    if (!result) {
-      console.error('building mods failed');
-      exit(-1);
-    }
+  const external = path.resolve(__dirname, '../external');
+  const listeners = new Set<() => void>();
+  let cancelled = false;
+  const cancel = (code: number) => {
+    cancelled = true; process.exitCode = code;
+    listeners.forEach(listener => listener());
+  };
+  const interrupt = () => cancel(130), terminate = () => cancel(143);
+  const cancellation: BuildCancellation = {
+    get isCancellationRequested() { return cancelled; },
+    onCancellationRequested(listener) { listeners.add(listener); return { dispose() { listeners.delete(listener); } }; }
+  };
+  process.once('SIGINT', interrupt); process.once('SIGTERM', terminate);
+  try {
+    const success = await runNativeBuild(external, args, console, cancellation);
+    if (success) { process.exitCode = 0; }
+    else if (!cancelled) { process.exitCode = 1; }
+  } finally {
+    process.removeListener('SIGINT', interrupt); process.removeListener('SIGTERM', terminate);
   }
 }
 
-main();
+main().catch(error => { console.error(error); process.exitCode = 1; });

@@ -1,22 +1,21 @@
 /*
-uses https://github.com/anno-mods/FileDBReader
+uses the native annomod RDP codec
 */
 
 /* eslint-disable @typescript-eslint/naming-convention */
 /* naming convention is disabled because most objects are used for direct export to XML */
 import * as fs from 'fs';
 import * as path from 'path';
-import * as child from 'child_process';
+import * as os from 'os';
+import { runToolSync } from './runtime';
 import * as xml2js from 'xml2js';
 
 import * as fsutils from '../utils/fsutils';
 import * as logger from '../utils/logger';
 
-let _converterPath: string | undefined;
-let _interpreterPath: string | undefined;
+let _externalPath: string | undefined;
 export function init(externalPath: string) {
-  _converterPath = path.join(externalPath, 'FileDBReader/FileDBReader.exe');
-  _interpreterPath = path.join(externalPath, 'FileDBReader/FileFormats/rdp.xml');
+  _externalPath = externalPath;
 }
 
 interface IRdpContent {
@@ -61,26 +60,22 @@ export class Rdp {
   }
 
   public static async fromRdp(sourceFile: string) {
-    if (!_converterPath) {
+    if (!_externalPath) {
       return undefined;
     }
 
+    const tempFolder = fs.mkdtempSync(path.join(os.tmpdir(), 'anno-rdp-'));
     try {
-      const dirname = path.dirname(sourceFile);
-      const basename = path.basename(sourceFile, '.rdp');
+      const basename = path.parse(sourceFile).name;
   
-      const res = child.execFileSync(_converterPath, [
-        'fctohex',
-        '-f', sourceFile, 
-        '-i', _interpreterPath as string
-      ], {
-        cwd: path.dirname(sourceFile)
-      });
+      const expectedReaderFile = path.join(tempFolder, basename + '.xml');
+      const res = runToolSync(_externalPath, 'annomod', [
+        'rdp', '--decode', path.resolve(sourceFile), '-o', expectedReaderFile
+      ], { cwd: tempFolder });
       if (res.toString()) {
         logger.log(res.toString());
       }
   
-      const expectedReaderFile = path.join(dirname, basename) + '_fcimport.xml';
       const xmlString = fs.readFileSync(expectedReaderFile, 'utf8').toString();
       fs.rmSync(expectedReaderFile);
       const content = (await xml2js.parseStringPromise(xmlString, { explicitArray : false })).Content;
@@ -90,6 +85,9 @@ export class Rdp {
     catch (exception: any) {
       logger.log(exception.message);
       return undefined;
+    }
+    finally {
+      fs.rmSync(tempFolder, { recursive: true, force: true });
     }
   }
 
@@ -183,40 +181,26 @@ export class Rdp {
   }
 
   public async writeRdp(targetFile: string) {
-    if (!_converterPath) {
+    if (!_externalPath) {
       return false;
     }
 
+    const tempFolder = fs.mkdtempSync(path.join(os.tmpdir(), 'anno-rdp-'));
     try {
-      const dirname = path.dirname(targetFile);
-
-      // FileDBReader takes the the first dot and replaces everything after with xml
-      let tempname = fsutils.swapExtension(targetFile, '-temp.xml', true);
-
-      fsutils.ensureDir(dirname);
-      this.writeXml(tempname);
-
-      const res = child.execFileSync(_converterPath, [
-        'hextofc',
-        '-f', tempname,
-        '-i', _interpreterPath as string,
-      ], {
-        cwd: path.dirname(tempname)
-      });
-      if (res.toString()) {
-        logger.log(res.toString());
-      }
-
-      fs.rmSync(tempname);
-      // FileDBReader adds _fcexport if input filename ends with .xml?
-      tempname = fsutils.swapExtension(targetFile, '-temp.fc', true);
-      fs.renameSync(tempname, targetFile);
+      fsutils.ensureDir(path.dirname(targetFile));
+      const xmlFile = path.join(tempFolder, 'input.xml');
+      this.writeXml(xmlFile);
+      const res = runToolSync(_externalPath, 'annomod', [
+        'rdp', '--encode', xmlFile, '-o', path.resolve(targetFile), '--overwrite'
+      ], { cwd: tempFolder });
+      if (res.toString()) { logger.log(res.toString()); }
+      return true;
     }
     catch (exception: any) {
       logger.log(exception.message);
       return false;
     }
-    return true;
+    finally { fs.rmSync(tempFolder, { recursive: true, force: true }); }
   }
 
   private constructor(content: any) {
