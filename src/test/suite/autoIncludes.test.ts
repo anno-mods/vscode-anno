@@ -1,5 +1,8 @@
 import * as assert from 'assert';
 import * as path from 'path';
+import * as fs from 'fs';
+import * as os from 'os';
+import { runToolSync, toolAvailable } from '../../tools/runtime';
 import { canOfferAutoInclude, getAutoIncludeBlocks, getAutoIncludeEdits } from '../../features/autoIncludes';
 
 function update(text: string, matches: string[][], ownFile = 'assets.xml', modRoot = path.resolve('mod')) {
@@ -95,6 +98,50 @@ suite('auto include blocks', () => {
     assert.strictEqual((result.match(/File="assets_a.xml"/g) || []).length, 1);
     assert.ok(result.includes('File="sub/assets_b.xml"'));
     assert.deepStrictEqual(getAutoIncludeBlocks(text).map(block => block.pattern), ['assets_*.xml', '**/assets_*.xml']);
+  });
+
+  test('keeps matching includes in separate conditional and repeating groups', () => {
+    for (const attribute of ['Condition="/Option"', 'MaxRepeat="3"', 'Skip="1"']) {
+      const text = `<ModOps><Group ${attribute}>${start}${end}</Group><Group ${attribute}>${start}${end}</Group></ModOps>`;
+      const result = update(text, [['assets_a.xml'], ['assets_a.xml']]);
+      assert.strictEqual((result.match(/File="assets_a.xml"/g) ?? []).length, 2);
+      assert.strictEqual(update(result, [['assets_a.xml'], ['assets_a.xml']]), result);
+    }
+  });
+
+  test('native patching still runs the include when only the second group condition matches', function () {
+    const external = path.resolve(__dirname, '../../../external');
+    if (!toolAvailable(external, 'annomod')) { this.skip(); }
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'anno-conditional-includes-'));
+    try {
+      const file = path.join(root, 'assets.xml'), original = path.join(root, 'original.xml'), output = path.join(root, 'patched.xml');
+      const source = `<ModOps><Group Condition="/AssetList/OptionA">${start}${end}</Group><Group Condition="/AssetList/OptionB">${start}${end}</Group></ModOps>`;
+      fs.writeFileSync(file, update(source, [['assets_shared.xml'], ['assets_shared.xml']], 'assets.xml', root));
+      fs.writeFileSync(original, '<AssetList><OptionB/></AssetList>');
+      fs.writeFileSync(path.join(root, 'assets_shared.xml'), '<ModOps><ModOp Type="add" Path="/AssetList"><Loaded/></ModOp></ModOps>');
+      for (const [version, game] of [[7, '1800'], [8, '117']] as const) {
+        // eslint-disable-next-line @typescript-eslint/naming-convention
+        fs.writeFileSync(path.join(root, 'modinfo.json'), JSON.stringify({ ModID: 'conditional-includes-test', Anno: version }));
+        runToolSync(external, 'annomod', ['patch', game, '-m', root, '-o', output, original, file], { timeout: 30000 });
+        assert.ok(fs.readFileSync(output, 'utf8').includes('<Loaded'));
+      }
+    } finally { fs.rmSync(root, { recursive: true, force: true }); }
+  });
+
+  test('conditional manual includes cannot suppress unconditional generated includes', () => {
+    for (const attribute of ['Condition="/Option"', 'Skip="1"']) {
+      const text = `<ModOps><Include File="assets_a.xml" ${attribute}/>${start}${end}</ModOps>`;
+      assert.strictEqual((update(text, [['assets_a.xml']]).match(/File="assets_a.xml"/g) ?? []).length, 2);
+    }
+    const grouped = `<ModOps><Group Condition="/Option"><Include File="assets_a.xml"/></Group>${start}${end}</ModOps>`;
+    assert.strictEqual((update(grouped, [['assets_a.xml']]).match(/File="assets_a.xml"/g) ?? []).length, 2);
+  });
+
+  test('deduplicates within one controlled scope while preserving its parent and sibling scopes', () => {
+    const text = `<ModOps>${start}${end}<Group Condition="/Option"><Include File="assets_a.xml"/>${start}${end}${start}${end}</Group></ModOps>`;
+    const result = update(text, [['assets_a.xml'], ['assets_a.xml', 'assets_b.xml'], ['assets_b.xml']]);
+    assert.strictEqual((result.match(/File="assets_a.xml"/g) ?? []).length, 2);
+    assert.strictEqual((result.match(/File="assets_b.xml"/g) ?? []).length, 1);
   });
 
   test('ignores markers inside comments and CDATA', () => {

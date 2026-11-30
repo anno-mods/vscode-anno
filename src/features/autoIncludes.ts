@@ -104,21 +104,35 @@ export function getAutoIncludeEdits(text: string, filePath: string, blocks: Auto
     const base = relative.startsWith('/') ? modRoot : path.dirname(filePath);
     return key(path.resolve(base, relative.replace(/^\/+/, '')));
   };
-  const included = new Set<string>([key(path.resolve(filePath))]);
+  const self = key(path.resolve(filePath));
+  const included = new Map<string, Set<string>>();
+  const inScope = (scope: string) => {
+    let files = included.get(scope);
+    if (!files) { files = new Set([self]); included.set(scope, files); }
+    return files;
+  };
+  const blockScopes: string[] = [];
   const parser = sax.parser(true);
-  const ancestors: string[] = [];
+  const ancestors: { name: string; scope: string }[] = [];
+  let nextScope = 0;
   let validLocation = true;
   parser.onopentag = node => {
-    ancestors.push(node.name);
-    if (node.name === 'Include' && typeof node.attributes.File === 'string') {
-      included.add(includeKey(node.attributes.File));
+    let scope = ancestors[ancestors.length - 1]?.scope ?? '';
+    // Execution controls can make identical paths run in different contexts.
+    // Give each controlled Group its own scope, even when conditions are equal.
+    if (node.name === 'Group' && ['Condition', 'MaxRepeat', 'Skip'].some(name => name in node.attributes)) { scope = String(++nextScope); }
+    ancestors.push({ name: node.name, scope });
+    if (node.name === 'Include' && typeof node.attributes.File === 'string'
+      && !['Condition', 'Skip'].some(name => name in node.attributes)) {
+      inScope(scope).add(includeKey(node.attributes.File));
     }
   };
   parser.onclosetag = () => { ancestors.pop(); };
   parser.oncomment = comment => {
     if (/^\s*(?:auto include\s*:|\/auto include\s*$)/i.test(comment)) {
       const parent = ancestors[ancestors.length - 1];
-      validLocation = validLocation && ancestors[0] === 'ModOps' && (parent === 'ModOps' || parent === 'Group');
+      validLocation = validLocation && ancestors[0]?.name === 'ModOps' && (parent?.name === 'ModOps' || parent?.name === 'Group');
+      if (/^\s*auto include\s*:\s*(.*?)\s*$/i.test(comment)) { blockScopes.push(parent?.scope ?? ''); }
     }
   };
   // Do not rewrite a document while its surrounding XML is incomplete or invalid.
@@ -135,14 +149,15 @@ export function getAutoIncludeEdits(text: string, filePath: string, blocks: Auto
   const eol = text.includes('\r\n') ? '\r\n' : '\n';
   const edits: AutoIncludeEdit[] = [];
   blocks.forEach((block, index) => {
+    const alreadyIncluded = inScope(blockScopes[index]);
     const files = matches[index].map(file => file.replace(/\\/g, '/'))
       .sort((a, b) => a.localeCompare(b, 'en') || (a < b ? -1 : a > b ? 1 : 0))
       .filter(file => {
         const normalized = includeKey(file);
-        if (included.has(normalized)) {
+        if (alreadyIncluded.has(normalized)) {
           return false;
         }
-        included.add(normalized);
+        alreadyIncluded.add(normalized);
         return true;
       });
     const replacement = eol + files.map(file => `${block.indent}<Include File="${escapeAttribute(file)}" />${eol}`).join('') + block.indent;
