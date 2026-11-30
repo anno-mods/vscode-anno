@@ -50,41 +50,27 @@ cancellation so converters stop and staging is cleaned before the process exits.
 
 ## Platform releases
 
-`.github/workflows/main.yml` builds and tests three VSIX packages on separate
-runners: `win32-x64`, `darwin-arm64` and `linux-x64`. Intel macOS is not built.
-Every package uses `package.json` unchanged, so the extension ID remains
-`JakobHarder.anno-modding-tools` and all packages have the same version.
-Windows now has an explicit VSIX target as well.
+`.github/workflows/main.yml` builds and tests `win32-x64`, `darwin-arm64` and
+`linux-x64` packages. All use the same extension ID and `package.json` version.
+A matching `vVERSION` tag creates a draft GitHub prerelease with the three VSIX
+files and the Windows command-line package. Branch/PR builds upload artifacts.
 
-The collection job validates the complete set, including each VSIX's identity,
-version, platform and release channel. It uploads a `marketplace-packages`
-artifact. A `v<package.json version>` tag also creates a draft GitHub prerelease
-containing all three VSIX files and the Windows command-line npm package.
-Branch/PR runs only build and upload artifacts. The former `native.yml` jobs
-are consolidated into this workflow.
+- **Stable:** publish a draft as a full GitHub release or promote a prerelease.
+  The workflow rebuilds, tests and validates all packages before Marketplace publishing.
+- **Prerelease:** manually run **Build & Release** on the matching tag with
+  `publish_marketplace` enabled.
 
-Publishing a full GitHub release automatically rebuilds and tests all three
-platforms and publishes stable packages to Marketplace. This covers publishing a
-draft as a full release and promoting a GitHub prerelease to a full release.
-Pushes, tags and GitHub prereleases do not publish to Marketplace automatically.
+Marketplace requires distinct numeric versions for prerelease and stable
+packages. A version already published as a prerelease needs a version bump.
+A publishing failure can leave some platforms uploaded.
 
-To publish a Marketplace prerelease, manually run **Build & Release**, select the
-matching `vVERSION` tag and enable `publish_marketplace`. A version already
-published to Marketplace as a prerelease needs a new numeric version for the
-stable release. Uploads across platforms are not transactional; a publishing
-error can leave some platforms uploaded.
+Only `jakobharder` can create, move or delete `v*` tags and approve Marketplace
+publishing in the `marketplace` environment, including their own runs.
+Administrator deployment bypass is disabled; administrators can change these settings.
 
-Marketplace publishing waits for `jakobharder` to approve the `marketplace`
-environment, including on their own release runs. Administrator deployment
-bypass is disabled. Only `jakobharder` can create, move or delete `v*` tags.
-Repository administrators retain access to change these protections.
-
-Trusted Publishing is configured for publisher `JakobHarder`, repository
-`anno-mods/vscode-anno`, workflow `main.yml` and environment `marketplace`.
-The publish job uses `id-token: write` and the current `@vscode/vsce` CLI with
-`--oidc`; no stored PAT is needed. See the [official publishing instructions](https://code.visualstudio.com/api/working-with-extensions/publishing-extension#publish-with-github-actions-and-trusted-publishing).
-
-The annomod bundle pin includes native build, archive access, FC and RDP support.
+Trusted Publishing uses publisher `JakobHarder`, repository `anno-mods/vscode-anno`,
+workflow `main.yml` and environment `marketplace`. The job uses `id-token: write`
+and `vsce publish --oidc`. See [Trusted Publishing setup](https://code.visualstudio.com/api/working-with-extensions/publishing-extension#publish-with-github-actions-and-trusted-publishing).
 
 ## Texture conversion
 
