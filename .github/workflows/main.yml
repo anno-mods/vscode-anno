@@ -123,6 +123,8 @@ jobs:
     name: Validate release packages
     needs: [metadata, packages]
     runs-on: ubuntu-22.04
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -135,6 +137,13 @@ jobs:
           merge-multiple: true
       - name: Check extension identity, version, targets and release channel
         run: python tools/validate-vsix.py release-packages --channel "${{ needs.metadata.outputs.channel }}"
+      - name: Update stable GitHub release packages
+        if: github.event_name == 'release' && !github.event.release.draft && !github.event.release.prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: gh release upload "$RELEASE_TAG" release-packages/*.vsix --clobber
       - uses: actions/upload-artifact@v4
         with:
           name: marketplace-packages

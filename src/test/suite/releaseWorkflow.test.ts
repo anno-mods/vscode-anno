@@ -34,6 +34,9 @@ suite('Marketplace release policy', () => {
       };
       const publish = triggered && !!vm.runInNewContext(workflow.jobs['publish-marketplace'].if, context);
       assert.strictEqual(publish, scenario.publish ?? false);
+      const update = workflow.jobs.collect.steps.find((step: any) => step.name === 'Update stable GitHub release packages');
+      assert.strictEqual(triggered && !!vm.runInNewContext(update.if, context),
+        !!scenario.publish && scenario.event === 'release');
       if (publish) {
         const expression = workflow.jobs.metadata.outputs.channel.slice(3, -2);
         assert.strictEqual(vm.runInNewContext(expression, context), scenario.event === 'release' ? 'release' : 'prerelease');
