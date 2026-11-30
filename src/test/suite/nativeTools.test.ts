@@ -31,6 +31,7 @@ suite('native tool integration', () => {
     const diff = annomod.diff(target, content, patch, root, undefined);
     assert.ok(diff.patched.includes('<GUID>1600000001</GUID>'), diff.patched);
     assert.ok(diff.patched.includes('<Probe'), diff.patched);
+    assert.ok(!diff.patched.includes('<Name>base</Name>'), 'asset diffs must stay compact');
     assert.ok(!diff.original.includes('1600000001'), diff.original);
     const output = path.join(root, 'output');
     fs.mkdirSync(output);
@@ -44,6 +45,35 @@ suite('native tool integration', () => {
     assert.strictEqual(annomod.test(root, root, patch, output), true);
     assert.ok(fs.readFileSync(path.join(output, 'patched.xml'), 'utf8').includes('<Probe'));
   });
+
+  for (const version of [7, 8]) {
+    (toolAvailable(external, 'annomod') ? test : test.skip)(`game ${version} diffs generic XML with prerequisites and selected patch content (#60)`, async () => {
+      const mod = path.join(root, 'main'), dependency = path.join(root, 'dependency');
+      const relative = 'data/config/engine/camera.xml';
+      const id = `camera-${path.basename(root)}`;
+      for (const folder of [mod, dependency]) { fs.mkdirSync(path.dirname(path.join(folder, relative)), { recursive: true }); }
+      fs.writeFileSync(path.join(mod, 'modinfo.json'), JSON.stringify({ ModID: 'camera-diff', Anno: version,
+        ...(version === 7 ? { ModDependencies: [id], LoadAfterIds: [id] } : { Dependencies: { Require: [id], LoadAfter: [id] } }) }));
+      fs.writeFileSync(path.join(dependency, 'modinfo.json'), JSON.stringify({ ModID: id, Anno: version }));
+      fs.writeFileSync(path.join(dependency, relative), '<ModOps><ModOp Type="add" Path="/Camera"><Shared>dependency</Shared></ModOp></ModOps>');
+      const target = path.join(root, 'camera.xml'), patch = path.join(mod, relative);
+      // The root scanner must tolerate declarations, comments and chunk boundaries.
+      const original = '<?xml version="1.0" encoding="UTF-8"?><!--' + 'camera '.repeat(1000)
+        + '--><Camera><Unchanged>keep</Unchanged><Value>original</Value></Camera>';
+      fs.writeFileSync(target, original);
+      const content = '<ModOps><ModOp Type="replace" Path="/Camera/Shared"><Shared>selected</Shared></ModOp></ModOps>';
+      const diskContent = '<ModOps><ModOp Type="remove" Path="/Camera/Unchanged"/></ModOps>';
+      fs.writeFileSync(patch, diskContent);
+      annomod.init(relative => path.resolve(external, '..', relative));
+      await ModRegistry.useAsync(root, true);
+      const result = annomod.diff(target, content, patch, mod, undefined);
+      const before = await xml2js.parseStringPromise(result.original), after = await xml2js.parseStringPromise(result.patched);
+      assert.deepStrictEqual(before, { Camera: { Unchanged: ['keep'], Value: ['original'], Shared: ['dependency'] } });
+      assert.deepStrictEqual(after, { Camera: { Unchanged: ['keep'], Value: ['original'], Shared: ['selected'] } });
+      assert.strictEqual(fs.readFileSync(target, 'utf8'), original);
+      assert.strictEqual(fs.readFileSync(patch, 'utf8'), diskContent);
+    });
+  }
 
   for (const game of ['1800', '117']) {
     const tool = 'annomod';

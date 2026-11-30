@@ -76,6 +76,23 @@ suite('game data routing', () => {
     }
   });
 
+  test('resolves generic XML and binary XML patches relative to the mod root (#60)', () => {
+    const { rda, calls } = harness();
+    const mod = path.join(root, 'mod');
+    for (const version of [GameVersion.Anno7, GameVersion.Anno8]) {
+      for (const relative of ['data/config/engine/camera.xml', 'data/graphics/test.cfg.xml', 'data/graphics/test.fc.xml']) {
+        const expected = relative.endsWith('.cfg.xml') || relative.endsWith('.fc.xml') ? relative.slice(0, -4) : relative;
+        rda.getPatchTarget(path.join(mod, relative), version, mod);
+        assert.strictEqual(calls[calls.length - 1].relative, expected);
+      }
+      for (const relative of ['modinfo.json', 'data/config/export/main/asset/assets_part.xml', 'data/fragments/part.include.xml']) {
+        rda.getPatchTarget(path.join(mod, relative), version, mod);
+        assert.strictEqual(calls[calls.length - 1].relative,
+          version === GameVersion.Anno8 ? 'data/base/config/export/assets.xml' : assets);
+      }
+    }
+  });
+
   test('leaves extracted folders untouched', () => {
     const { rda, calls } = harness(true);
     assert.strictEqual(rda.getAssetsXml(GameVersion.Anno7), path.join(root, assets));

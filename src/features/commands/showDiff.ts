@@ -163,11 +163,6 @@ export class ShowDiffCommand {
   }
 
   static async gatherPaths(fileUri: vscode.Uri): Promise<DiffRequest | undefined> {
-    const textEditor = vscode.window.activeTextEditor;
-    if (!textEditor) {
-      return undefined;
-    }
-
     const modPath = anno.findModRoot(fileUri.fsPath);
     const modInfo = anno.ModInfo.read(modPath);
 
@@ -177,7 +172,7 @@ export class ShowDiffCommand {
 
     const version = modInfo?.game ?? anno.GameVersion.Anno7;
 
-    const vanillaAssetsFilePath = rda.getPatchTarget(fileUri.fsPath, version);
+    const vanillaAssetsFilePath = await rda.getPatchTargetAsync(fileUri.fsPath, version, modPath);
     if (!vanillaAssetsFilePath) {
       vscode.window.showWarningMessage(`Unknown target: '${fileUri.fsPath}' (${anno.gameVersionName(version)})`);
       return undefined;

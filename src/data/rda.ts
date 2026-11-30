@@ -104,6 +104,15 @@ function patchTargetPath(filePath: string, version: anno.GameVersion, modRoot?: 
     return relative.substring(0, relative.length - 4);
   }
 
+  if (modRoot) {
+    const relative = path.relative(modRoot, filePath);
+    // Included asset fragments and the modinfo command still target assets.xml.
+    if (relative.startsWith('data' + path.sep) && relative.endsWith('.xml')
+        && !/^assets.*\.xml$/.test(path.basename(filePath)) && !filePath.endsWith('.include.xml')) {
+      return relative;
+    }
+  }
+
   return path.join(basePath, 'assets.xml');
 }
 
