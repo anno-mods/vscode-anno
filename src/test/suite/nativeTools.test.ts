@@ -18,6 +18,33 @@ suite('native tool integration', () => {
   setup(() => { root = fs.mkdtempSync(path.join(os.tmpdir(), 'anno native ')); });
   teardown(() => { fs.rmSync(root, { recursive: true, force: true }); });
 
+  (toolAvailable(external, 'annomod') ? test : test.skip)('117 direct Asset ModOps work in live validation, diff and mod tests (#63, #66)', async () => {
+    const target = path.join(root, 'direct-input.xml'), patch = path.join(root, 'assets.xml');
+    fs.writeFileSync(path.join(root, 'modinfo.json'), JSON.stringify({ ModID: 'direct-asset', Anno: 8 }));
+    fs.writeFileSync(target, '<AssetList><Groups><Group><Assets><Asset><Values><Standard><GUID>100780</GUID><Name>base</Name></Standard></Values></Asset></Assets></Group></Groups></AssetList>');
+    const content = '<ModOps><Asset><BaseAssetGUID>100780</BaseAssetGUID><Values><Standard><GUID>1600000001</GUID><Name>probe</Name></Standard></Values></Asset>'
+      + '<ModOp Type="add" GUID="1600000001" Path="/Values"><Probe/></ModOp></ModOps>';
+    fs.writeFileSync(patch, content);
+    annomod.init(relative => path.resolve(external, '..', relative));
+    const issues = await annomod.fetchIssuesAsync(target, root, patch, 'assets.xml', content, undefined);
+    assert.deepStrictEqual(issues.filter(issue => issue.time === undefined), []);
+    const diff = annomod.diff(target, content, patch, root, undefined);
+    assert.ok(diff.patched.includes('<GUID>1600000001</GUID>'), diff.patched);
+    assert.ok(diff.patched.includes('<Probe'), diff.patched);
+    assert.ok(!diff.original.includes('1600000001'), diff.original);
+    const output = path.join(root, 'output');
+    fs.mkdirSync(output);
+    fs.writeFileSync(path.join(root, 'direct-expectation.xml'), [
+      '<AssetList>', '<Groups>', '<Group>', '<Assets>', '<Asset>', '<Values>', '<Standard>',
+      '<GUID>100780</GUID>', '<Name>base</Name>', '</Standard>', '</Values>', '</Asset>',
+      '<Asset>', '<BaseAssetGUID>100780</BaseAssetGUID>', '<Values>', '<Standard>',
+      '<GUID>1600000001</GUID>', '<Name>probe</Name>', '</Standard>', '<Probe />', '</Values>',
+      '</Asset>', '</Assets>', '</Group>', '</Groups>', '</AssetList>'
+    ].join('\n'));
+    assert.strictEqual(annomod.test(root, root, patch, output), true);
+    assert.ok(fs.readFileSync(path.join(output, 'patched.xml'), 'utf8').includes('<Probe'));
+  });
+
   for (const game of ['1800', '117']) {
     const tool = 'annomod';
     (toolAvailable(external, tool) ? test : test.skip)(`annomod ${game} supports legacy merge wrappers with scalar content substitution`, () => {
