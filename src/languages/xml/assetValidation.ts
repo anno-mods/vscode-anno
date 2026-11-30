@@ -8,7 +8,7 @@ import { GameVersion } from '../../anno';
 import { SymbolRegistry } from '../../data/symbols';
 import { resolveSelectorContexts } from './selectorPaths';
 import type { AssetContext } from './assetContext';
-import { parseXml, contextForNode, XmlNode, XmlTree } from './assetContext';
+import { parseXml, contextForNode, isAssetNode, XmlNode, XmlTree } from './assetContext';
 import { childFields, childrenAreComplete, fieldAtPath, fieldsAtPath, isKnownScalar, isRepeatable, resolvedFieldForContext, valueProblem } from './assetRules';
 
 export interface AssetProblem {
@@ -39,7 +39,10 @@ export function collectAssetProblems(document: vscode.TextDocument, metadata: As
     problems.push({ start, end: Math.max(start + 1, end), message, code, warning });
   };
   const visit = (node: XmlNode) => {
-    if (node.name === 'ModValue') { return; }
+    // Substitutions are resolved by the loader; their parent still validates any
+    // literal siblings. ModOp is an instruction whose payload has its own context.
+    if (node.name === 'ModValue' || node.name === 'ModOpContent') { return; }
+    if (node.name === 'ModOp') { node.children.forEach(visit); return; }
     const context = contextForNode(document, node, tree, { source });
     if (context.selectorPath) {
       const resolved = resolveSelectorContexts(metadata, context);
@@ -64,17 +67,18 @@ export function collectAssetProblems(document: vscode.TextDocument, metadata: As
     const permitsMixedValue = resolvedField && ['Variable', 'FloatOrPercental', 'Upgrade', 'Color', 'Time'].includes(resolvedField.dataType);
     const structuralField = resolvedField && !permitsMixedValue && (['Struct', 'Vector', 'Array', 'AutoCreateAsset', 'Matrix'].includes(resolvedField.dataType)
       || resolvedField.dataType !== 'Unknown' && childFields(metadata, resolvedField).length > 0);
-    const assetContainer = node.name === 'Asset' || node.name === 'Values' && (node.parent?.name === 'Asset' || !!context.propertyName);
+    const assetContainer = isAssetNode(node) || node.name === 'Values' && (node.parent && isAssetNode(node.parent) || !!context.propertyName);
     if (!context.pathUncertain && node.text.trim() && (knownProperty || structuralField || assetContainer)) {
       add(node, `${node.name} expects child elements, not text.`, 'asset-container-text', false, true);
     }
-    if (node.parent?.name === 'Asset' && !['Template', 'BaseAssetGUID', 'Values'].includes(node.name)) {
+    if (node.parent && isAssetNode(node.parent) && !['Template', 'BaseAssetGUID', 'Values'].includes(node.name)) {
       add(node, `Unknown Asset header element: ${node.name}.`, 'asset-unknown-header');
     }
-    if (node.parent?.name === 'Asset' && ['Template', 'BaseAssetGUID'].includes(node.name) && node.children.some(child => child.name !== 'ModValue')) {
+    if (node.parent && isAssetNode(node.parent) && ['Template', 'BaseAssetGUID'].includes(node.name)
+      && node.children.some(child => child.name !== 'ModValue' && child.name !== 'ModOpContent')) {
       add(node, `${node.name} expects a text value, not child elements.`, 'asset-scalar-children');
     }
-    if (node.name === 'Template' && node.parent?.name === 'Asset' && node.children.length === 0 && node.closeStart !== undefined) {
+    if (node.name === 'Template' && node.parent && isAssetNode(node.parent) && node.children.length === 0 && node.closeStart !== undefined) {
       const name = node.text.trim();
       if (name && !metadata.templates.has(name) && !metadata.templatesUncertain) { add(node, `Unknown asset template: ${name}.`, 'asset-unknown-template', false, true); }
     }
@@ -109,7 +113,7 @@ export function collectAssetProblems(document: vscode.TextDocument, metadata: As
       } else if (field) {
         const children = childFields(metadata, field);
         const container = ['Struct', 'Vector', 'Array', 'AutoCreateAsset'].includes(field.dataType) || children.length > 0;
-        if (!container && isKnownScalar(field) && node.children.some(child => child.name !== 'ModValue') && !context.pathUncertain) {
+        if (!container && isKnownScalar(field) && node.children.some(child => child.name !== 'ModValue' && child.name !== 'ModOpContent') && !context.pathUncertain) {
           add(node, `Field ${node.name} expects a ${field.dataType} value, not child elements.`, 'asset-scalar-children');
         }
         if (!container && !node.children.length && node.closeStart !== undefined && !context.pathUncertain) {

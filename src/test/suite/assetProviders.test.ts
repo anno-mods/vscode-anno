@@ -109,6 +109,49 @@ suite('template-aware asset completion and validation', () => {
     assert.ok(!labels(await h.complete(asset('<Building><|</Building>'))).includes('AllowChangeDirection'));
   });
 
+  for (const game of [7, 8]) {
+    test(`validates payloads rather than loader instructions and substitutions in game ${game}`, () => {
+      const h = harness(game);
+      const patch = (body: string) => `<ModOps><ModOp Type="merge" GUID="2" Path="/Values/Factory/Amount" Content="~/Values/Standard/GUID/text()">${body}</ModOp></ModOps>`;
+      assert.strictEqual(h.validate(patch('<Amount>2</Amount>')).length, 0);
+      assert.strictEqual(h.validate(patch('<Amount><ModOpContent/></Amount>')).length, 0);
+      assert.ok(h.validate(patch('<Amount>bad</Amount>')).some((p: any) => p.code === 'asset-invalid-value'));
+      assert.ok(h.validate(patch('<Amount><ModOpContent/><Bogus/></Amount>')).some((p: any) => p.code === 'asset-scalar-children'));
+      assert.ok(h.validate(patch('<Amount><ModOpConten/></Amount>')).some((p: any) => p.code === 'asset-scalar-children'));
+      assert.strictEqual(h.validate(asset('<Factory><Inputs><Item><ModOpContent/><Amount>2</Amount></Item></Inputs></Factory>')).length, 0);
+      assert.ok(h.validate(asset('<Factory><Inputs><Item><ModOpContent/><Amount>bad</Amount></Item></Inputs></Factory>'))
+        .some((p: any) => p.code === 'asset-invalid-value'));
+      assert.strictEqual(h.validate('<ModOps><Asset><BaseAssetGUID><ModOpContent/></BaseAssetGUID></Asset></ModOps>').length, 0);
+    });
+
+    test(`follows native legacy merge wrappers without accepting nested duplicates in game ${game}`, async () => {
+      const h = harness(game);
+      for (const path of ['/Values/Factory', '//Factory']) {
+        const patch = (body: string, operation = 'merge') => `<ModOps><ModOp Type="${operation}" GUID="2" Path="${path}">${body}</ModOp></ModOps>`;
+        assert.strictEqual(h.validate(patch('<Factory><Enabled>1</Enabled></Factory>')).length, 0);
+        assert.ok(h.validate(patch('<Factory><Enabled>yes</Enabled></Factory>')).some((p: any) => p.code === 'asset-invalid-value'));
+        assert.ok(h.validate(patch('<Factory><Typo/></Factory>')).some((p: any) => p.code === 'asset-unknown-field'));
+        assert.ok(labels(await h.complete(patch('<Factory><|</Factory>'))).includes('Enabled'));
+        assert.ok(h.validate(patch('<Factory/>', 'add')).some((p: any) => p.code === 'asset-unknown-field'));
+        assert.ok(h.validate(patch('<Factory/><Enabled>1</Enabled>')).some((p: any) => p.code === 'asset-unknown-field'));
+      }
+    });
+
+    test(`validates scalar Asset references separately from asset objects in game ${game}`, async () => {
+      const base = { ...metadata, properties: new Map(metadata.properties) };
+      base.properties.set('Factory', { name: 'Factory', fields: [...metadata.properties.get('Factory')!.fields,
+        definition('Targets', 'Vector', { children: [definition('Asset', 'Asset')] })] });
+      const h = harness(game, base);
+      const reference = (body: string) => asset(`<Factory><Targets><Item>${body}</Item></Targets></Factory>`);
+      assert.strictEqual(h.validate(reference('<Asset>1</Asset>')).length, 0);
+      assert.ok(h.validate(reference('<Asset>invalid</Asset>')).some((p: any) => p.code === 'asset-invalid-value'));
+      assert.ok(h.validate(reference('<Asset><Bogus/></Asset>')).some((p: any) => p.code === 'asset-scalar-children'));
+      assert.ok(labels(await h.complete(reference('<Asset>|</Asset>'))).includes('Bread'));
+      assert.ok((await h.hover(reference('<Ass|et>1</Asset>'))).contents.value.includes('Asset'));
+      assert.ok(h.validate('<ModOps><Asset>invalid object text</Asset></ModOps>').some((p: any) => p.code === 'asset-container-text'));
+    });
+  }
+
   test('accepts and suggests InstantResidences as a documented custom property', async () => {
     const h = harness(7, withModFields(metadata, 7, ['jakob_diagonal_residences']));
     assert.strictEqual(h.validate(asset('<InstantResidences/>')).length, 0);

@@ -27,6 +27,19 @@ suite('template XML context', () => {
   }
   const asset = (body: string) => `<ModOps><Asset><Template>Building</Template><Values>${body}</Values></Asset></ModOps>`;
 
+  test('keeps scalar Asset references in their owning property context', () => {
+    const value = context(asset('<Factory><Targets><Item><Asset>1|</Asset></Item></Targets></Factory>'));
+    assert.strictEqual(value.kind, 'value');
+    assert.strictEqual(value.propertyName, 'Factory');
+    assert.strictEqual(Array.from(value.fieldPath).join('/'), 'Targets/Item/Asset');
+    for (const attributes of ['Type="replace" GUID="1" Path="/Values/Factory/Targets/Item/Asset"',
+      'GUID="1" Replace="/Factory/Targets/Item/Asset"']) {
+      const patch = context(`<ModOps><ModOp ${attributes}><Asset>1|</Asset></ModOp></ModOps>`);
+      assert.strictEqual(patch.propertyName, 'Factory');
+      assert.strictEqual(Array.from(patch.fieldPath).join('/'), 'Targets/Item/Asset');
+    }
+  });
+
   test('keeps a usable tree and exact errors for mismatched closing tags', () => {
     const source = '<ModOps><Asset><Values></Asset></ModOps>';
     const tree = parseXml(source);

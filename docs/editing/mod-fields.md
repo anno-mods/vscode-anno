@@ -119,3 +119,23 @@ These 17 names accounted for 170 unknown-field diagnostics: 78 in Old World
 menus, 45 in New World menus, 23 in Enbesa menus, 17 in Arctic menus, and 7 in
 hotel needs. With the catalog active, the same seven files produced no semantic
 diagnostics. Effect pools needed no additional field declarations.
+
+## Validator classes checked during the repository audit
+
+The broader source audit covered 183 asset XML files in five repositories.
+The following cases are interpreted according to loader semantics rather than
+declared as additional game fields:
+
+- A scalar field named `Asset` retains its owning property context. Actual asset
+  objects still validate their headers and reject literal text.
+- A single `merge` payload wrapper matching the selected node name merges into
+  that node. An `add` operation or multiple payload roots do not receive this
+  legacy-wrapper treatment. Wildcard targets are handled per candidate.
+- `ModOp` instructions validate their payloads, and `ModOpContent` substitutions
+  are allowed in scalar or structured fields. Literal siblings remain checked.
+
+All 533 false positives identified in these classes disappeared in the rescan.
+The additional custom catalogs removed 166 other diagnostics. The remaining
+41 diagnostics include the obsolete flag, allowed-property warnings, deliberate
+temporary GUID swapping, a dormant import-dock template, a trailer-count range,
+and two `ProductList` entries missing their `List` container.

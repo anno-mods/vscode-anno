@@ -23,6 +23,18 @@ export interface XmlTree {
   problems: XmlProblem[];
   excluded: { start: number; end: number; kind: 'comment' | 'cdata' | 'declaration' }[];
 }
+
+/** Asset references can also be named Asset; only document/patch objects own headers. */
+export function isAssetNode(node: XmlNode): boolean {
+  if (node.name !== 'Asset') { return false; }
+  const parent = node.parent;
+  if (!parent || ['ModOps', 'Group', 'AssetList'].includes(parent.name)) { return true; }
+  if (parent.name !== 'ModOp') { return false; }
+  const shorthand = ['Add', 'Merge', 'Replace', 'Append', 'Prepend', 'Remove'].find(name => parent.attributes[name] !== undefined);
+  const selector = parseSelectorPath(parent.attributes[shorthand ?? 'Path'] ?? '/');
+  return !parent.attributes.Property && !(shorthand && parent.attributes.GUID && selector.steps[0]?.names?.[0] !== 'Asset')
+    && !selector.steps.some(step => step.names?.includes('Values'));
+}
 export interface AssetContext {
   tree: XmlTree;
   node?: XmlNode;
@@ -278,7 +290,7 @@ export function resolveAssetContext(document: vscode.TextDocument, offset: numbe
     result.kind = 'tag';
   } else if (node && node.closeStart !== undefined && offset > node.closeStart) {
     result.kind = 'none';
-  } else if (node && !node.children.length && !['ModOps', 'Group', 'ModOp', 'Asset', 'Values'].includes(node.name)) {
+  } else if (node && !node.children.length && !['ModOps', 'Group', 'ModOp', 'Values'].includes(node.name) && !isAssetNode(node)) {
     result.kind = 'value'; result.valueNode = node;
     result.replaceStart = node.openEnd; result.replaceEnd = node.closeStart ?? node.end;
   }
@@ -288,7 +300,7 @@ export function resolveAssetContext(document: vscode.TextDocument, offset: numbe
   if (!localAssets) {
     localAssets = new Map();
     for (const candidate of nodes) {
-      if (candidate.name !== 'Asset') { continue; }
+      if (!isAssetNode(candidate)) { continue; }
       const standard = candidate.children.find(child => child.name === 'Values')?.children.find(child => child.name === 'Standard');
       const guid = standard && childValue(standard, 'GUID');
       if (guid) { localAssets.set(guid, candidate); }
@@ -305,7 +317,7 @@ export function resolveAssetContext(document: vscode.TextDocument, offset: numbe
     catch { return undefined; }
     return symbol?.template || (symbol?.baseAsset ? resolveGuid(symbol.baseAsset, visited) : undefined);
   };
-  const assetIndex = history.map(candidate => candidate.name).lastIndexOf('Asset');
+  const assetIndex = history.map(candidate => isAssetNode(candidate)).lastIndexOf(true);
   result.effectivePath = history.map(candidate => candidate.name);
   result.containerName = node?.name;
   if (assetIndex >= 0) {
@@ -328,6 +340,8 @@ export function resolveAssetContext(document: vscode.TextDocument, offset: numbe
   const attributes = modop.attributes;
   const shorthand = ['Add', 'Merge', 'Replace', 'Append', 'Prepend', 'Remove'].find(name => attributes[name] !== undefined);
   const operation = (shorthand ?? attributes.Type ?? '').toLowerCase();
+  const legacyMerge = operation === 'merge' && modop.children.length === 1;
+  const body = history.slice(modopIndex + 1).map(candidate => candidate.name);
   let path = attributes[shorthand ?? 'Path'] ?? '/';
   let guid = attributes.GUID;
   let base: string[] = attributes.Property ? ['Values', attributes.Property] : guid ? (shorthand ? ['Values'] : ['Asset']) : [];
@@ -353,12 +367,12 @@ export function resolveAssetContext(document: vscode.TextDocument, offset: numbe
     result.pathUncertain = true;
   }
   let selected = clean.split('/').filter(Boolean);
-  if (selected.includes('Values') || selected.includes('Asset')) { base = []; }
+  if (selected[0] === 'Values' || selected[0] === 'Asset') { base = []; }
   if (complex) {
     const prefix = base[0] === 'Values' ? ['Asset', ...base] : base;
     result.selectorPath = { ...parsedSelector, steps: [...prefix.map(name => ({ axis: 'child' as const, names: [name] })),
       ...parsedSelector.steps], sibling: ['replace', 'append', 'prepend', 'addnextsibling', 'addprevsibling', 'addafter', 'addbefore'].includes(operation),
-    body: history.slice(modopIndex + 1).map(candidate => candidate.name) };
+      legacyMerge, body };
   }
   if (selected[0] === '.') { selected.shift(); }
   selected = [...base, ...selected].reduce<string[]>((segments, segment) => {
@@ -367,7 +381,8 @@ export function resolveAssetContext(document: vscode.TextDocument, offset: numbe
     return segments;
   }, []);
   if (['replace', 'append', 'prepend', 'addnextsibling', 'addprevsibling', 'addafter', 'addbefore'].includes(operation)) { selected.pop(); }
-  selected.push(...history.slice(modopIndex + 1).map(candidate => candidate.name));
+  if (legacyMerge && body[0] === selected[selected.length - 1]) { selected.pop(); }
+  selected.push(...body);
   result.effectivePath = selected;
   result.containerName = selected[selected.length - 1];
   const valuesIndex = selected.lastIndexOf('Values');

@@ -17,6 +17,14 @@ suite('bounded metadata selector paths', () => {
     assert.strictEqual(parsed.supported, true);
     assert.deepStrictEqual(parsed.steps.map(step => step.names), [['Values'], ['Feature'], ['Config'], undefined]);
   });
+  test('normalizes matching merge wrappers separately for each wildcard candidate', () => {
+    const result = resolveSelectorContexts(metadata, { selectorPath: {
+      ...parseSelectorPath('/Values/Feature/Config/*[self::A or self::B]'),
+      body: ['A', 'Target'], sibling: false, legacyMerge: true
+    }, fieldPath: [] } as unknown as AssetContext);
+    assert.strictEqual(result.complete, true);
+    assert.deepStrictEqual(result.contexts.map(context => context.fieldPath), [['Config', 'A', 'Target'], ['Config', 'B', 'A', 'Target']]);
+  });
   test('only provable positive self alternatives narrow wildcard children', () => {
     const finite = resolve(`/Values/Feature/Config/*[(self::A and not(@X='0')) or (self::B and @X='1')]`, ['Target']);
     assert.strictEqual(finite.complete, true);

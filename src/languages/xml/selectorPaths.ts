@@ -4,7 +4,12 @@ import { childFields } from './assetRules';
 
 export interface SelectorStep { axis: 'child' | 'descendant'; names?: readonly string[]; }
 export interface ParsedSelector { steps: readonly SelectorStep[]; supported: boolean; }
-export interface SelectorPath extends ParsedSelector { body: readonly string[]; sibling: boolean; }
+export interface SelectorPath extends ParsedSelector {
+  body: readonly string[];
+  sibling: boolean;
+  /** Native merge accepts one payload wrapper with the same name as its target. */
+  legacyMerge?: boolean;
+}
 export interface SelectorContexts { contexts: AssetContext[]; complete: boolean; }
 const descriptors = new Map<string, ParsedSelector>();
 const maxEntries = 128, maxText = 32768, maxLength = 4096, maxCandidates = 64, maxVisits = 20000;
@@ -205,7 +210,9 @@ export function resolveSelectorContexts(metadata: AssetMetadata, context: AssetC
   // The concrete patch body can identify a field which is not declared on one
   // candidate. Keep that candidate so validation can require agreement.
   const contexts = nodes.map(node => {
-    const effectivePath = [...node.path, ...selector.body];
+    const target = selector.legacyMerge && selector.body[0] === node.path[node.path.length - 1]
+      ? node.path.slice(0, -1) : node.path;
+    const effectivePath = [...target, ...selector.body];
     const values = effectivePath.lastIndexOf('Values');
     return { ...context, selectorPath: undefined, pathUncertain: false, effectivePath,
       propertyName: values >= 0 ? effectivePath[values + 1] : undefined,

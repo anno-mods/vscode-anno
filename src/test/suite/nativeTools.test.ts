@@ -20,6 +20,16 @@ suite('native tool integration', () => {
 
   for (const game of ['1800', '117']) {
     const tool = 'annomod';
+    (toolAvailable(external, tool) ? test : test.skip)(`annomod ${game} supports legacy merge wrappers with scalar content substitution`, () => {
+      const target = path.join(root, 'target.xml'), patch = path.join(root, 'patch.xml'), output = path.join(root, 'output.xml');
+      fs.writeFileSync(target, '<AssetList><Asset><Values><Standard><GUID>3</GUID></Standard><Factory><Amount>1</Amount></Factory></Values></Asset></AssetList>');
+      fs.writeFileSync(patch, '<ModOps><ModOp Type="merge" GUID="3" Path="/Values/Factory" Content="~/Values/Standard/GUID/text()"><Factory><Amount><ModOpContent/></Amount></Factory></ModOp></ModOps>');
+      runToolSync(external, tool, ['patch', game, '-m', root, '-o', output, target, patch], { timeout: 30000 });
+      const doc = fs.readFileSync(output, 'utf8');
+      assert.ok(doc.includes('<Amount>3</Amount>'), doc);
+      assert.strictEqual((doc.match(/<Factory>/g) ?? []).length, 1);
+    });
+
     (toolAvailable(external, tool) ? test : test.skip)(`annomod ${game} applies a real patch from paths with spaces`, () => {
       const target = path.join(root, 'target.xml'), patch = path.join(root, 'patch.xml'), output = path.join(root, 'output.xml');
       fs.writeFileSync(target, '<Test><Value>original</Value></Test>');
