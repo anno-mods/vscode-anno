@@ -433,7 +433,7 @@
 		},
 		"configuration": [
 			{
-				"title": "Anno Modding Tools",
+				"title": "All Games",
 				"properties": {
 					"anno.guidRanges.autoUpdate": {
 						"type": "boolean",
