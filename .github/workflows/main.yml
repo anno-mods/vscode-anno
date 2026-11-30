@@ -6,6 +6,8 @@ on:
     branches: ['**']
   pull_request:
     branches: [main]
+  release:
+    types: [released]
   workflow_dispatch:
     inputs:
       publish_marketplace:
@@ -21,6 +23,7 @@ jobs:
     runs-on: ubuntu-22.04
     outputs:
       version: ${{ steps.version.outputs.version }}
+      channel: ${{ github.event_name == 'release' && 'release' || 'prerelease' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -93,8 +96,8 @@ jobs:
       - name: Test on Linux
         if: runner.os == 'Linux'
         run: xvfb-run -a npm test
-      - name: Build platform prerelease package
-        run: npm run package:native -- --target "${{ matrix.target }}" --out "anno-modding-tools-${{ needs.metadata.outputs.version }}-${{ matrix.target }}.vsix"
+      - name: Build platform package
+        run: npm run package:native -- --channel "${{ needs.metadata.outputs.channel }}" --target "${{ matrix.target }}" --out "anno-modding-tools-${{ needs.metadata.outputs.version }}-${{ matrix.target }}.vsix"
       - name: Test the packaged native builder
         run: python tools/verify-packaged-build.py "anno-modding-tools-${{ needs.metadata.outputs.version }}-${{ matrix.target }}.vsix"
       - name: Test the packaged RDP converter
@@ -130,8 +133,8 @@ jobs:
           pattern: vsix-*
           path: release-packages
           merge-multiple: true
-      - name: Check extension identity, version, targets and prerelease channel
-        run: python tools/validate-vsix.py release-packages
+      - name: Check extension identity, version, targets and release channel
+        run: python tools/validate-vsix.py release-packages --channel "${{ needs.metadata.outputs.channel }}"
       - uses: actions/upload-artifact@v4
         with:
           name: marketplace-packages
@@ -140,7 +143,7 @@ jobs:
 
   draft-release:
     needs: [metadata, collect]
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: github.event_name != 'release' && startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-22.04
     permissions:
       contents: write
@@ -153,7 +156,22 @@ jobs:
         with:
           name: command-line-package
           path: release-packages
+      - name: Check whether the release is still a draft
+        id: existing-release
+        uses: actions/github-script@v7
+        with:
+          script: |
+            try {
+              const { data } = await github.rest.repos.getReleaseByTag({
+                ...context.repo, tag: context.ref.slice('refs/tags/'.length)
+              });
+              core.setOutput('draft', data.draft);
+            } catch (error) {
+              if (error.status !== 404) throw error;
+              core.setOutput('draft', true);
+            }
       - name: Create draft prerelease with all platforms
+        if: steps.existing-release.outputs.draft == 'true'
         uses: softprops/action-gh-release@v2
         with:
           draft: true
@@ -168,10 +186,14 @@ jobs:
           fail_on_unmatched_files: true
 
   publish-marketplace:
-    name: Publish platform prereleases to Marketplace
+    name: Publish platform packages to Marketplace
     needs: [metadata, collect]
-    # Pushes, tags, PRs, and ordinary manual builds never publish to Marketplace.
-    if: github.event_name == 'workflow_dispatch' && inputs.publish_marketplace && startsWith(github.ref, 'refs/tags/v')
+    # Full releases publish automatically; prereleases retain their explicit manual action.
+    if: >-
+      startsWith(github.ref, 'refs/tags/v') &&
+      ((github.event_name == 'release' && github.event.action == 'released' &&
+        !github.event.release.draft && !github.event.release.prerelease) ||
+       (github.event_name == 'workflow_dispatch' && inputs.publish_marketplace))
     runs-on: ubuntu-22.04
     environment: marketplace
     concurrency:
@@ -193,10 +215,17 @@ jobs:
           name: marketplace-packages
           path: release-packages
       - name: Validate complete package set before publishing any platform
-        run: python tools/validate-vsix.py release-packages
+        run: python tools/validate-vsix.py release-packages --channel "${{ needs.metadata.outputs.channel }}"
       - name: Install Marketplace publishing CLI
         # The legacy packaging CLI in package-lock predates Trusted Publishing.
         run: npm install --prefix "$RUNNER_TEMP/marketplace-tools" --no-package-lock @vscode/vsce
       - name: Publish the existing platform packages under one extension version
         shell: bash
-        run: node "$RUNNER_TEMP/marketplace-tools/node_modules/@vscode/vsce/vsce" publish --oidc --pre-release --packagePath release-packages/*.vsix
+        env:
+          CHANNEL: ${{ needs.metadata.outputs.channel }}
+        run: |
+          CHANNEL_ARGS=()
+          if [[ "$CHANNEL" == prerelease ]]; then
+            CHANNEL_ARGS+=(--pre-release)
+          fi
+          node "$RUNNER_TEMP/marketplace-tools/node_modules/@vscode/vsce/vsce" publish --oidc "${CHANNEL_ARGS[@]}" --packagePath release-packages/*.vsix

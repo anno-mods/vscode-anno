@@ -12,6 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--out', type=Path)
+    parser.add_argument('--channel', choices=['prerelease', 'release'], default='prerelease')
     parser.add_argument('--target', help='Expected host target; refuses to label binaries for a different platform')
     args = parser.parse_args()
     if sys.platform not in ['win32', 'darwin', 'linux']:
@@ -64,7 +65,8 @@ def main():
         platform_ignore = ('external/*.exe\nexternal/FileDBReader/**\nexternal/build/**\nexternal/bin/**\n' +
             '\n'.join(f'!external/bin/{target}/{name}' for name in native_names) + '\n')
     ignore.write_text((ROOT / '.vscodeignore').read_text() + '\n' + platform_ignore)
-    subprocess.run(['node', str(ROOT / 'node_modules/vsce/vsce'), 'package', '--pre-release',
+    subprocess.run(['node', str(ROOT / 'node_modules/vsce/vsce'), 'package',
+                    *(['--pre-release'] if args.channel == 'prerelease' else []),
                     '--target', target, '--ignoreFile', str(ignore), '--out', str(output)], cwd=ROOT, check=True)
     print(output)
 

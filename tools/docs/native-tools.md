@@ -57,19 +57,22 @@ Every package uses `package.json` unchanged, so the extension ID remains
 Windows now has an explicit VSIX target as well.
 
 The collection job validates the complete set, including each VSIX's identity,
-version, platform and prerelease channel. It uploads a `marketplace-packages`
+version, platform and release channel. It uploads a `marketplace-packages`
 artifact. A `v<package.json version>` tag also creates a draft GitHub prerelease
 containing all three VSIX files and the Windows command-line npm package.
 Branch/PR runs only build and upload artifacts. The former `native.yml` jobs
 are consolidated into this workflow.
 
-Marketplace publishing is prepared but does not run on pushes or tags. To
-publish later, manually run **Build & Release**, select the matching `vVERSION`
-tag and enable `publish_marketplace` (defaults to false). The workflow rebuilds
-and tests that tag on all platforms, validates all packages, then publishes the
-existing VSIX files as prereleases under the same extension version. Publishing
-is sequential, so a Marketplace error can leave some platforms uploaded; there
-is no transactional upload across platforms.
+Publishing a full GitHub release automatically rebuilds and tests all three
+platforms and publishes stable packages to Marketplace. This covers publishing a
+draft as a full release and promoting a GitHub prerelease to a full release.
+Pushes, tags and GitHub prereleases do not publish to Marketplace automatically.
+
+To publish a Marketplace prerelease, manually run **Build & Release**, select the
+matching `vVERSION` tag and enable `publish_marketplace`. A version already
+published to Marketplace as a prerelease needs a new numeric version for the
+stable release. Uploads across platforms are not transactional; a publishing
+error can leave some platforms uploaded.
 
 Before the first Marketplace publish, configure Trusted Publishing for publisher
 `JakobHarder`, repository `anno-mods/vscode-anno`, workflow `main.yml` and GitHub

@@ -10,7 +10,7 @@ TARGETS = {'win32-x64', 'darwin-arm64', 'linux-x64'}
 NAMESPACE = {'v': 'http://schemas.microsoft.com/developer/vsx-schema/2011'}
 
 
-def validate_packages(directory, manifest):
+def validate_packages(directory, manifest, channel='prerelease'):
     files = sorted(directory.glob('*.vsix'))
     if len(files) != len(TARGETS):
         raise ValueError(f'Expected exactly {len(TARGETS)} VSIX packages, found {len(files)}')
@@ -37,9 +37,11 @@ def validate_packages(directory, manifest):
             if file.name != f'{manifest["name"]}-{manifest["version"]}-{target}.vsix':
                 raise ValueError(f'{file.name}: filename must include the extension name, version and target')
             properties = metadata.findall('v:Properties/v:Property', NAMESPACE)
-            if not any(p.get('Id') == 'Microsoft.VisualStudio.Code.PreRelease' and
-                       p.get('Value', '').lower() == 'true' for p in properties):
-                raise ValueError(f'{file.name}: must be packaged as a pre-release')
+            prerelease = any(p.get('Id') == 'Microsoft.VisualStudio.Code.PreRelease' and
+                             p.get('Value', '').lower() == 'true' for p in properties)
+            if prerelease != (channel == 'prerelease'):
+                expected = 'a pre-release' if channel == 'prerelease' else 'a stable release'
+                raise ValueError(f'{file.name}: must be packaged as {expected}')
             if any(name.startswith(('extension/external/FileDBReader/', 'extension/external/managed/',
                                     'extension/external/licenses/FileDBReader/')) for name in package.namelist()):
                 raise ValueError(f'{file.name}: retired managed converters must not be packaged')
@@ -72,10 +74,11 @@ def validate_packages(directory, manifest):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('directory', type=Path)
+    parser.add_argument('--channel', choices=['prerelease', 'release'], default='prerelease')
     args = parser.parse_args()
     try:
         manifest = json.loads((ROOT / 'package.json').read_text())
-        files = validate_packages(args.directory, manifest)
+        files = validate_packages(args.directory, manifest, args.channel)
     except (OSError, ValueError, KeyError, ET.ParseError, BadZipFile) as error:
         parser.error(str(error))
     print(f'Validated {manifest["publisher"]}.{manifest["name"]} {manifest["version"]}:')
