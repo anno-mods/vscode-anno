@@ -7,31 +7,30 @@
 
 ## GUID Annotation
 
-Displays name and template name of GUIDs.
-
-Reference annotations use the same property metadata as completion and hover, including literal reference-valued variables. A numeric value or familiar tag name alone does not make a field a reference. Asset identity labels and explicit ModOp GUID selectors are handled separately. Unknown fields and unavailable metadata do not produce guessed reference annotations.
-
-This feature will also consider Mod GUIDs, if they are either:
-- part of your own mod
-- part of a dependency mentioned in `modinfo.json` and installed into the game's `mods/` folder
+Reference fields show the asset's name and template beside its GUID.
+Assets come from game data, your mod, and dependencies found in the workspace or mods folder.
 
 ## Live Analysis
 
-The live analysis applies your mod on save to the game and provides error and performance information.
+On open or save, live analysis tests your patch against game data and reports errors and ModOp timings.
+
+Disable it with `anno.liveModopAnalysis.validate`.
+Set `anno.liveModopAnalysis.warningThreshold` to change which timings are highlighted, in milliseconds.
 
 ## Syntax Check
 
-In **Anno ModOps XML** mode, syntax and template checks run while you type. Unknown properties and fields, invalid choices and numeric values, and duplicate singleton fields are errors. A known property added to an asset whose template does not list it is a warning; omitted template properties are allowed because patches and inherited assets are partial.
+In **Anno ModOps XML** mode, checks run while you type:
 
-Text is rejected inside known properties and containers that require child elements. Literal variable values are checked against their declared type when `IsVariable` is `0`; named variables remain valid when it is `1`.
+- XML syntax, unknown properties and fields
+- Invalid values and duplicate fields
+- Text inside fields that require child elements
+- Common modding problems, such as missing files
 
-If the required game metadata cannot be loaded, a warning explains that template validation is unavailable. XML syntax checking continues, while semantic checks and asset-value suggestions wait for metadata to recover. Check the configured game path and ensure the required archives are present. The warning clears when metadata becomes available again.
+Adding a known property outside its template produces a warning. Omitted properties are allowed.
+GUID suggestions are filtered for the field; these filters do not make other numeric GUIDs invalid.
 
-Checks use declared game metadata. Property hints filter suggestions while retaining uncertain mod candidates and an explicit all-assets search. Pools qualify through their own declared properties, not their contents. These hints do not reject otherwise valid GUIDs. Unsupported metadata types remain permissive rather than receiving guessed errors. Existing checks for common modding problems, such as outdated pools, remain active.
-
-When mod-template evaluation is unresolved, a warning explains that the effective template context is incomplete. Unknown-template and property-membership checks remain conservative until it can be evaluated, while unrelated field and XML checks continue.
-
-The live analysis on save still runs annomod to verify patch execution and matching; this complements the template checks.
+If template validation is unavailable, check your game path and archives. XML syntax checking continues.
+A warning about unresolved mod templates may require saving template files or fixing their includes and dependencies.
 
 ## Show Diff
 
@@ -39,19 +38,17 @@ The diff view shows affected assets before and after patching.
 
 ![](./images/modop-diff.gif)
 
-There are multiple ways to open the diff view:
+- **Selected ModOps:** right-click inside a ModOp or select several, then choose `Anno: Show Diff (Selection)`.
+- **Single file:** right-click a patch file and choose `Anno: Show Diff`.
+- **All assets:** right-click `modinfo.json` or `modinfo.jsonc` and choose `Anno: Show Diff (Assets)`.
 
-- ModOps (selection): Right-click inside a `ModOp`, or a selection text spanning multiple ModOps, then choose `Anno: Show Diff (Selection)`
-- Single file: Right-click a patch file (`assets.xml`, `templates.xml` or `*.include.xml`, `export.bin.xml`) and choose `Anno: Show Diff`
-- All assets: Right-click on the `modinfo.json` and choose `Anno: Show Diff (Assets)`
+??? tip "Press ++ctrl+shift+o++ to navigate between assets."
+    This opens the editor's symbol picker.
 
-??? tip "Press ++ctrl++ + ++shift++ + ++o++ to navigate between assets quickly."
-    This opens the editor's symbol picker (a dropdown listing all assets by name).
+??? info "Dependencies are applied before the diff."
+    Prepatches include dependencies declared as both required and loaded before your mod:
 
-??? info "`LoadAfter` and development dependencies are applied before the diff."
-    The diff is computed **after** applying:
+    - Anno 117: `Dependencies.Require` and `Dependencies.LoadAfter`
+    - Anno 1800: `ModDependencies` and `LoadAfterIds`
 
-    - any development dependencies (`Development.Dependencies`), and
-    - any dependency that appears in both `Dependencies.Require` and `Dependencies.LoadAfter`.
-
-    See: [Dependencies](https://jakobharder.github.io/anno-mod-loader/modinfo/#dependencies) and [Development Info](https://jakobharder.github.io/anno-mod-loader/modinfo/#development-info).
+    This also includes their dependencies when declared the same way.

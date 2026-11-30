@@ -6,20 +6,11 @@
 
 Right click on any GUID and select `Go to Definition` or press ++f12++ to jump to the related mod or vanilla asset.
 
-The plugin searches in the following locations for assets:
+Assets come from the configured game data, your current mod, and its direct and indirect dependencies.
+Dependencies can be in the workspace or the game's `mods/` folder.
 
-<div class="annotate" markdown>
-- Vanilla assets (1)
-- Current mod
-- Dependencies found in the workspace or in the mods folder (2)
-- Any XML patch opened once during current session
-</div>
-
-1.  Requires game path configuration.
-
+??? info "Configure game and mods paths."
     --8<-- "snippets/game-path-required.md"
-
-2.  Requires mods folder configuration.
 
     --8<-- "snippets/mods-folder-required.md"
 
@@ -31,7 +22,7 @@ The plugin searches in the following locations for assets:
 
 The plugin has custom outlines for ModOp patches and CFG & IFO files.
 
-Clicking on an outline entry navigates the cursor to the according position in the document.
+Clicking on an outline entry navigates the cursor to the corresponding position in the document.
 
 !!! tip "Open Outline"
     Press ++ctrl++ +  ++alt++ + ++b++ and go to the tab `Outline`.
@@ -47,10 +38,10 @@ Clicking on an outline entry navigates the cursor to the according position in t
     <ModOps>
       <!-- # Section 1 -->
       <Group />
-      <ModOp Type="Add"/>
+      <ModOp Type="add"/>
 
       <!-- # Section 2 -->
-      <ModOp Type="Remove"/>
+      <ModOp Type="remove"/>
     </ModOps>
     ```
 === "Result"
@@ -65,7 +56,7 @@ Clicking on an outline entry navigates the cursor to the according position in t
 
       <!-- This group has a name -->
       <Group />
-    </ModOp>
+    </ModOps>
     ```
 === "Result"
     ![](./images/outline-named-group.png){ width="500" }
