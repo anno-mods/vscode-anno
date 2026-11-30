@@ -47,6 +47,10 @@ FC/CF7 and RDP conversion use annomod without .NET. Packaging requires
 Deploy uses `annomod build`, streams diagnostics, and requests cooperative native
 cancellation so converters stop and staging is cleaned before the process exits. See [Deploy Mods](../../docs/tools/deploy.md).
 
+Completion and hover use a compact game-data index. Validation, diffs, vanilla
+definitions and partial-data fallbacks cache full XML on demand. Retired cache
+layouts are removed automatically; superseded extraction caches expire after one day without use,
+and all extraction caches after 30 days without use.
 
 ## Platform releases
 

@@ -3,6 +3,7 @@ import * as path from 'path';
 import { createHash, randomBytes } from 'crypto';
 import { anno1800Archives, archiveSignature } from '../data/rdaIndex';
 import { resolveTool, runToolSync, Tool } from './runtime';
+import { scheduleGameDataCacheMaintenance, touchGameFileCache } from '../data/gameDataCache';
 
 interface Capabilities { available: boolean; }
 const capabilities = new Map<string, Capabilities>();
@@ -46,9 +47,17 @@ export function readGameFileSync(external: string, version: number, source: stri
   }
   requireNativeGameData(external, version);
   const identity = createHash('sha256').update(JSON.stringify([version, anno1800Archives(source).map(archiveSignature)])).digest('hex').slice(0, 24);
-  const target = path.join(storage, 'game-files', identity, relative);
-  if (fs.existsSync(target)) { return target; }
+  const directory = path.join(storage, 'game-files', identity);
+  const target = path.join(directory, relative);
+  if (fs.existsSync(target)) {
+    touchGameFileCache(directory, version, source);
+    scheduleGameDataCacheMaintenance(storage);
+    return target;
+  }
   fs.mkdirSync(path.dirname(target), { recursive: true });
+  // Protect this generation while a potentially long native extraction is running.
+  const now = new Date();
+  try { fs.utimesSync(directory, now, now); } catch { /* Optional eviction bookkeeping. */ }
   const staging = target + '.' + randomBytes(8).toString('hex') + '.tmp';
   let descriptor: number | undefined;
   try {
@@ -61,5 +70,7 @@ export function readGameFileSync(external: string, version: number, source: stri
     if (descriptor !== undefined) { fs.closeSync(descriptor); }
     try { fs.unlinkSync(staging); } catch { /* Already renamed or not created. */ }
   }
+  touchGameFileCache(directory, version, source);
+  scheduleGameDataCacheMaintenance(storage);
   return target;
 }

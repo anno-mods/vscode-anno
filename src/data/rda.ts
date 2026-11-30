@@ -10,6 +10,7 @@ import type { AssetMetadata } from './assetMetadataModel';
 import * as editor from '../editor';
 import { runGameDataJob } from './gameDataWorkerClient';
 import { anno1800Archives, archiveSignature } from './rdaIndex';
+import { scheduleGameDataCacheMaintenance } from './gameDataCache';
 
 let _storageFolder: string;
 let _asAbsolutePath: (relative: string) => string;
@@ -17,6 +18,7 @@ let _asAbsolutePath: (relative: string) => string;
 export function init(context: vscode.ExtensionContext) {
   databases.clear();
   _storageFolder = context.globalStorageUri.fsPath;
+  scheduleGameDataCacheMaintenance(_storageFolder);
   _asAbsolutePath = context.asAbsolutePath;
 }
 
