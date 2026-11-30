@@ -47,8 +47,7 @@ Special thanks go to the original author of the modloader:
 
 Big thanks go to the external projects I'm using for this extension:
 
-- annomod provides FC/CF7 conversion compatible with AnnoFCConverter files.
-- annotex - forked from https://github.com/richgel999/bc7enc_rdo
-- gltf-import-export - https://github.com/najadojo/gltf-import-export
 - rdm4 - https://github.com/lukts30/rdm4
+- gltf-import-export - https://github.com/najadojo/gltf-import-export
 - annomod - https://github.com/jakobharder/anno-mod-loader
+- annotex - forked from https://github.com/richgel999/bc7enc_rdo
