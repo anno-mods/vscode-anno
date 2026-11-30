@@ -131,7 +131,10 @@ export function activate(context: vscode.ExtensionContext) {
     void (async () => {
       const version = result.version, revision = liveRevisions.get(result.document);
       const game = getForDocument(result.document).version;
-      await ModRegistry.useAsync(editor.getModsFolder({ filePath: result.document.uri.fsPath, version: game }));
+      await Promise.all([
+        ModRegistry.useAsync(vscode.workspace.getWorkspaceFolder(result.document.uri)?.uri.fsPath, true),
+        ModRegistry.useAsync(editor.getModsFolder({ filePath: result.document.uri.fsPath, version: game }))
+      ]);
       if (result.document.isClosed || result.document.version !== version || liveRevisions.get(result.document) !== revision) { return; }
       // Settings may have changed while this analysis was queued.
       if (allowLiveValidation(result.document)) {

@@ -7,7 +7,8 @@ import { createRequire } from 'module';
 
 // Run the real analyzer and eligibility checks with isolated editor events and timers.
 // No workspace settings are changed and no external validator is executed.
-function harness(initial?: { file?: string, language?: string, scheme?: string, enabled?: boolean }) {
+function harness(initial?: { file?: string, language?: string, scheme?: string, enabled?: boolean },
+  discover: (folder?: string, prioritize?: boolean) => Promise<void> = async () => {}) {
   const events = new Map<string, (event: any) => void>();
   const timers = new Map<number, () => unknown>();
   const settings = new Map<string, boolean>();
@@ -43,6 +44,7 @@ function harness(initial?: { file?: string, language?: string, scheme?: string, 
     },
     workspace: {
       textDocuments: documents,
+      getWorkspaceFolder: () => ({ uri: { fsPath: '/workspace' } }),
       getConfiguration(_section: string, uri: any) {
         return { get: () => settings.get(uri.toString()) };
       },
@@ -69,7 +71,7 @@ function harness(initial?: { file?: string, language?: string, scheme?: string, 
   const analyzer = load(require.resolve('../../languages/xml/analyzer'), {
     vscode,
     '../../editor': { getModsFolder: () => undefined },
-    '../../data/modRegistry': { ModRegistry: { useAsync: async () => {} } },
+    '../../data/modRegistry': { ModRegistry: { useAsync: discover } },
     './decorations': { refresh(editor: any) { decorated.push(editor.document); } },
     './diagnostics': { clear(uri: any) { staticCleared.push(uri.toString()); }, refresh(_context: unknown, result: any) { staticResults.push(result.document); } },
     './diagnostics/life': { clear(uri: any) { cleared.push(uri.toString()); }, refresh(_context: unknown, document: any) { validated.push(document); } },
@@ -127,6 +129,22 @@ function harness(initial?: { file?: string, language?: string, scheme?: string, 
 }
 
 suite('live validation setting', () => {
+  test('waits for workspace dependency discovery when modsFolder is unset', async () => {
+    let finish!: () => void;
+    const discovery = new Promise<void>(resolve => { finish = resolve; });
+    const scans: unknown[][] = [];
+    const h = harness(undefined, async (folder, prioritize) => {
+      scans.push([folder, prioritize]);
+      if (folder) { await discovery; }
+    });
+    await h.flush();
+    assert.deepStrictEqual(scans, [['/workspace', true], [undefined, undefined]]);
+    assert.deepStrictEqual(h.validated, []);
+    finish();
+    await new Promise<void>(resolve => setImmediate(resolve));
+    assert.deepStrictEqual(h.validated, [h.doc]);
+  });
+
   test('validates eligible files by default', async () => {
     const h = harness();
     await h.flush();

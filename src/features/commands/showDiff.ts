@@ -9,6 +9,7 @@ import * as editor from '../../editor';
 import * as modContext from '../../editor/modContext';
 import * as text from '../../editor/text';
 import * as annomod from '../../tools/annomod';
+import { ModRegistry } from '../../data/modRegistry';
 
 class DiffRequest {
   originalPath: string;
@@ -185,6 +186,11 @@ export class ShowDiffCommand {
       vscode.window.showWarningMessage(`Can't find target: '${vanillaAssetsFilePath}' (${anno.gameVersionName(version)})`);
       return undefined;
     }
+
+    await Promise.all([
+      ModRegistry.useAsync(vscode.workspace.getWorkspaceFolder(fileUri)?.uri.fsPath, true),
+      ModRegistry.useAsync(editor.getModsFolder({ filePath: fileUri.fsPath, version }))
+    ]);
 
     return new DiffRequest(vanillaAssetsFilePath, modInfo);
   }

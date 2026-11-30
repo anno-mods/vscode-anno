@@ -106,6 +106,14 @@ export interface IIssue {
   modOpType?: 'ModOp' | 'Group' | 'Asset'
 }
 
+function prepatchArguments(modInfo: anno.ModInfo | undefined, modsFolder: string | undefined): string[] {
+  ModRegistry.use(modsFolder);
+  return (modInfo?.getRequiredLoadAfter() ?? []).flatMap(id => {
+    const folder = ModRegistry.getPath(id);
+    return folder ? ['-p', folder] : [];
+  });
+}
+
 export function fetchIssues(vanillaXml: string, modPath: string, mainPatchFile: string,
   patchFile: string, patchContent: string, modsFolder: string | undefined): IIssue[] {
 
@@ -120,11 +128,7 @@ export function fetchIssues(vanillaXml: string, modPath: string, mainPatchFile: 
     const version = modInfo?.game || anno.GameVersion.Auto;
     const game = version === anno.GameVersion.Anno8 ? '117' : '1800';
 
-    let prepatch = modInfo?.getRequiredLoadAfter().map(e => ['-p', e]) ?? [];
-
-    if (prepatch && modsFolder) {
-      prepatch = prepatch.map((e: string[]) => [ e[0], ModRegistry.getModFolder(modsFolder, e[1]) ?? "" ]).filter((e: string[]) => e[1] && e[1] !== "");
-    }
+    const prepatch = prepatchArguments(modInfo, modsFolder);
 
     const maxBuffer = 20;
     testerOutput = runToolSync(_asAbsolutePath('./external'), 'annomod', [
@@ -133,7 +137,7 @@ export function fetchIssues(vanillaXml: string, modPath: string, mainPatchFile: 
       '-v',
       '-i', patchFile,
       ...root,
-      ...prepatch.flat(),
+      ...prepatch,
       vanillaXml,
       mainPatchFile], {
         input: patchContent,
@@ -184,10 +188,7 @@ export function diff(originalPath: string, patchContent: string, patchFilePath: 
   const version = modInfo?.game || anno.GameVersion.Auto;
   const game = version === anno.GameVersion.Anno8 ? '117' : '1800';
 
-  let prepatch = modInfo?.getRequiredLoadAfter().map(e => ['-p', e]) ?? [];
-  if (prepatch && modsFolder) {
-    prepatch = prepatch.map((e: string[]) => [ e[0], ModRegistry.getPath(e[1]) ?? "" ]).filter((e: string[]) => e[1] && e[1] !== "");
-  }
+  const prepatch = prepatchArguments(modInfo, modsFolder);
 
   try {
     const modRelativePath = path.relative(modPath, patchFilePath);
@@ -195,7 +196,7 @@ export function diff(originalPath: string, patchContent: string, patchFilePath: 
     const res = runToolSync(_asAbsolutePath('./external'), 'annomod', [
         'diff', game,
         '-i', modRelativePath,
-        ...prepatch.flat(),
+        ...prepatch,
         originalPath,
         patchFilePath,
         '-m', modPath

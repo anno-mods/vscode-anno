@@ -8,6 +8,7 @@ import * as xml2js from 'xml2js';
 import { runToolSync, toolAvailable } from '../../tools/runtime';
 import { writeRda } from '../rdaFixture';
 import { nativeGameDataAvailable, gameDataTool, readGameFileSync } from '../../tools/nativeGameData';
+import { ModRegistry } from '../../data/modRegistry';
 
 const external = path.resolve(__dirname, '../../../external');
 const fixtures = path.resolve(__dirname, '../../../src/test/suite/data');
@@ -46,6 +47,38 @@ suite('native tool integration', () => {
   }
 
   for (const version of [7, 8]) {
+    for (const configured of [false, true]) {
+      (toolAvailable(external, 'annomod') ? test : test.skip)(`game ${version} prepatches dependencies with modsFolder ${configured ? 'configured' : 'unset'}`, async () => {
+        const mod = path.join(root, 'main'), dependency = path.join(root, 'shared');
+        const relative = version === 7 ? 'data/config/export/main/asset/assets.xml' : 'data/base/config/export/assets.xml';
+        const id = `shared-${path.basename(root)}`;
+        for (const folder of [mod, dependency]) { fs.mkdirSync(path.dirname(path.join(folder, relative)), { recursive: true }); }
+        fs.writeFileSync(path.join(mod, 'modinfo.json'), JSON.stringify({
+          ModID: 'prepatch-test', Anno: version,
+          ...(version === 7 ? { ModDependencies: [id], LoadAfterIds: [id] }
+            : { Dependencies: { Require: [id], LoadAfter: [id] } })
+        }));
+        fs.writeFileSync(path.join(dependency, 'modinfo.json'), JSON.stringify({ ModID: id, Anno: version }));
+        fs.writeFileSync(path.join(dependency, relative), '<ModOps><ModOp Type="add" GUID="123" Path="/Values"><Shared/></ModOp></ModOps>');
+        const content = '<ModOps><ModOp Type="add" GUID="123" Path="/Values/Shared"><Residence/></ModOp></ModOps>';
+        const patch = path.join(mod, relative), target = path.join(root, 'target.xml');
+        fs.writeFileSync(patch, content);
+        fs.writeFileSync(target, '<AssetList><Asset><Values><Standard><GUID>123</GUID></Standard></Values></Asset></AssetList>');
+        annomod.init(relative => path.resolve(external, '..', relative));
+        // Prove the main patch requires the dependency, then discover it as the editor does.
+        assert.ok(annomod.fetchIssues(target, mod, patch, relative, content, undefined)
+          .some(issue => issue.message.startsWith('No matching node')));
+        if (!configured) { await ModRegistry.useAsync(root, true); }
+        const modsFolder = configured ? root : undefined;
+        assert.deepStrictEqual(annomod.fetchIssues(target, mod, patch, relative, content, modsFolder)
+          .filter(issue => issue.time === undefined), []);
+        const diff = annomod.diff(target, content, patch, mod, modsFolder);
+        assert.ok(diff.original.includes('<Shared'));
+        assert.ok(!diff.original.includes('<Residence'));
+        assert.ok(diff.patched.includes('<Residence'));
+      });
+    }
+
     (toolAvailable(external, 'annomod') ? test : test.skip)(`game ${version} preserves precise diagnostics when native patching fails`, () => {
       const target = path.join(root, 'target.xml'), patch = path.join(root, 'patch.xml');
       fs.writeFileSync(path.join(root, 'modinfo.json'), JSON.stringify({ ModID: 'parse-test', Anno: version }));
