@@ -74,12 +74,15 @@ published to Marketplace as a prerelease needs a new numeric version for the
 stable release. Uploads across platforms are not transactional; a publishing
 error can leave some platforms uploaded.
 
-Before the first Marketplace publish, configure Trusted Publishing for publisher
-`JakobHarder`, repository `anno-mods/vscode-anno`, workflow `main.yml` and GitHub
-environment `marketplace`. The publish job uses `id-token: write` and the current
-`@vscode/vsce` publishing CLI with `--oidc`; it does not use a stored PAT or the
-older CLI used for local packaging. No Marketplace credentials or settings are
-changed by these repository edits. See the [official publishing instructions](https://code.visualstudio.com/api/working-with-extensions/publishing-extension#publish-with-github-actions-and-trusted-publishing).
+Marketplace publishing waits for `jakobharder` to approve the `marketplace`
+environment, including on their own release runs. Administrator deployment
+bypass is disabled. Only `jakobharder` can create, move or delete `v*` tags.
+Repository administrators retain access to change these protections.
+
+Trusted Publishing is configured for publisher `JakobHarder`, repository
+`anno-mods/vscode-anno`, workflow `main.yml` and environment `marketplace`.
+The publish job uses `id-token: write` and the current `@vscode/vsce` CLI with
+`--oidc`; no stored PAT is needed. See the [official publishing instructions](https://code.visualstudio.com/api/working-with-extensions/publishing-extension#publish-with-github-actions-and-trusted-publishing).
 
 The annomod bundle pin includes native build, archive access, FC and RDP support.
 
