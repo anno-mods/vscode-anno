@@ -41,7 +41,7 @@ On Windows, use `.tools/annomod.exe`. For CI, vendor the release's
 - run: .tools/annomod build "mods/**/modinfo.json" --output out
 ```
 
-Add `--zip "{name}-{version}.zip"` to build release archives in the same command.
+Add `--package "{name}-{version}.zip"` to build release archives in the same command.
 The filename template is required and supports `{id}`, `{name}`, and `{version}`.
 One archive per explicitly selected mod is written under `--output`, using that
 mod's metadata version and containing its deployed folder and nested bundles.
