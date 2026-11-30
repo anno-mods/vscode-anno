@@ -11,7 +11,7 @@
         <link rel="canonical" href="https://anno-mods.github.io/vscode-anno/editing/navigation/">
       
       
-        <link rel="prev" href="../../setup/">
+        <link rel="prev" href="../../platforms/">
       
       
         <link rel="next" href="../auto-complete/">
@@ -21,7 +21,7 @@
       
       
       <link rel="icon" href="../../images/logo.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
     
     
       
@@ -29,10 +29,10 @@
       
     
     
-      <link rel="stylesheet" href="../../assets/stylesheets/main.ec1eaa64.min.css">
+      <link rel="stylesheet" href="../../assets/stylesheets/main.57a0d79d.min.css">
       
         
-        <link rel="stylesheet" href="../../assets/stylesheets/palette.ab4e12ef.min.css">
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.fb2fffe2.min.css">
       
       
 
@@ -319,9 +319,25 @@
   
   
   
-    <li class="md-nav__item">
-      <a href="../../setup/" class="md-nav__link">
+    
+    
+    
+    
+      
         
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="">
+            
   
   
   <span class="md-ellipsis">
@@ -335,7 +351,79 @@
   
   
 
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Setup
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../setup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Game Paths
+  
+
+    
+  </span>
+  
+  
+
       </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../platforms/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Platforms
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
     </li>
   
 
@@ -575,6 +663,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../mod-fields/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Mod Alignment Fields
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -649,6 +765,34 @@
     
   
     Deploy Mods
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../texture-tools/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Texture Conversion
   
 
     
@@ -812,14 +956,14 @@
   
   
     <li class="md-nav__item">
-      <a href="https://github.com/anno-mods/vscode-anno/releases/latest/" class="md-nav__link">
+      <a href="https://github.com/jakobharder/anno-mod-loader/releases" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Node Package
+    Build Tools
   
 
     
@@ -912,46 +1056,24 @@
 <p><img alt="" src="../images/navigation.gif" /></p>
 <h2 id="jump-to-asset">Jump to Asset<a class="headerlink" href="#jump-to-asset" title="Permanent link">&para;</a></h2>
 <p>Right click on any GUID and select <code>Go to Definition</code> or press <span class="keys"><kbd class="key-f12">F12</kbd></span> to jump to the related mod or vanilla asset.</p>
-<p>The plugin searches in the following locations for assets:</p>
-<div class="annotate">
-<ul>
-<li>Vanilla assets (1)</li>
-<li>Current mod</li>
-<li>Dependencies found in the workspace or in the mods folder (2)</li>
-<li>Any XML patch opened once during current session</li>
-</ul>
-</div>
-<ol>
-<li>
-<p>Requires game path configuration.</p>
-<p>Go to <code>File</code> &gt; <code>Preferences</code> &gt; <code>Settings</code> and search for <code>anno</code> to configure the following:</p>
-<p><div class="annotate" markdown>
-  - <code>Anno.*: Game Path</code>: path to your Anno installation (1)
-  </div></p>
-<ol>
-<li>For example <code>C:\Program Files (x86)\Ubisoft\Ubisoft Game Launcher\games\Anno 117 - Pax Romana</code>.</li>
-</ol>
-<p>See also the <a href="../../setup/">Setup</a> page for detailed documentation.</p>
-</li>
-<li>
-<p>Requires mods folder configuration.</p>
-<p>Go to <code>File</code> &gt; <code>Preferences</code> &gt; <code>Settings</code> and search for <code>anno</code> to configure the following:</p>
-<p><div class="annotate" markdown>
-- <code>Anno.*: Mods Folder</code>: path to your <code>mods/</code> folder to deploy and resolve dependencies (1)
-</div></p>
-<ol>
-<li>Defaults to <code>&lt;Game Path&gt;/mods/</code>.</li>
-</ol>
-<p>See also the <a href="../../setup/">Setup</a> page for detailed documentation.</p>
-</li>
-</ol>
+<p>Assets come from the configured game data, your current mod, and its direct and indirect dependencies.
+Dependencies can be in the workspace or the game's <code>mods/</code> folder.</p>
+<details class="info">
+<summary>Configure game and mods paths.</summary>
+<p>Open Settings and search for <code>anno.117.gamePath</code> or <code>anno.1800.gamePath</code>.
+Set <strong>Game Path</strong> to your installation, archive root, or extracted game data.</p>
+<p>See <a href="../../setup/">Setup</a> for supported layouts.</p>
+<p>Open Settings and set <code>anno.117.modsFolder</code> or <code>anno.1800.modsFolder</code> to your <code>mods/</code> folder.
+Anno 117 defaults to <code>&lt;Game Path&gt;/mods/</code> when using an installation or archive root.</p>
+<p>See <a href="../../setup/">Setup</a> for details.</p>
+</details>
 <div class="admonition tip">
 <p class="admonition-title">Press <span class="keys"><kbd class="key-control">Ctrl</kbd></span> + <span class="keys"><kbd class="key-t">T</kbd></span> to search and quickly jump to an asset.</p>
 </div>
 <h2 id="outline">Outline<a class="headerlink" href="#outline" title="Permanent link">&para;</a></h2>
 <p><img align="right" alt="" src="../images/outline.png" width="300" /></p>
 <p>The plugin has custom outlines for ModOp patches and CFG &amp; IFO files.</p>
-<p>Clicking on an outline entry navigates the cursor to the according position in the document.</p>
+<p>Clicking on an outline entry navigates the cursor to the corresponding position in the document.</p>
 <div class="admonition tip">
 <p class="admonition-title">Open Outline</p>
 <p>Press <span class="keys"><kbd class="key-control">Ctrl</kbd></span> +  <span class="keys"><kbd class="key-alt">Alt</kbd></span> + <span class="keys"><kbd class="key-b">B</kbd></span> and go to the tab <code>Outline</code>.</p>
@@ -966,10 +1088,10 @@
 <div class="highlight"><pre><span></span><code><span class="nt">&lt;ModOps&gt;</span>
 <span class="w">  </span><span class="cm">&lt;!-- # Section 1 --&gt;</span>
 <span class="w">  </span><span class="nt">&lt;Group</span><span class="w"> </span><span class="nt">/&gt;</span>
-<span class="w">  </span><span class="nt">&lt;ModOp</span><span class="w"> </span><span class="na">Type=</span><span class="s">"Add"</span><span class="nt">/&gt;</span>
+<span class="w">  </span><span class="nt">&lt;ModOp</span><span class="w"> </span><span class="na">Type=</span><span class="s">"add"</span><span class="nt">/&gt;</span>
 
 <span class="w">  </span><span class="cm">&lt;!-- # Section 2 --&gt;</span>
-<span class="w">  </span><span class="nt">&lt;ModOp</span><span class="w"> </span><span class="na">Type=</span><span class="s">"Remove"</span><span class="nt">/&gt;</span>
+<span class="w">  </span><span class="nt">&lt;ModOp</span><span class="w"> </span><span class="na">Type=</span><span class="s">"remove"</span><span class="nt">/&gt;</span>
 <span class="nt">&lt;/ModOps&gt;</span>
 </code></pre></div>
 </div>
@@ -987,7 +1109,7 @@
 
 <span class="w">  </span><span class="cm">&lt;!-- This group has a name --&gt;</span>
 <span class="w">  </span><span class="nt">&lt;Group</span><span class="w"> </span><span class="nt">/&gt;</span>
-<span class="nt">&lt;/ModOp&gt;</span>
+<span class="nt">&lt;/ModOps&gt;</span>
 </code></pre></div>
 </div>
 <div class="tabbed-block">
@@ -1024,7 +1146,7 @@
       <nav class="md-footer__inner md-grid" aria-label="Footer" >
         
           
-          <a href="../../setup/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Setup">
+          <a href="../../platforms/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Platforms">
             <div class="md-footer__button md-icon">
               
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
@@ -1034,7 +1156,7 @@
                 Previous
               </span>
               <div class="md-ellipsis">
-                Setup
+                Platforms
               </div>
             </div>
           </a>
@@ -1088,10 +1210,10 @@
     
       
       
-      <script id="__config" type="application/json">{"annotate": {"xml": [".na", ".s", ".s2"]}, "base": "../..", "features": ["content.code.annotate", "content.code.copy", "content.tooltips", "header.autohide", "navigation.footer", "navigation.sections"], "search": "../../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+      <script id="__config" type="application/json">{"annotate": {"xml": [".na", ".s", ".s2"]}, "base": "../..", "features": ["content.code.annotate", "content.code.copy", "content.tooltips", "header.autohide", "navigation.footer", "navigation.sections"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
     
     
-      <script src="../../assets/javascripts/bundle.d7400e89.min.js"></script>
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
     
   </body>

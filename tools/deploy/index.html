@@ -11,17 +11,17 @@
         <link rel="canonical" href="https://anno-mods.github.io/vscode-anno/tools/deploy/">
       
       
-        <link rel="prev" href="../../editing/templates/">
+        <link rel="prev" href="../../editing/mod-fields/">
       
       
-        <link rel="next" href="../blender-import/">
+        <link rel="next" href="../../texture-tools/">
       
       
         
       
       
       <link rel="icon" href="../../images/logo.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
     
     
       
@@ -29,10 +29,10 @@
       
     
     
-      <link rel="stylesheet" href="../../assets/stylesheets/main.ec1eaa64.min.css">
+      <link rel="stylesheet" href="../../assets/stylesheets/main.57a0d79d.min.css">
       
         
-        <link rel="stylesheet" href="../../assets/stylesheets/palette.ab4e12ef.min.css">
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.fb2fffe2.min.css">
       
       
 
@@ -319,9 +319,25 @@
   
   
   
-    <li class="md-nav__item">
-      <a href="../../setup/" class="md-nav__link">
+    
+    
+    
+    
+      
         
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="">
+            
   
   
   <span class="md-ellipsis">
@@ -335,7 +351,79 @@
   
   
 
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Setup
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../setup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Game Paths
+  
+
+    
+  </span>
+  
+  
+
       </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../platforms/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Platforms
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
     </li>
   
 
@@ -504,6 +592,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../editing/mod-fields/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Mod Alignment Fields
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -632,10 +748,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#how-to-call" class="md-nav__link">
+  <a href="#deploy" class="md-nav__link">
     <span class="md-ellipsis">
       
-        How to call
+        Deploy
       
     </span>
   </a>
@@ -679,6 +795,34 @@
   
 </nav>
       
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../texture-tools/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Texture Conversion
+  
+
+    
+  </span>
+  
+  
+
+      </a>
     </li>
   
 
@@ -834,14 +978,14 @@
   
   
     <li class="md-nav__item">
-      <a href="https://github.com/anno-mods/vscode-anno/releases/latest/" class="md-nav__link">
+      <a href="https://github.com/jakobharder/anno-mod-loader/releases" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Node Package
+    Build Tools
   
 
     
@@ -889,10 +1033,10 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
-  <a href="#how-to-call" class="md-nav__link">
+  <a href="#deploy" class="md-nav__link">
     <span class="md-ellipsis">
       
-        How to call
+        Deploy
       
     </span>
   </a>
@@ -955,47 +1099,56 @@
 <h1 id="deploy-mods">Deploy Mods<a class="headerlink" href="#deploy-mods" title="Permanent link">&para;</a></h1>
 <details class="info">
 <summary>Requires mods folder configuration.</summary>
-<p>Go to <code>File</code> &gt; <code>Preferences</code> &gt; <code>Settings</code> and search for <code>anno</code> to configure the following:</p>
-<p><div class="annotate" markdown>
-- <code>Anno.*: Mods Folder</code>: path to your <code>mods/</code> folder to deploy and resolve dependencies (1)
-</div></p>
-<ol>
-<li>Defaults to <code>&lt;Game Path&gt;/mods/</code>.</li>
-</ol>
-<p>See also the <a href="../../setup/">Setup</a> page for detailed documentation.</p>
+<p>Open Settings and set <code>anno.117.modsFolder</code> or <code>anno.1800.modsFolder</code> to your <code>mods/</code> folder.
+Anno 117 defaults to <code>&lt;Game Path&gt;/mods/</code> when using an installation or archive root.</p>
+<p>See <a href="../../setup/">Setup</a> for details.</p>
 </details>
-<p>Automatically convert and copy mod files using a json description.</p>
-<ul>
-<li>automatically convert files like <code>.png</code> or <code>.gltf</code> to their Anno formats</li>
-<li>copy only wanted files into a separate mod folder (keeps mod output clean)</li>
-<li>create skins of <code>.cfg</code> files without duplicating them</li>
-</ul>
-<h2 id="how-to-call">How to call<a class="headerlink" href="#how-to-call" title="Permanent link">&para;</a></h2>
+<p>Deploy converts source files to Anno formats and copies them to your <code>mods/</code> folder.
+Build settings come from <code>modinfo.json</code> or <code>modinfo.jsonc</code>.</p>
+<h2 id="deploy">Deploy<a class="headerlink" href="#deploy" title="Permanent link">&para;</a></h2>
 <h3 id="from-visual-studio-code">From Visual Studio Code<a class="headerlink" href="#from-visual-studio-code" title="Permanent link">&para;</a></h3>
 <ul>
 <li>The status bar shows a button with Anno version and mod ID.
   Click that to deploy the mod to your configured <code>mods/</code> folder.</li>
-<li>Alternatively, press <span class="keys"><kbd class="key-f1">F1</kbd></span> to select a mod from your workspace.</li>
+<li>Alternatively, press <span class="keys"><kbd class="key-f1">F1</kbd></span> and run <code>Anno: Deploy Mod</code> to select a mod from your workspace.</li>
 </ul>
-<h3 id="from-terminal-or-github-actions">From Terminal or GitHub actions<a class="headerlink" href="#from-terminal-or-github-actions" title="Permanent link">&para;</a></h3>
-<p>You can use the build command also in command line.</p>
-<p>Have a look at <a href="https://github.com/anno-mods/new-world-cities/blob/main/.github/workflows/publish.yml">New World Cities' GitHub publish pipeline</a> to get some hints how to do it.</p>
+<p>Build results appear in the <strong>Anno Modding Tools</strong> output channel. Cancel the progress notification to stop a build. A deployment already being committed finishes to keep the installed mod consistent.</p>
+<h3 id="from-terminal-or-github-actions">From Terminal or GitHub Actions<a class="headerlink" href="#from-terminal-or-github-actions" title="Permanent link">&para;</a></h3>
+<p>Download the matching platform bundle from the
+<a href="https://github.com/jakobharder/anno-mod-loader/releases">annomod releases</a>.
+Keep <code>annomod</code>, <code>rdm4-bin</code>, and <code>annotex</code> together; the build command finds its
+converters beside the executable. No Node or npm installation is needed.</p>
+<div class="highlight"><pre><span></span><code>.tools/annomod<span class="w"> </span>build<span class="w"> </span><span class="s2">"mods/**/modinfo.json"</span><span class="w"> </span>--output<span class="w"> </span>out
+</code></pre></div>
+<p>On Windows, use <code>.tools/annomod.exe</code>. For CI, vendor the release's
+<code>tools/fetch_build_tools.py</code> helper into your mod repository and pin the version:</p>
+<div class="highlight"><pre><span></span><code><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">uses</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">actions/checkout@v4</span>
+<span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">uses</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">actions/setup-python@v5</span>
+<span class="w">  </span><span class="nt">with</span><span class="p">:</span>
+<span class="w">    </span><span class="nt">python-version</span><span class="p">:</span><span class="w"> </span><span class="s">'3.x'</span>
+<span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">run</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">python .github/fetch_build_tools.py --version v3.0.0-alpha.1 --output .tools</span>
+<span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">run</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">.tools/annomod build "mods/**/modinfo.json" --output out</span>
+</code></pre></div>
+<p>Add <code>--package "{name}-{version}.zip"</code> to build release archives in the same command.
+The filename template is required and supports <code>{id}</code>, <code>{name}</code>, and <code>{version}</code>.
+Each selected mod gets an archive under <code>--output</code>, including its bundled sub-mods.</p>
+<p><code>--output</code> selects the deployment folder. To build without deploying, use a separate folder such as <code>out</code>.
+Use <code>--anno-rda &lt;folder&gt;</code> to supply extracted game data for reskins.</p>
 <h2 id="download-sub-mods">Download Sub-Mods<a class="headerlink" href="#download-sub-mods" title="Permanent link">&para;</a></h2>
-<p>You can automatically bundle sub-mods and shared files using URLs in <code>ModDependencies</code> and <code>Development.Bundle</code>. For example:</p>
+<p>Put a ZIP URL in your required dependencies to download and bundle it.
+The ZIP filename becomes the dependency's ModID.</p>
 <div class="tabbed-set tabbed-alternate" data-tabs="1:2"><input checked="checked" id="117" name="__tabbed_1" type="radio" /><input id="1800" name="__tabbed_1" type="radio" /><div class="tabbed-labels"><label for="117"><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M6 5h12a1 1 0 0 1 1 1 1 1 0 0 1-1 1H6a1 1 0 0 1-1-1 1 1 0 0 1 1-1m15-3v2H3V2zm-6 6h2v14h-2zM7 8h2v14H7zm4 0h2v14h-2z"/></svg></span> 117</label><label for="1800"><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 18v2h4v-2zm0-4v2h10v-2zm6 4v2h4v-2zm6-4v2h4v-2zm0 4v2h4v-2zM2 22V8l5 4V8l5 4V8l5 4 1-10h3l1 10v10z"/></svg></span> 1800</label></div>
 <div class="tabbed-content">
 <div class="tabbed-block">
 <div class="highlight"><span class="filename">modinfo.json</span><pre><span></span><code><span class="p">{</span>
-<span class="w">  </span><span class="c1">// ..</span>
 <span class="w">  </span><span class="nt">"Dependencies"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">    </span><span class="nt">"Require"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
 <span class="w">      </span><span class="s2">"https://github.com/anno-mods/shared-resources/releases/download/v10.10/shared-pools-and-definitions.zip"</span>
-<span class="w">    </span><span class="p">],</span>
+<span class="w">    </span><span class="p">]</span>
 <span class="w">  </span><span class="p">},</span>
 <span class="w">  </span><span class="nt">"Development"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">    </span><span class="nt">"Bundle"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
-<span class="w">      </span><span class="s2">"https://github.com/anno-mods/shared-jakob/releases/download/v4.9.4/decals-city-jakob.zip"</span><span class="p">,</span>
-<span class="w">      </span><span class="s2">"https://github.com/anno-mods/shared-jakob/releases/download/v4.9.4/decals-industry-jakob.zip"</span>
+<span class="w">      </span><span class="s2">"https://github.com/anno-mods/shared-jakob/releases/download/v4.9.4/decals-city-jakob.zip"</span>
 <span class="w">    </span><span class="p">]</span>
 <span class="w">  </span><span class="p">}</span>
 <span class="p">}</span>
@@ -1003,14 +1156,12 @@
 </div>
 <div class="tabbed-block">
 <div class="highlight"><span class="filename">modinfo.json</span><pre><span></span><code><span class="p">{</span>
-<span class="w">  </span><span class="c1">// ..</span>
 <span class="w">  </span><span class="nt">"ModDependencies"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
 <span class="w">    </span><span class="s2">"https://github.com/anno-mods/shared-resources/releases/download/v10.10/shared-pools-and-definitions.zip"</span>
 <span class="w">  </span><span class="p">],</span>
 <span class="w">  </span><span class="nt">"Development"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
 <span class="w">    </span><span class="nt">"Bundle"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
-<span class="w">      </span><span class="s2">"https://github.com/anno-mods/shared-jakob/releases/download/v4.9.4/decals-city-jakob.zip"</span><span class="p">,</span>
-<span class="w">      </span><span class="s2">"https://github.com/anno-mods/shared-jakob/releases/download/v4.9.4/decals-industry-jakob.zip"</span>
+<span class="w">      </span><span class="s2">"https://github.com/anno-mods/shared-jakob/releases/download/v4.9.4/decals-city-jakob.zip"</span>
 <span class="w">    </span><span class="p">]</span>
 <span class="w">  </span><span class="p">}</span>
 <span class="p">}</span>
@@ -1018,48 +1169,12 @@
 </div>
 </div>
 </div>
-<p>Both options download the file and extract the content into your mod.</p>
-<p><code>Development.Bundle</code> does not add a dependency.</p>
-<p>URLs in <code>ModDependencies</code> are a shotcut for the following where the URL is bundled and the zip file name is used as a dependency:</p>
-<div class="tabbed-set tabbed-alternate" data-tabs="2:2"><input checked="checked" id="117_1" name="__tabbed_2" type="radio" /><input id="1800_1" name="__tabbed_2" type="radio" /><div class="tabbed-labels"><label for="117_1"><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M6 5h12a1 1 0 0 1 1 1 1 1 0 0 1-1 1H6a1 1 0 0 1-1-1 1 1 0 0 1 1-1m15-3v2H3V2zm-6 6h2v14h-2zM7 8h2v14H7zm4 0h2v14h-2z"/></svg></span> 117</label><label for="1800_1"><span class="twemoji"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M4 18v2h4v-2zm0-4v2h10v-2zm6 4v2h4v-2zm6-4v2h4v-2zm0 4v2h4v-2zM2 22V8l5 4V8l5 4V8l5 4 1-10h3l1 10v10z"/></svg></span> 1800</label></div>
-<div class="tabbed-content">
-<div class="tabbed-block">
-<div class="highlight"><span class="filename">modinfo.json</span><pre><span></span><code><span class="p">{</span>
-<span class="w">  </span><span class="c1">// ..</span>
-<span class="w">  </span><span class="nt">"Dependencies"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
-<span class="w">    </span><span class="nt">"Require"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
-<span class="w">      </span><span class="s2">"shared-pools-and-definitions"</span>
-<span class="w">    </span><span class="p">],</span>
-<span class="w">  </span><span class="p">},</span>
-<span class="w">  </span><span class="nt">"Development"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
-<span class="w">    </span><span class="nt">"Bundle"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
-<span class="w">      </span><span class="s2">"https://github.com/anno-mods/shared-resources/releases/download/v10.10/shared-pools-and-definitions.zip"</span>
-<span class="w">    </span><span class="p">]</span>
-<span class="w">  </span><span class="p">}</span>
-<span class="p">}</span>
-</code></pre></div>
-</div>
-<div class="tabbed-block">
-<div class="highlight"><span class="filename">modinfo.json</span><pre><span></span><code><span class="p">{</span>
-<span class="w">  </span><span class="c1">// ..</span>
-<span class="w">  </span><span class="nt">"ModDependencies"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
-<span class="w">    </span><span class="s2">"shared-pools-and-definitions"</span>
-<span class="w">  </span><span class="p">],</span>
-<span class="w">  </span><span class="nt">"Development"</span><span class="p">:</span><span class="w"> </span><span class="p">{</span>
-<span class="w">    </span><span class="nt">"Bundle"</span><span class="p">:</span><span class="w"> </span><span class="p">[</span>
-<span class="w">      </span><span class="s2">"https://github.com/anno-mods/shared-resources/releases/download/v10.10/shared-pools-and-definitions.zip"</span>
-<span class="w">    </span><span class="p">]</span>
-<span class="w">  </span><span class="p">}</span>
-<span class="p">}</span>
-</code></pre></div>
-</div>
-</div>
-</div>
+<p><code>Development.Bundle</code> downloads and bundles files without adding a required dependency.</p>
 <h2 id="change-output-path">Change Output Path<a class="headerlink" href="#change-output-path" title="Permanent link">&para;</a></h2>
-<p>The default folder name is <code>[Category] Name</code>, saved to your <code>mods/</code> folder.</p>
+<p>The default folder name is <code>[Category] Name</code> under the selected output folder.</p>
 <p>You can change that in the <code>modinfo.json</code>:</p>
 <div class="highlight"><pre><span></span><code>{
-  // ... the usual modinfocontent
+  // ... other mod settings
   "Development": {
     "DeployPath": "${annoMods}/${modName}"
   }
@@ -1068,7 +1183,7 @@
 <p>Use <code>${modName}</code> to get <code>[Category] Name</code> created from <code>modinfo.Category.English</code> and <code>modinfo.ModName.English</code>.</p>
 <p>Use <code>${annoMods}</code> to get your local Anno <code>mods/</code> directory set in the Extension configuration.</p>
 <h2 id="conversions">Conversions<a class="headerlink" href="#conversions" title="Permanent link">&para;</a></h2>
-<p>The following are the default conversion if you use a normal <code>modinfo.json</code> file:</p>
+<p>Default conversions during deployment:</p>
 <table>
 <thead>
 <tr>
@@ -1110,13 +1225,13 @@
 </tr>
 <tr>
 <td>Config</td>
-<td><code>data/config/*</code></td>
+<td><code>data/config/**</code>, <code>data/base/config/**</code>, <code>*.include.xml</code></td>
 <td>Copy.</td>
 </tr>
 <tr>
 <td>Readme</td>
 <td><code>README.md</code></td>
-<td>Insert text into <code>Description.English</code> in the modinfo.json.</td>
+<td>Copy; the default description references <code>file::README.md</code>.</td>
 </tr>
 <tr>
 <td>Banner</td>
@@ -1154,7 +1269,7 @@
       <nav class="md-footer__inner md-grid" aria-label="Footer" >
         
           
-          <a href="../../editing/templates/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Templates">
+          <a href="../../editing/mod-fields/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Mod Alignment Fields">
             <div class="md-footer__button md-icon">
               
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
@@ -1164,20 +1279,20 @@
                 Previous
               </span>
               <div class="md-ellipsis">
-                Templates
+                Mod Alignment Fields
               </div>
             </div>
           </a>
         
         
           
-          <a href="../blender-import/" class="md-footer__link md-footer__link--next" aria-label="Next: Blender Import">
+          <a href="../../texture-tools/" class="md-footer__link md-footer__link--next" aria-label="Next: Texture Conversion">
             <div class="md-footer__title">
               <span class="md-footer__direction">
                 Next
               </span>
               <div class="md-ellipsis">
-                Blender Import
+                Texture Conversion
               </div>
             </div>
             <div class="md-footer__button md-icon">
@@ -1218,10 +1333,10 @@
     
       
       
-      <script id="__config" type="application/json">{"annotate": {"xml": [".na", ".s", ".s2"]}, "base": "../..", "features": ["content.code.annotate", "content.code.copy", "content.tooltips", "header.autohide", "navigation.footer", "navigation.sections"], "search": "../../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+      <script id="__config" type="application/json">{"annotate": {"xml": [".na", ".s", ".s2"]}, "base": "../..", "features": ["content.code.annotate", "content.code.copy", "content.tooltips", "header.autohide", "navigation.footer", "navigation.sections"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
     
     
-      <script src="../../assets/javascripts/bundle.d7400e89.min.js"></script>
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
     
   </body>

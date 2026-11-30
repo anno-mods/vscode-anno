@@ -21,7 +21,7 @@
       
       
       <link rel="icon" href="../../images/logo.png">
-      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.7.7">
+      <meta name="generator" content="mkdocs-1.6.1, mkdocs-material-9.8.2">
     
     
       
@@ -29,10 +29,10 @@
       
     
     
-      <link rel="stylesheet" href="../../assets/stylesheets/main.ec1eaa64.min.css">
+      <link rel="stylesheet" href="../../assets/stylesheets/main.57a0d79d.min.css">
       
         
-        <link rel="stylesheet" href="../../assets/stylesheets/palette.ab4e12ef.min.css">
+        <link rel="stylesheet" href="../../assets/stylesheets/palette.fb2fffe2.min.css">
       
       
 
@@ -319,9 +319,25 @@
   
   
   
-    <li class="md-nav__item">
-      <a href="../../setup/" class="md-nav__link">
+    
+    
+    
+    
+      
         
+        
+      
+    
+    
+    <li class="md-nav__item md-nav__item--section md-nav__item--nested">
+      
+        
+        
+        <input class="md-nav__toggle md-toggle " type="checkbox" id="__nav_3" >
+        
+          
+          <label class="md-nav__link" for="__nav_3" id="__nav_3_label" tabindex="">
+            
   
   
   <span class="md-ellipsis">
@@ -335,7 +351,79 @@
   
   
 
+            <span class="md-nav__icon md-icon"></span>
+          </label>
+        
+        <nav class="md-nav" data-md-level="1" aria-labelledby="__nav_3_label" aria-expanded="false">
+          <label class="md-nav__title" for="__nav_3">
+            <span class="md-nav__icon md-icon"></span>
+            
+  
+    Setup
+  
+
+          </label>
+          <ul class="md-nav__list" data-md-scrollfix>
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../setup/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Game Paths
+  
+
+    
+  </span>
+  
+  
+
       </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../platforms/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Platforms
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+          </ul>
+        </nav>
+      
     </li>
   
 
@@ -597,6 +685,34 @@
 
               
             
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../mod-fields/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Mod Alignment Fields
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
           </ul>
         </nav>
       
@@ -671,6 +787,34 @@
     
   
     Deploy Mods
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../texture-tools/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Texture Conversion
   
 
     
@@ -834,14 +978,14 @@
   
   
     <li class="md-nav__item">
-      <a href="https://github.com/anno-mods/vscode-anno/releases/latest/" class="md-nav__link">
+      <a href="https://github.com/jakobharder/anno-mod-loader/releases" class="md-nav__link">
         
   
   
   <span class="md-ellipsis">
     
   
-    Node Package
+    Build Tools
   
 
     
@@ -955,47 +1099,50 @@
 <h1 id="syntax-and-error-checking">Syntax and Error Checking<a class="headerlink" href="#syntax-and-error-checking" title="Permanent link">&para;</a></h1>
 <details class="info">
 <summary>Requires game path configuration.</summary>
-<p>Go to <code>File</code> &gt; <code>Preferences</code> &gt; <code>Settings</code> and search for <code>anno</code> to configure the following:</p>
-<p><div class="annotate" markdown>
-  - <code>Anno.*: Game Path</code>: path to your Anno installation (1)
-  </div></p>
-<ol>
-<li>For example <code>C:\Program Files (x86)\Ubisoft\Ubisoft Game Launcher\games\Anno 117 - Pax Romana</code>.</li>
-</ol>
-<p>See also the <a href="../../setup/">Setup</a> page for detailed documentation.</p>
+<p>Open Settings and search for <code>anno.117.gamePath</code> or <code>anno.1800.gamePath</code>.
+Set <strong>Game Path</strong> to your installation, archive root, or extracted game data.</p>
+<p>See <a href="../../setup/">Setup</a> for supported layouts.</p>
 </details>
 <p><img alt="screenshot of vscode with basic overview" src="../images/overview.png" /></p>
 <h2 id="guid-annotation">GUID Annotation<a class="headerlink" href="#guid-annotation" title="Permanent link">&para;</a></h2>
-<p>Displays name and template name of GUIDs.</p>
-<p>This feature will also consider Mod GUIDs, if they are either:
-- part of your own mod
-- part of a dependency mentioned in <code>modinfo.json</code> and installed into the game's <code>mods/</code> folder</p>
+<p>Reference fields show the asset's name and template beside its GUID.
+Assets come from game data, your mod, and dependencies found in the workspace or mods folder.</p>
 <h2 id="live-analysis">Live Analysis<a class="headerlink" href="#live-analysis" title="Permanent link">&para;</a></h2>
-<p>The live analysis applies your mod on save to the game and provides error and performance information.</p>
+<p>On open or save, live analysis tests your patch against game data and reports errors and ModOp timings.</p>
+<p>Disable it with <code>anno.liveModopAnalysis.validate</code>.
+Set <code>anno.liveModopAnalysis.warningThreshold</code> to change which timings are highlighted, in milliseconds.</p>
 <h2 id="syntax-check">Syntax Check<a class="headerlink" href="#syntax-check" title="Permanent link">&para;</a></h2>
-<p>The plugin will scan you asset files for common problems like the use of outdated pools (e.g. <code>190611</code>).
-The file must match the naming scheme <code>assets*.xml</code> to be considered.</p>
+<p>In <strong>Anno ModOps XML</strong> mode, checks run while you type:</p>
+<ul>
+<li>XML syntax, unknown properties and fields</li>
+<li>Invalid values and duplicate fields</li>
+<li>Text inside fields that require child elements</li>
+<li>Common modding problems, such as missing files</li>
+</ul>
+<p>Adding a known property outside its template produces a warning. Omitted properties are allowed.
+GUID suggestions are filtered for the field; these filters do not make other numeric GUIDs invalid.</p>
+<p>If template validation is unavailable, check your game path and archives. XML syntax checking continues.
+A warning about unresolved mod templates may require saving template files or fixing their includes and dependencies.</p>
 <h2 id="show-diff">Show Diff<a class="headerlink" href="#show-diff" title="Permanent link">&para;</a></h2>
 <p>The diff view shows affected assets before and after patching.</p>
-<p><img alt="" src="../images/xmltest-compare.gif" /></p>
-<p>There are multiple ways to open the diff view:</p>
+<p><img alt="" src="../images/modop-diff.gif" /></p>
 <ul>
-<li>ModOps (selection): Right-click inside a <code>ModOp</code>, or a selection text spanning multiple ModOps, then choose <code>Anno: Show Diff (Selection)</code></li>
-<li>Single file: Right-click a patch file (<code>assets.xml</code>, <code>templates.xml</code> or <code>*.include.xml</code>, <code>export.bin.xml</code>) and choose <code>Anno: Show Diff</code></li>
-<li>All assets: Right-click on the <code>modinfo.json</code> and choose <code>Anno: Show Diff (Assets)</code></li>
+<li><strong>Selected ModOps:</strong> right-click inside a ModOp or select several, then choose <code>Anno: Show Diff (Selection)</code>.</li>
+<li><strong>Single file:</strong> right-click a patch file and choose <code>Anno: Show Diff</code>.</li>
+<li><strong>All assets:</strong> right-click <code>modinfo.json</code> or <code>modinfo.jsonc</code> and choose <code>Anno: Show Diff (Assets)</code>.</li>
 </ul>
 <details class="tip">
-<summary>Press <span class="keys"><kbd class="key-control">Ctrl</kbd></span> + <span class="keys"><kbd class="key-shift">Shift</kbd></span> + <span class="keys"><kbd class="key-o">O</kbd></span> to navigate between assets quickly.</summary>
-<p>This opens the editor's symbol picker (a dropdown listing all assets by name).</p>
+<summary>Press <span class="keys"><kbd class="key-control">Ctrl</kbd><span>+</span><kbd class="key-shift">Shift</kbd><span>+</span><kbd class="key-o">O</kbd></span> to navigate between assets.</summary>
+<p>This opens the editor's symbol picker.</p>
 </details>
 <details class="info">
-<summary><code>LoadAfter</code> and development dependencies are applied before the diff.</summary>
-<p>The diff is computed <strong>after</strong> applying:</p>
+<summary>Dependencies are applied before the diff.</summary>
+<p>Prepatches include dependencies declared as both required and loaded before your mod:</p>
 <ul>
-<li>any development dependencies (<code>Development.Dependencies</code>), and</li>
-<li>any dependency that appears in both <code>Dependencies.Require</code> and <code>Dependencies.LoadAfter</code>.</li>
+<li>Anno 117: <code>Dependencies.Require</code> and <code>Dependencies.LoadAfter</code></li>
+<li>Anno 1800: <code>ModDependencies</code> and <code>LoadAfterIds</code></li>
 </ul>
-<p>See: <a href="https://jakobharder.github.io/anno-mod-loader/modinfo/#dependencies">Dependencies</a> and <a href="https://jakobharder.github.io/anno-mod-loader/modinfo/#development-info">Development Info</a>.</p>
+<p>This also includes their dependencies when declared the same way.</p>
 </details>
 
 
@@ -1090,10 +1237,10 @@ The file must match the naming scheme <code>assets*.xml</code> to be considered.
     
       
       
-      <script id="__config" type="application/json">{"annotate": {"xml": [".na", ".s", ".s2"]}, "base": "../..", "features": ["content.code.annotate", "content.code.copy", "content.tooltips", "header.autohide", "navigation.footer", "navigation.sections"], "search": "../../assets/javascripts/workers/search.2c215733.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
+      <script id="__config" type="application/json">{"annotate": {"xml": [".na", ".s", ".s2"]}, "base": "../..", "features": ["content.code.annotate", "content.code.copy", "content.tooltips", "header.autohide", "navigation.footer", "navigation.sections"], "search": "../../assets/javascripts/workers/search.a7633da7.min.js", "tags": null, "translations": {"clipboard.copied": "Copied to clipboard", "clipboard.copy": "Copy to clipboard", "search.result.more.one": "1 more on this page", "search.result.more.other": "# more on this page", "search.result.none": "No matching documents", "search.result.one": "1 matching document", "search.result.other": "# matching documents", "search.result.placeholder": "Type to start searching", "search.result.term.missing": "Missing", "select.version": "Select version"}, "version": null}</script>
     
     
-      <script src="../../assets/javascripts/bundle.d7400e89.min.js"></script>
+      <script src="../../assets/javascripts/bundle.a5f9d56c.min.js"></script>
       
     
   </body>
