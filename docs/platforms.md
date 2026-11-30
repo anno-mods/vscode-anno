@@ -5,8 +5,8 @@ The plugin includes native converters for these systems:
 | System | Architecture | Requirements |
 | --- | --- | --- |
 | Windows | x64 | Visual C++ x64 runtime for model conversion |
-| macOS | Apple Silicon | macOS 11 or later |
-| Linux | x64 | glibc 2.29+ and GLIBCXX 3.4.26+ for texture decoding |
+| macOS | Apple Silicon | macOS 13.3 or later |
+| Linux | x64 | glibc 2.35+ (Ubuntu 22.04+) and GLIBCXX 3.4.26+ for texture decoding |
 
 Intel macOS packages are not provided.
 
