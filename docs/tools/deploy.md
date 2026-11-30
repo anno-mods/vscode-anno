@@ -3,22 +3,20 @@
 ??? info "Requires mods folder configuration."
     --8<-- "snippets/mods-folder-required.md"
 
-Build and Deploy uses the same native `annomod build` command as pipelines.
-It converts and copies files according to `modinfo.json` or `modinfo.jsonc`.
+Deploy converts source files to Anno formats and copies them to your `mods/` folder.
+Build settings come from `modinfo.json` or `modinfo.jsonc`.
 
-- automatically convert files like `.png` or `.gltf` to their Anno formats
-- copy only wanted files into a separate mod folder (keeps mod output clean)
-- create skins of `.cfg` files without duplicating them
-
-## How to call
+## Deploy
 
 ### From Visual Studio Code
 
 - The status bar shows a button with Anno version and mod ID.
   Click that to deploy the mod to your configured `mods/` folder.
-- Alternatively, press ++f1++ to select a mod from your workspace.
+- Alternatively, press ++f1++ and run `Anno: Deploy Mod` to select a mod from your workspace.
 
-### From Terminal or GitHub actions
+Build results appear in the **Anno Modding Tools** output channel. Cancel the progress notification to stop a build. A deployment already being committed finishes to keep the installed mod consistent.
+
+### From Terminal or GitHub Actions
 
 Download the matching platform bundle from the
 [annomod releases](https://github.com/jakobharder/anno-mod-loader/releases).
@@ -43,42 +41,27 @@ On Windows, use `.tools/annomod.exe`. For CI, vendor the release's
 
 Add `--package "{name}-{version}.zip"` to build release archives in the same command.
 The filename template is required and supports `{id}`, `{name}`, and `{version}`.
-One archive per explicitly selected mod is written under `--output`, using that
-mod's metadata version and containing its deployed folder and nested bundles.
-The old npm `buildMod` entry point is deprecated and forwards to the same native
-command.
+Each selected mod gets an archive under `--output`, including its bundled sub-mods.
 
-`--output` supplies `${annoMods}`: pointing it at the game's mods directory
-performs deployment. Existing `Development.DeployPath` configuration still
-controls the individual mod's destination. The VS Code action supplies its
-configured mods folder and `--refresh-assets` to invalidate the game cache.
-Build logs stream to **Anno Modding Tools**; cancel the progress notification to
-request native cleanup and stop active converters. If the final deployment commit
-has already started, it finishes to keep installed output consistent. Mods completed
-earlier in a multi-mod deployment remain installed.
-
-Source-local `.modcache/` stores fingerprints, downloaded bundles and temporary
-conversion results. Native builds use a separate `native-v1` cache namespace.
-`.vanilla/` provides referenced game files when extracted game data is unavailable.
-An extracted source supplied with `--anno-rda` can refresh those snapshots.
+`--output` selects the deployment folder. To build without deploying, use a separate folder such as `out`.
+Use `--anno-rda <folder>` to supply extracted game data for reskins.
 
 ## Download Sub-Mods
 
-You can automatically bundle sub-mods and shared files using URLs in `ModDependencies` and `Development.Bundle`. For example:
+Put a ZIP URL in your required dependencies to download and bundle it.
+The ZIP filename becomes the dependency's ModID.
 
 === ":material-pillar: 117"
     ```json title="modinfo.json"
     {
-      // ..
       "Dependencies": {
         "Require": [
           "https://github.com/anno-mods/shared-resources/releases/download/v10.10/shared-pools-and-definitions.zip"
-        ],
+        ]
       },
       "Development": {
         "Bundle": [
-          "https://github.com/anno-mods/shared-jakob/releases/download/v4.9.4/decals-city-jakob.zip",
-          "https://github.com/anno-mods/shared-jakob/releases/download/v4.9.4/decals-industry-jakob.zip"
+          "https://github.com/anno-mods/shared-jakob/releases/download/v4.9.4/decals-city-jakob.zip"
         ]
       }
     }
@@ -86,65 +69,28 @@ You can automatically bundle sub-mods and shared files using URLs in `ModDepende
 === ":material-factory: 1800"
     ```json title="modinfo.json"
     {
-      // ..
       "ModDependencies": [
         "https://github.com/anno-mods/shared-resources/releases/download/v10.10/shared-pools-and-definitions.zip"
       ],
       "Development": {
         "Bundle": [
-          "https://github.com/anno-mods/shared-jakob/releases/download/v4.9.4/decals-city-jakob.zip",
-          "https://github.com/anno-mods/shared-jakob/releases/download/v4.9.4/decals-industry-jakob.zip"
+          "https://github.com/anno-mods/shared-jakob/releases/download/v4.9.4/decals-city-jakob.zip"
         ]
       }
     }
     ```
 
-Both options download the file and extract the content into your mod.
-
-`Development.Bundle` does not add a dependency.
-
-URLs in `ModDependencies` are a shotcut for the following where the URL is bundled and the zip file name is used as a dependency:
-
-=== ":material-pillar: 117"
-    ```json title="modinfo.json"
-    {
-      // ..
-      "Dependencies": {
-        "Require": [
-          "shared-pools-and-definitions"
-        ],
-      },
-      "Development": {
-        "Bundle": [
-          "https://github.com/anno-mods/shared-resources/releases/download/v10.10/shared-pools-and-definitions.zip"
-        ]
-      }
-    }
-    ```
-=== ":material-factory: 1800"
-    ```json title="modinfo.json"
-    {
-      // ..
-      "ModDependencies": [
-        "shared-pools-and-definitions"
-      ],
-      "Development": {
-        "Bundle": [
-          "https://github.com/anno-mods/shared-resources/releases/download/v10.10/shared-pools-and-definitions.zip"
-        ]
-      }
-    }
-    ```
+`Development.Bundle` downloads and bundles files without adding a required dependency.
 
 ## Change Output Path
 
-The default folder name is `[Category] Name`, saved to your `mods/` folder.
+The default folder name is `[Category] Name` under the selected output folder.
 
 You can change that in the `modinfo.json`:
 
 ```jsonc
 {
-  // ... the usual modinfocontent
+  // ... other mod settings
   "Development": {
     "DeployPath": "${annoMods}/${modName}"
   }
@@ -157,7 +103,7 @@ Use `${annoMods}` to get your local Anno `mods/` directory set in the Extension 
 
 ## Conversions
 
-The following are the default conversion if you use a normal `modinfo.json` file:
+Default conversions during deployment:
 
 Type | Pattern | Action
 ---|---|---
@@ -167,6 +113,6 @@ Feedback | `.cf7` | Convert to `.fc`.
 Models | `.gltf` | Extract and convert models with the name `_lod0` etc. to individual `.rdm` files.
 Skin | `.cfg.yaml` | Generate `.cfg`, `.ifo`, `.fc`.
 Other | `.cfg`, `.ifo`, `.prp`, `.fc`, `.rdm`, `.dds`, `.rdp`, `.fx`, `.bnk` | Copy.
-Config | `data/config/*` | Copy.
+Config | `data/config/**`, `data/base/config/**`, `*.include.xml` | Copy.
 Readme | `README.md` | Copy; the default description references `file::README.md`.
 Banner | `banner.png`, `banner.jpg` | Copy.
