@@ -22,19 +22,20 @@ suite('game data routing', () => {
     let fail = false;
     const filename = require.resolve('../../data/rda'), localRequire = createRequire(filename);
     const exports = {} as typeof import('../../data/rda');
+    const read = (external: string, version: number, source: string, relative: string, storage: string) => {
+      relative = relative.replace(/\\/g, '/'); calls.push({ external, version, source, relative });
+      if (fail) { throw new Error('Cannot read game file'); }
+      const file = path.join(storage, 'mock-native-files', relative);
+      fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, relative);
+      return file;
+    };
     vm.runInNewContext(fs.readFileSync(filename, 'utf8'), {
       exports, require: (name: string) => ({
         vscode: {},
         '../editor': { getGamePath: () => root, isGamePathExtracted: () => extracted, getGamePathSetting: () => 'rdaFolder' },
         '../utils/logger': { error() {}, log(message: string) { logs.push(message); } },
         './gameDataWorkerClient': { runGameDataJob(job: any) { jobs.push(job); return Promise.resolve(database); } },
-        '../tools/nativeGameData': { readGameFileSync(external: string, version: number, source: string, relative: string, storage: string) {
-          relative = relative.replace(/\\/g, '/'); calls.push({ external, version, source, relative });
-          if (fail) { throw new Error('Cannot read game file'); }
-          const file = path.join(storage, 'mock-native-files', relative);
-          fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, relative);
-          return file;
-        } }
+        '../tools/nativeGameData': { readGameFileSync: read, resolveGameTarget: read }
       } as Record<string, unknown>)[name] ?? localRequire(name)
     }, { filename });
     exports.init({ globalStorageUri: { fsPath: path.join(root, 'cache') }, asAbsolutePath: (p: string) => p } as any);
@@ -69,7 +70,7 @@ suite('game data routing', () => {
       ['templates.xml', 'data/base/config/export/templates.xml', GameVersion.Anno8],
       ['data/infotips/export.bin.xml', 'data/infotips/export.bin', GameVersion.Anno8]
     ] as const) {
-      assert.strictEqual(fs.readFileSync(rda.getPatchTarget(patch, version), 'utf8'), relative);
+      assert.strictEqual(fs.readFileSync(rda.getPatchTarget(patch, version) as string, 'utf8'), relative);
       assert.strictEqual(calls[calls.length - 1].source, root);
       assert.strictEqual(calls[calls.length - 1].version, version);
       assert.strictEqual(calls[calls.length - 1].external, './external');
@@ -123,8 +124,8 @@ suite('game data routing', () => {
 
   test('reports unavailable archive targets without throwing or returning partial output', () => {
     const { rda, calls, fail } = harness(); fail();
-    assert.ok(!fs.existsSync(rda.getAssetsXml(GameVersion.Anno7)));
-    assert.ok(!fs.existsSync(rda.getAssetsXml(GameVersion.Anno8)));
+    assert.ok(!fs.existsSync(rda.getAssetsXml(GameVersion.Anno7) as string));
+    assert.ok(!fs.existsSync(rda.getAssetsXml(GameVersion.Anno8) as string));
     assert.strictEqual(calls.length, 2);
   });
 

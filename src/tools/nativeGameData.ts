@@ -1,11 +1,12 @@
 import * as fs from 'fs';
+import type { GameTarget } from './gameTarget';
 import * as path from 'path';
 import { createHash, randomBytes } from 'crypto';
 import { anno1800Archives, archiveSignature } from '../data/rdaIndex';
 import { resolveTool, runToolSync, Tool } from './runtime';
 import { scheduleGameDataCacheMaintenance, touchGameFileCache } from '../data/gameDataCache';
 
-interface Capabilities { available: boolean; }
+interface Capabilities { available: boolean; archiveTargets?: boolean; }
 const capabilities = new Map<string, Capabilities>();
 export function gameDataTool(version: number): Tool {
   if (version !== 7 && version !== 8) { throw new Error(`Unsupported game version: ${version}`); }
@@ -21,7 +22,8 @@ function readCapabilities(external: string, version: number): Capabilities {
     let result: Capabilities = { available: false };
     try {
       const data = JSON.parse(runToolSync(external, tool, ['--capabilities'], { encoding: 'utf8', stdio: 'pipe', timeout: 5000 }));
-      result = { available: Boolean(data.tool === 'annomod' && data.gameDataVersion === 2 && data.games?.['1800'] && data.games?.['117']) };
+      result = { available: Boolean(data.tool === 'annomod' && data.gameDataVersion === 2 && data.games?.['1800'] && data.games?.['117']),
+        archiveTargets: data.targetVersion >= 1 };
     } catch { /* Missing or invalid capability response. */ }
     capabilities.set(key, result);
     return result;
@@ -72,5 +74,32 @@ export function readGameFileSync(external: string, version: number, source: stri
   }
   touchGameFileCache(directory, version, source);
   scheduleGameDataCacheMaintenance(storage);
+  return target;
+}
+
+
+export function archiveTargetsAvailable(external: string, version = 7): boolean {
+  const capabilities = readCapabilities(external, version);
+  return capabilities.available && capabilities.archiveTargets === true;
+}
+
+const references = new Map<string, GameTarget>();
+/** Resolve an archive member without extracting its payload. Older tools retain the file cache. */
+export function resolveGameTarget(external: string, version: number, source: string, relative: string, storage: string): GameTarget {
+  relative = relative.replace(/\\/g, '/');
+  if (!archiveTargetsAvailable(external, version)) { return readGameFileSync(external, version, source, relative, storage); }
+  if (!relative || relative.startsWith('/') || relative.includes(':') || relative.includes('\0') || relative.split('/').includes('..')) {
+    throw new Error('Invalid game data path');
+  }
+  const key = JSON.stringify([version, path.resolve(source), relative, anno1800Archives(source).map(archiveSignature)]);
+  const previous = references.get(key);
+  if (previous) { return previous; }
+  const files: { path: string }[] = JSON.parse(runToolSync(external, gameDataTool(version),
+    ['list', '--source', source, '--filter', relative, '--json'], { encoding: 'utf8', timeout: 30000, maxBuffer: 1024 * 1024 }));
+  const selected = files.find(file => file.path.replace(/\\/g, '/').toLowerCase() === relative.toLowerCase());
+  if (!selected) { throw new Error(`Game data does not contain ${relative}`); }
+  const target = { source: path.resolve(source), path: selected.path };
+  references.set(key, target);
+  if (references.size > 64) { references.delete(references.keys().next().value!); }
   return target;
 }

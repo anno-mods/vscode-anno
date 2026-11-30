@@ -1,4 +1,5 @@
 import * as fs from 'fs';
+import { describeGameTarget } from '../../../tools/gameTarget';
 import * as path from 'path';
 import * as vscode from 'vscode';
 
@@ -79,9 +80,9 @@ async function runLiveValidation(context: vscode.ExtensionContext, doc: vscode.T
 
   const vanillaXml = await rda.getPatchTargetAsync(mainAssetsXml, version, modPath);
   if (cancellation.isCancellationRequested || doc.isClosed || doc.version !== documentVersion) { return []; }
-  if (!vanillaXml || !fs.existsSync(vanillaXml)) {
+  if (!vanillaXml || typeof vanillaXml === 'string' && !fs.existsSync(vanillaXml)) {
     const diagnostic = new vscode.Diagnostic(doc.lineAt(0).range,
-      `Patch target not found. Please check your game path settings and content.\n${vanillaXml}`,
+      `Patch target not found. Please check your game path settings and content.\n${describeGameTarget(vanillaXml)}`,
       vscode.DiagnosticSeverity.Warning);
     diagnostic.code = version === anno.GameVersion.Anno8 ? GAME_PATH_117 : GAME_PATH_1800;
     diagnostic.source = 'anno';

@@ -1,4 +1,6 @@
 import * as fs from 'fs';
+import { GameTarget, gameTargetArguments } from '../tools/gameTarget';
+import { anno1800Archives, archiveSignature } from './rdaIndex';
 import * as path from 'path';
 import * as xmldoc from 'xmldoc';
 import { createHash } from 'crypto';
@@ -11,7 +13,7 @@ export interface TemplateOverlayOptions {
   dependencies: string[];
   version: number;
   relativePath: string;
-  original(): string | Promise<string>;
+  original(): GameTarget | Promise<GameTarget>;
   /** Cheap identity of the selected game archives/metadata. Avoid resolving/extracting the original on cache hits. */
   sourceSignature?: string;
   external: string;
@@ -89,10 +91,17 @@ async function evaluateTemplateMetadata(metadata: AssetMetadata, options: Templa
     try { const parsed = JSON.parse(fs.readFileSync(cacheFile, 'utf8')); if (validDisk(parsed)) { disk = parsed; } }
     catch { /* No snapshot: discover sources and evaluate the patch once. */ }
   }
-  let original: string | undefined;
+  let original: GameTarget | undefined;
   let baseSignature: unknown = options.sourceSignature;
   if (baseSignature === undefined) {
-    try { original = await options.original(); baseSignature = stat(original); }
+    try {
+      original = await options.original();
+      if (typeof original === 'string') { baseSignature = stat(original); }
+      else {
+        const archives = anno1800Archives(original.source);
+        baseSignature = archives.length ? archives.map(archiveSignature) : stat(path.join(original.source, original.path));
+      }
+    }
     catch { baseSignature = 'original unavailable'; }
   }
   const manifest = new Set([...sources, ...modinfos, ...(previous?.files ?? disk?.files ?? [])].map(absolute));
@@ -174,7 +183,7 @@ async function evaluateTemplateMetadata(metadata: AssetMetadata, options: Templa
     const editing = edited[0];
     const log = await runTool(options.external, 'annomod', [
       'patch', options.version === 8 ? '117' : '1800', '-o', output, '-m', options.modRoot, ...options.dependencies.flatMap(root => ['-p', root]),
-      ...(editing ? ['-i', path.relative(options.modRoot, editing).replace(/\\/g, '/')] : []), original, main
+      ...(editing ? ['-i', path.relative(options.modRoot, editing).replace(/\\/g, '/')] : []), ...gameTargetArguments(original), main
     ], { cwd: options.modRoot, encoding: 'utf8', timeout: 10000, maxBuffer: 10 * 1024 * 1024,
       ...(editing ? { input: files.get(editing)!.text } : {}) });
     if (/\[error\]/i.test(log) || !fs.existsSync(output)) { throw new Error('Template patch could not be evaluated.'); }

@@ -1,3 +1,5 @@
+import { GameTarget, gameTargetArguments } from './gameTarget';
+import { archiveTargetsAvailable } from './nativeGameData';
 import { runTool, runToolSync, ToolCancellation } from './runtime';
 import * as fs from 'fs';
 import * as glob from 'glob';
@@ -114,7 +116,7 @@ function prepatchArguments(modInfo: anno.ModInfo | undefined, modsFolder: string
   return modInfo ? ModRegistry.resolveDependencies(modInfo, true).mods.flatMap(mod => ['-p', mod.path]) : [];
 }
 
-function issueRequest(vanillaXml: string, modPath: string, mainPatchFile: string, patchFile: string, patchContent: string,
+function issueRequest(vanillaXml: GameTarget, modPath: string, mainPatchFile: string, patchFile: string, patchContent: string,
   modsFolder: string | undefined) {
   const modInfo = anno.ModInfo.read(modPath);
   const root = modInfo ? [ '-m', modInfo.path ] : [];
@@ -130,14 +132,14 @@ function issueRequest(vanillaXml: string, modPath: string, mainPatchFile: string
     '-i', patchFile,
     ...root,
     ...prepatch,
-    vanillaXml,
+    ...gameTargetArguments(vanillaXml),
     mainPatchFile], options: {
     input: patchContent, encoding: 'utf8', cwd: modPath,
     maxBuffer: 20 * 1024 * 1024, timeout: 30000, killSignal: 'SIGKILL' as const
   } };
 }
 
-export function fetchIssues(vanillaXml: string, modPath: string, mainPatchFile: string,
+export function fetchIssues(vanillaXml: GameTarget, modPath: string, mainPatchFile: string,
   patchFile: string, patchContent: string, modsFolder: string | undefined): IIssue[] {
   patchFile = patchFile.replace(/\\/g, '/');
   try {
@@ -147,7 +149,7 @@ export function fetchIssues(vanillaXml: string, modPath: string, mainPatchFile: 
   } catch (error) { return issuesFromOutput(patchFile, String((error as any).stdout ?? ''), error); }
 }
 
-export async function fetchIssuesAsync(vanillaXml: string, modPath: string, mainPatchFile: string,
+export async function fetchIssuesAsync(vanillaXml: GameTarget, modPath: string, mainPatchFile: string,
   patchFile: string, patchContent: string, modsFolder: string | undefined, cancellation?: ToolCancellation): Promise<IIssue[]> {
   patchFile = patchFile.replace(/\\/g, '/');
   try {
@@ -233,7 +235,7 @@ function fullDocumentDiff(originalPath: string, patchContent: string, patchFileP
   } finally { fs.rmSync(temp, { recursive: true, force: true }); }
 }
 
-export function diff(originalPath: string, patchContent: string, patchFilePath: string, modPath: string,
+export function diff(originalPath: GameTarget, patchContent: string, patchFilePath: string, modPath: string,
   modsFolder: string | undefined) {
   if (!originalPath || !patchContent) {
     return { original: '', patched: '', log: ''};
@@ -252,7 +254,7 @@ export function diff(originalPath: string, patchContent: string, patchFilePath: 
   const prepatch = prepatchArguments(modInfo, modsFolder);
 
   try {
-    if (needsFullDocumentDiff(originalPath)) {
+    if (typeof originalPath === 'string' && !archiveTargetsAvailable(_asAbsolutePath('./external')) && needsFullDocumentDiff(originalPath)) {
       return fullDocumentDiff(originalPath, patchContent, patchFilePath, modPath, game, prepatch);
     }
     const modRelativePath = path.relative(modPath, patchFilePath);
@@ -261,7 +263,7 @@ export function diff(originalPath: string, patchContent: string, patchFilePath: 
         'diff', game,
         '-i', modRelativePath,
         ...prepatch,
-        originalPath,
+        ...gameTargetArguments(originalPath),
         patchFilePath,
         '-m', modPath
       ],
@@ -335,11 +337,11 @@ function _sameWhenMinimized(expectation: string, patched: string) {
   return true;
 }
 
-export function show(guid: string|number, filePath: string, version: anno.GameVersion) {
+export function show(guid: string|number, filePath: GameTarget, version: anno.GameVersion) {
   const game = version === anno.GameVersion.Anno8 ? '117' : '1800';
 
   try {
-    const res = runToolSync(_asAbsolutePath('./external'), 'annomod', ['show', game, filePath, guid.toString()]);
+    const res = runToolSync(_asAbsolutePath('./external'), 'annomod', ['show', game, ...gameTargetArguments(filePath), guid.toString()]);
     return res.toString();
   }
   catch (e)

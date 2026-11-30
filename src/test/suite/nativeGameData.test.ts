@@ -8,10 +8,11 @@ import { parseAssetMetadata, serializeMetadata } from '../../data/assetMetadataM
 import type { AssetMetadata } from '../../data/assetMetadataModel';
 import { prepareVanillaAssets } from '../../data/vanillaTemplateBaseline';
 import { parseAssetSymbols } from '../../data/symbolIndex';
-import { nativeGameDataAvailable, readGameFileSync } from '../../tools/nativeGameData';
+import { nativeGameDataAvailable, readGameFileSync, archiveTargetsAvailable, resolveGameTarget } from '../../tools/nativeGameData';
 import { runToolSync } from '../../tools/runtime';
 import { writeRda, writeGameData } from '../rdaFixture';
 import * as annomod from '../../tools/annomod';
+import type { GameTarget } from '../../tools/gameTarget';
 import type { IAsset } from '../../anno/xml';
 
 const external = path.resolve(__dirname, '../../../external');
@@ -75,6 +76,39 @@ suite('native game database', () => {
       } finally { fs.rmSync(root, { recursive: true, force: true }); }
     });
   }
+  for (const version of [7, 8]) {
+    (archiveTargetsAvailable(external, version) ? test : test.skip)(`${version}: archive targets validate, diff and show without extracting XML`, async () => {
+      const root = fs.mkdtempSync(path.join(os.tmpdir(), 'anno-archive-target-'));
+      try {
+        const relative = version === 8 ? 'data/base/config/export/assets.xml' : 'data/config/export/main/asset/assets.xml';
+        const gamePath = path.join(root, 'game'), storage = path.join(root, 'cache');
+        const base = path.join(gamePath, version === 8 ? 'config.rda' : 'data0.rda');
+        const assets = '<Assets><Asset><Values><Standard><GUID>123</GUID><Name>base</Name></Standard><Product><Price>42</Price></Product></Values></Asset></Assets>';
+        writeRda(base, { [relative]: assets }, 7);
+        const patchArchive = path.join(gamePath, version === 8 ? 'zz_patchfiles_20.rda' : 'data20.rda');
+        writeRda(patchArchive, { [relative]: assets.replace('>42<', '>50<') }, 7);
+        const target = await runGameDataJob<GameTarget>({ type: 'target', version, gamePath, storage, external, relative, extracted: false });
+        assert.deepStrictEqual(target, { source: gamePath, path: relative });
+        assert.deepStrictEqual(resolveGameTarget(external, version, gamePath, relative, storage), target);
+        const mod = path.join(root, 'mod'), patch = path.join(mod, 'assets.xml');
+        fs.mkdirSync(mod); fs.writeFileSync(path.join(mod, 'modinfo.json'), JSON.stringify({ ModID: 'archive-target', Anno: version }));
+        const content = '<ModOps><ModOp Type="replace" GUID="123" Path="/Values/Product/Price"><Price>99</Price></ModOp></ModOps>';
+        fs.writeFileSync(patch, content);
+        annomod.init(relative => path.resolve(external, '..', relative));
+        assert.deepStrictEqual((await annomod.fetchIssuesAsync(target, mod, patch, 'assets.xml', content, undefined))
+          .filter(issue => issue.time === undefined), []);
+        const diff = annomod.diff(target, content, patch, mod, undefined);
+        assert.ok(diff.original.includes('<Price>50</Price>'));
+        assert.ok(diff.patched.includes('<Price>99</Price>'));
+        assert.ok(annomod.show('123', target, version).includes('<Price>50</Price>'));
+        fs.unlinkSync(patchArchive);
+        assert.ok(annomod.show('123', target, version).includes('<Price>42</Price>'), 'references follow the current archive set');
+        assert.throws(() => resolveGameTarget(external, version, gamePath, relative + '.missing', storage), /does not contain/);
+        assert.ok(!fs.existsSync(path.join(storage, 'game-files')), 'archive targets never populate the extraction cache');
+      } finally { fs.rmSync(root, { recursive: true, force: true }); }
+    });
+  }
+
   for (const version of [7, 8]) {
     (nativeGameDataAvailable(external, version) ? test : test.skip)(`${version}: completion database needs no extracted assets XML; patch workflows read it on demand`, async () => {
       const root = fs.mkdtempSync(path.join(os.tmpdir(), 'anno-lazy-assets-'));

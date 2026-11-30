@@ -8,6 +8,8 @@ import { createRequire } from 'module';
 import * as xmldoc from 'xmldoc';
 import { effectiveTemplateMetadata } from '../../data/modTemplateMetadata';
 import { toolAvailable } from '../../tools/runtime';
+import { archiveTargetsAvailable } from '../../tools/nativeGameData';
+import { writeRda } from '../rdaFixture';
 import type { AssetMetadata } from '../../data/assetMetadataModel';
 
 suite('effective mod template snapshots', async () => {
@@ -27,6 +29,22 @@ suite('effective mod template snapshots', async () => {
       external, storage: path.join(root, 'cache'), documents: [] as { fileName: string; version: number; isDirty: boolean; getText(): string }[], filename };
   }
   for (const game of [7, 8]) {
+    (archiveTargetsAvailable(external, game) ? test : test.skip)(`game ${game} evaluates archive-backed templates and detects archive updates`, async () => {
+      const config = options(game), metadata = base();
+      const source = path.join(root, 'game.rda');
+      const template = fs.readFileSync(config.original(), 'utf8');
+      writeRda(source, { [config.relativePath]: template }, 7);
+      fs.writeFileSync(config.filename, '<ModOps><ModOp Type="add" Path="/Templates"><Template><Name>Custom</Name><Properties><Standard/></Properties></Template></ModOp></ModOps>');
+      const archived = { ...config, original: () => ({ source, path: config.relativePath }) };
+      const first = await effectiveTemplateMetadata(metadata, archived);
+      assert.ok(first.templates.has('Custom'));
+      assert.strictEqual(await effectiveTemplateMetadata(metadata, archived), first);
+      writeRda(source, { [config.relativePath]: template.replace('<Product/>', '<Product/><NewBaseProperty/>') }, 7);
+      const changed = await effectiveTemplateMetadata(metadata, archived);
+      assert.ok(changed.templates.get('Product')?.properties.includes('NewBaseProperty'));
+      assert.ok(!fs.existsSync(path.join(config.storage, 'game-files')));
+    });
+
     (toolAvailable(external, 'annomod') ? test : test.skip)(`game ${game} applies actual include/condition/removal semantics and caches per-mod results`, async () => {
       const config = options(game), metadata = base();
       fs.writeFileSync(path.join(path.dirname(config.filename), 'template.include.xml'), '<ModOps><ModOp Type="add" Path="/Templates"><Template><Name>CustomProduct</Name><Properties><Standard/><Product/></Properties></Template></ModOp></ModOps>');

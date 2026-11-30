@@ -3,7 +3,8 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 
 import * as anno from '../anno';
-import { readGameFileSync } from '../tools/nativeGameData';
+import type { GameTarget } from '../tools/gameTarget';
+import { readGameFileSync, resolveGameTarget } from '../tools/nativeGameData';
 import * as logger from '../utils/logger';
 import type { IAsset } from '../anno/xml';
 import type { AssetMetadata } from './assetMetadataModel';
@@ -118,13 +119,13 @@ function patchTargetPath(filePath: string, version: anno.GameVersion, modRoot?: 
   return path.join(basePath, 'assets.xml');
 }
 
-export function getPatchTarget(filePath: string, version: anno.GameVersion, modRoot?: string): string {
-  return get(patchTargetPath(filePath, version, modRoot), version, filePath);
+export function getPatchTarget(filePath: string, version: anno.GameVersion, modRoot?: string): GameTarget {
+  return getTarget(patchTargetPath(filePath, version, modRoot), version, filePath);
 }
 
-export async function getPatchTargetAsync(filePath: string, version: anno.GameVersion, modRoot?: string): Promise<string> {
+export async function getPatchTargetAsync(filePath: string, version: anno.GameVersion, modRoot?: string): Promise<GameTarget> {
   const relative = patchTargetPath(filePath, version, modRoot);
-  try { return await getAsync(relative, version, filePath); }
+  try { return await getTargetAsync(relative, version, filePath); }
   catch (error) {
     logger.error(`Couldn't read '${relative}': ${error}`);
     return '';
@@ -134,7 +135,7 @@ export async function getPatchTargetAsync(filePath: string, version: anno.GameVe
 export function getAssetsXml(version: anno.GameVersion, sourceFilePath?: string) {
   const anno8 = version === anno.GameVersion.Anno8;
   const basePath = anno8 ? anno.ANNO8_ASSETS_PATH : anno.ANNO7_ASSETS_PATH;
-  return get(path.join(basePath, 'assets.xml'), version, sourceFilePath);
+  return getTarget(path.join(basePath, 'assets.xml'), version, sourceFilePath);
 }
 
 function extractFromRda(relativePath: string, version: anno.GameVersion, sourceFilePath?: string) {
@@ -152,4 +153,21 @@ function extractFromRda(relativePath: string, version: anno.GameVersion, sourceF
 
 function selectFromFolder(relativePath: string, version: anno.GameVersion, sourceFilePath?: string) {
   return path.join(editor.getGamePath({ version, filePath: sourceFilePath }) ?? '', relativePath);
+}
+
+
+export function getTarget(relativePath: string, version: anno.GameVersion, sourceFilePath?: string): GameTarget {
+  const options = { version, filePath: sourceFilePath }, gamePath = editor.getGamePath(options);
+  if (editor.isGamePathExtracted(options)) { return selectFromFolder(relativePath, version, sourceFilePath); }
+  if (!gamePath) { return `<anno.${editor.getGamePathSetting(options)}>/${relativePath}`; }
+  try { return resolveGameTarget(_asAbsolutePath('./external'), version, gamePath, relativePath, _storageFolder); }
+  catch (error) { logger.error(`Couldn't resolve '${relativePath}': ${error}`); return ''; }
+}
+
+export async function getTargetAsync(relativePath: string, version: anno.GameVersion, sourceFilePath?: string): Promise<GameTarget> {
+  const options = { version, filePath: sourceFilePath }, gamePath = editor.getGamePath(options);
+  if (!gamePath) { throw new Error('Game path is not configured'); }
+  if (editor.isGamePathExtracted(options)) { return path.join(gamePath, relativePath); }
+  return runGameDataJob<GameTarget>({ type: 'target', relative: relativePath.replace(/\\/g, '/'), version, gamePath,
+    extracted: false, storage: _storageFolder, external: _asAbsolutePath('./external') });
 }
