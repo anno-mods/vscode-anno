@@ -6,4 +6,4 @@
 - Write commit descriptions in the imperative, without a trailing period.
 - Use the same commit convention for squash-merge PR titles.
 
-Platform setup and tool prerequisites: [Platform support](docs/platforms.md).
+Platform setup and tool prerequisites: [Native tool development](tools/docs/native-tools.md).

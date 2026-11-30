@@ -13,7 +13,9 @@ plugins:
 nav:
   - Home: index.md
   - Get Started: get-started.md
-  - Setup: setup.md
+  - Setup:
+    - Game Paths: setup.md
+    - Platforms: platforms.md
   - Editing:
     - Navigation: editing/navigation.md
     - Auto Complete: editing/auto-complete.md
@@ -22,11 +24,12 @@ nav:
     - Mod Alignment Fields: editing/mod-fields.md
   - Tools:
     - Deploy Mods: tools/deploy.md
+    - Texture Conversion: texture-tools.md
     - Blender Import: tools/blender-import.md
     - Reskin Models: tools/reskin.md
   - Download:
     - Plugin: https://marketplace.visualstudio.com/items?itemName=JakobHarder.anno-modding-tools
-    - Node Package: https://github.com/anno-mods/vscode-anno/releases/latest/
+    - Build Tools: https://github.com/jakobharder/anno-mod-loader/releases
 
 theme:
   name: material
