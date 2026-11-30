@@ -30,7 +30,7 @@ npm run tools:build -- --only annomod --annomod-source ../anno-mod-loader
 npm run compile
 ```
 
-Source builds require Git and C++17/zlib headers (macOS/Linux), or Visual Studio
+Source builds require Git and C++20/zlib headers (macOS/Linux), or Visual Studio
 C++ tools and Bazelisk (Windows). Local annotex builds additionally need CMake;
 local rdm4 builds need Rust/Cargo. These are development-only alternatives.
 The annomod recipe includes tooling-only annobuild and libyaml, and records their
