@@ -1,6 +1,6 @@
 # Native tools
 
-Normal setup downloads the **annomod-tools v3.0.0** bundle containing
+Normal setup downloads the **annomod-tools v3.0.1** bundle containing
 `annomod`, `rdm4-bin` and `annotex`. Python 3 is required to install tools;
 Git, CMake, Rust and a C++ compiler are not required for this path.
 On Windows, run `npm run download` first for the separate texconv editor decoder.
