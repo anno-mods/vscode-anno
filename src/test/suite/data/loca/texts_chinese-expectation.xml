@@ -4,13 +4,13 @@
   <Include File="../../../products1/texts/texts_chinese.include.xml" />
 
   <!-- # Alternative Needs -->
-  <ModOp Type="replace" Path="/TextExport/Texts/Text[GUID='500019']/Text">
+  <ModOp Type="replace" Path="/TextExport/Texts/Text[GUID=&apos;500019&apos;]/Text">
     <Text>精制服装</Text>
   </ModOp>
-  <ModOp Type="replace" Path="/TextExport/Texts/Text[GUID='500003']/Text">
+  <ModOp Type="replace" Path="/TextExport/Texts/Text[GUID=&apos;500003&apos;]/Text">
     <Text>[AssetData(984) Text]</Text> <!-- Tools -->
   </ModOp>
-  <ModOp Type="replace" Path="/TextExport/Texts/Text[GUID='500902']/Text">
+  <ModOp Type="replace" Path="/TextExport/Texts/Text[GUID=&apos;500902&apos;]/Text">
     <!-- TODO translation -->
     <Text>Hot Beverages</Text>
   </ModOp>
@@ -19,7 +19,7 @@
     <Text>
       <!-- TODO translation -->
       <GUID>1500010846</GUID>
-      <Text>Basic Food</Text> <!-- '"' &amp;&lt;< -->
+      <Text>Basic Food</Text> <!-- &apos;&quot;&apos; &amp;amp;&amp;lt;&lt; -->
     </Text>
     <Text>
       <!-- TODO keep -->
