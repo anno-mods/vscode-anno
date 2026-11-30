@@ -60,7 +60,7 @@ suite('annomod game selection', () => {
             };
           }
           if (name === '../data/modRegistry') {
-            return { ModRegistry: { use() {} } };
+            return { ModRegistry: { use() {}, resolveDependencies: () => ({ mods: [], missing: [] }) } };
           }
           if (name === '../utils/logger') {
             return { log() {}, warn() {}, error(message: string) { assert.fail(message); } };

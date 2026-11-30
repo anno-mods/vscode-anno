@@ -42,7 +42,7 @@ suite('mod registry activation safety', () => {
         const value = JSON.parse(fs.readFileSync(filename, 'utf8'));
         return { id: value.id, game: value.game, path: path.dirname(filename), version: { value: value.version,
           isGreaterThan: (other: any) => value.version > other.value,
-          isEqualTo: (other: any) => value.version === other.value }, getAllDependencies: () => value.dependencies ?? [] };
+          isEqualTo: (other: any) => value.version === other.value }, getAllDependencies: () => value.dependencies ?? [], getRequiredLoadAfter: () => value.ordered ?? value.dependencies ?? [] };
       } }, searchModPath: (filename: string) => filename }
     };
     const exports: any = {};
@@ -57,6 +57,44 @@ suite('mod registry activation safety', () => {
     fs.writeFileSync(path.join(directory, 'modinfo.json'), JSON.stringify({ id, version }));
     return directory;
   }
+
+  test('isolates versions and workspace priorities by game, including refresh and deletion', () => {
+    const h = harness();
+    const classic = mod('classic', 'shared', 9), roman = mod('roman', 'shared', 1);
+    const write = (folder: string, game: number, version: number) => fs.writeFileSync(path.join(folder, 'modinfo.json'), JSON.stringify({ id: 'shared', game, version }));
+    write(classic, 7, 9); write(roman, 8, 1);
+    h.registry.use(root, true);
+    assert.strictEqual(h.registry.getPath('shared', 7), classic);
+    assert.strictEqual(h.registry.getPath('shared', 8), roman);
+    assert.strictEqual(h.registry.get('shared'), undefined, 'an ambiguous unscoped lookup cannot pick the other game');
+    write(classic, 8, 10);
+    h.registry.refreshMod(classic);
+    assert.strictEqual(h.registry.get('shared', 7), undefined, 'changing games retires the old game entry');
+    assert.strictEqual(h.registry.getPath('shared', 8), classic);
+    fs.unlinkSync(path.join(classic, 'modinfo.json'));
+    h.registry.refreshMod(classic);
+    assert.strictEqual(h.registry.getPath('shared', 8), roman);
+  });
+
+  test('resolves indirect dependencies in order, guards cycles, and reports missing same-game mods', () => {
+    const h = harness();
+    const make = (id: string, dependencies: string[], game = 8, ordered = dependencies) => {
+      const folder = mod(`${game}/${id}`, id);
+      fs.writeFileSync(path.join(folder, 'modinfo.json'), JSON.stringify({ id, version: 1, game, dependencies, ordered }));
+      return folder;
+    };
+    make('own', ['middle', 'other', 'optional', 'wrong-game'], 8, ['middle', 'other']);
+    make('middle', ['leaf']); make('other', ['leaf', 'missing']); make('leaf', ['own']);
+    make('optional', []); make('wrong-game', [], 7);
+    h.registry.use(root);
+    const own = h.registry.get('own', 8);
+    const all = h.registry.resolveDependencies(own);
+    assert.deepStrictEqual(Array.from(all.mods, (mod: any) => mod.id), ['leaf', 'middle', 'other', 'optional']);
+    assert.deepStrictEqual(Array.from(all.missing), ['missing', 'wrong-game']);
+    const ordered = h.registry.resolveDependencies(own, true);
+    assert.deepStrictEqual(Array.from(ordered.mods, (mod: any) => mod.id), ['leaf', 'middle', 'other']);
+    assert.deepStrictEqual(Array.from(ordered.missing), ['missing']);
+  });
 
   test('empty, whitespace, missing and filesystem-root folders never start scanning', () => {
     const h = harness();

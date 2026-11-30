@@ -31,7 +31,9 @@ suite('symbol document lifecycle', () => {
           onDidCloseTextDocument: subscribe('close'), onDidDeleteFiles: subscribe('delete'),
           onDidRenameFiles: subscribe('rename'), onDidChangeConfiguration: subscribe('configuration') } },
       '../anno/xml': { ASSETS_FILENAME_PATTERN_STRICT: '**/assets*.xml' },
-      '../data/modRegistry': { ModRegistry: { findMod: () => own, useAsync: () => gate, get: () => dependency,
+      '../data/modRegistry': { ModRegistry: { findMod: () => own, useAsync: () => gate, resolveDependencies: (mod: any) => {
+        calls.push(['resolveDependencies', mod]); return { mods: [dependency], missing: [] };
+      },
         refreshMod: (root: string) => { calls.push(['refreshMod', root]); return manifestChanged; } } },
       '../data/symbols': { SymbolRegistry: registry }, '../editor': { getModsFolder: () => undefined,
         getGamePath: () => '/fixture/install', ModContext: { getForDocument: () => ({ version: 7 }) } },

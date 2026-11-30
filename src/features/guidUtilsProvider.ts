@@ -185,8 +185,7 @@ export async function refreshCustomAssets(document: vscode.TextDocument | undefi
   try {
     await Promise.all([ModRegistry.useAsync(workspace, true), ModRegistry.useAsync(mods)]);
     if (disposed || document.isClosed || refreshes.get(document) !== revision) { return; }
-    const dependencyMods = mod.getAllDependencies().map(id => ModRegistry.get(id))
-      .filter((dependency): dependency is NonNullable<typeof dependency> => !!dependency);
+    const dependencyMods = ModRegistry.resolveDependencies(mod).mods;
     SymbolRegistry.setModContext(mod, dependencyMods, document.uri.fsPath);
     for (const dependency of dependencyMods) { watchModFolder(dependency.path); }
     await Promise.all([...dependencyMods, mod].map(dependency => SymbolRegistry.scanFolderAsync(dependency, undefined, document.uri.fsPath)));

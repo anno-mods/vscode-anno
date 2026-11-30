@@ -1,12 +1,13 @@
 import * as fs from 'fs';
 import * as path from 'path';
 
-import { ModInfo, searchModPath } from '../anno';
+import { GameVersion, ModInfo, searchModPath } from '../anno';
 import * as logger from '../utils/logger';
 import { skipWorkspaceDirectory } from './workspaceScan';
 
 export namespace ModRegistry {
-  let mods_: { [index: string]: ModInfo } = {};
+  const mods_ = new Map<string, ModInfo>();
+  const modKey = (id: string, game?: GameVersion) => JSON.stringify([game, id]);
   let folders_: Set<string> = new Set<string>();
   const warnedFolders_ = new Set<string>();
   const candidates_ = new Map<string, { mod: ModInfo; priority: number }>();
@@ -37,14 +38,15 @@ export namespace ModRegistry {
     try { return fs.realpathSync(folder); } catch { return path.resolve(folder); }
   }
 
-  function select(id: string) {
+  function select(id: string, game?: GameVersion) {
     let selected: { mod: ModInfo; priority: number } | undefined;
     for (const candidate of candidates_.values()) {
-      if (candidate.mod.id !== id) { continue; }
+      if (candidate.mod.id !== id || candidate.mod.game !== game) { continue; }
       if (!selected || candidate.mod.version.isGreaterThan(selected.mod.version)
         || candidate.mod.version.isEqualTo(selected.mod.version) && candidate.priority > selected.priority) { selected = candidate; }
     }
-    if (selected) { mods_[id] = selected.mod; } else { delete mods_[id]; }
+    const key = modKey(id, game);
+    if (selected) { mods_.set(key, selected.mod); } else { mods_.delete(key); }
   }
 
   function register(mod: ModInfo, prioritize = false) {
@@ -53,8 +55,8 @@ export namespace ModRegistry {
     // existing editor scopes. Seed the snapshot once, including for open documents.
     if (!manifests_.has(root)) { manifests_.set(root, manifestSignature(root)); }
     candidates_.set(root, { mod, priority: prioritize ? ++priority_ : previous?.priority ?? 0 });
-    if (previous && previous.mod.id !== mod.id) { select(previous.mod.id); }
-    select(mod.id);
+    if (previous && (previous.mod.id !== mod.id || previous.mod.game !== mod.game)) { select(previous.mod.id, previous.mod.game); }
+    select(mod.id, mod.game);
   }
 
   /** Refresh one physical manifest without replacing a higher-priority copy elsewhere. */
@@ -67,7 +69,7 @@ export namespace ModRegistry {
     let mod: ModInfo | undefined;
     try { mod = ModInfo.read(root, true); } catch { /* Deleted/temporarily invalid manifest. */ }
     if (mod && mod.isValid !== false) { register(mod, !previous?.priority && workspaceMod(root)); }
-    else { candidates_.delete(root); if (previous) { select(previous.mod.id); } }
+    else { candidates_.delete(root); if (previous) { select(previous.mod.id, previous.mod.game); } }
     // Update this candidate directly, including newly created dependencies. Ancestor
     // discovery caches remain valid; no directory traversal is needed for an event.
     return true;
@@ -212,31 +214,44 @@ export namespace ModRegistry {
     return complete;
   }
 
-  /** (re-)scan for GUIDs */
-  export function getAllDependencies(modId: string) : ModInfo[] {
-    const mod = get(modId);
-    if (!mod) {
-      return [];
-    }
-
-    const dependencies = mod.getAllDependencies();
-    return dependencies.map((e: string) => get(e)).filter((e: ModInfo | undefined) => e !== undefined);
+  /** Resolve dependencies before their dependents, once each, within one game. */
+  export function resolveDependencies(mod: ModInfo, orderedOnly = false): { mods: ModInfo[]; missing: string[] } {
+    const mods: ModInfo[] = [], missing = new Set<string>(), seen = new Set<string>([mod.id]);
+    const visit = (owner: ModInfo) => {
+      const ids = orderedOnly ? owner.getRequiredLoadAfter() : owner.getAllDependencies();
+      for (const id of ids) {
+        if (typeof id !== 'string' || !id || seen.has(id)) { continue; }
+        seen.add(id);
+        const dependency = get(id, mod.game);
+        if (!dependency) { missing.add(id); continue; }
+        visit(dependency);
+        mods.push(dependency);
+      }
+    };
+    visit(mod);
+    return { mods, missing: [...missing] };
   }
 
-  /** Deprecated. Use `use` and `get` instead. */
-  export function getModFolder(modsFolder: string, modId: string): string | undefined {
+  export function getAllDependencies(modId: string, game?: GameVersion): ModInfo[] {
+    const mod = get(modId, game);
+    return mod ? resolveDependencies(mod).mods : [];
+  }
+
+  /** Deprecated. Use use() and getPath() instead. */
+  export function getModFolder(modsFolder: string, modId: string, game?: GameVersion): string | undefined {
     use(modsFolder);
-    return mods_[modId]?.path;
+    return getPath(modId, game);
   }
 
-  /** get mod path */
-  export function getPath(modId: string): string | undefined {
-    return mods_[modId]?.path;
+  export function getPath(modId: string, game?: GameVersion): string | undefined {
+    return get(modId, game)?.path;
   }
 
-  /** get mod meta info */
-  export function get(modId: string) : ModInfo | undefined {
-    return mods_[modId];
+  /** Callers with a game context must pass it; ambiguous unscoped lookups fail closed. */
+  export function get(modId: string, game?: GameVersion): ModInfo | undefined {
+    if (game !== undefined) { return mods_.get(modKey(modId, game)); }
+    const matches = [...mods_.values()].filter(mod => mod.id === modId);
+    return matches.length === 1 ? matches[0] : undefined;
   }
 
   export function findMod(filePath: string) : ModInfo | undefined {

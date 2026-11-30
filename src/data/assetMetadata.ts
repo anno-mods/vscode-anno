@@ -108,15 +108,14 @@ export async function getAssetMetadata(document: vscode.TextDocument): Promise<A
     ModRegistry.useAsync(vscode.workspace.getWorkspaceFolder(document.uri)?.uri.fsPath, true),
     ModRegistry.useAsync(editor.getModsFolder({ version: context.version, filePath: document.uri.fsPath }))
   ]);
-  const required = mod.getRequiredLoadAfter();
-  const dependencies = required.map(id => ModRegistry.get(id)).filter((value): value is anno.ModInfo => !!value);
+  const required = ModRegistry.resolveDependencies(mod, true);
+  const dependencies = required.mods;
   const relativePath = sourcePaths(context.version).templates;
-  const unorderedTemplates = mod.getAllDependencies().filter(id => !required.includes(id)).some(id => {
-    const dependency = ModRegistry.get(id);
-    return !!dependency && fs.existsSync(path.join(dependency.path, relativePath));
-  });
+  const orderedPaths = new Set(dependencies.map(dependency => dependency.path));
+  const unorderedTemplates = ModRegistry.resolveDependencies(mod).mods.some(dependency =>
+    !orderedPaths.has(dependency.path) && fs.existsSync(path.join(dependency.path, relativePath)));
   return effectiveTemplateMetadata(metadata, { modRoot: mod.path, dependencies: dependencies.map(dependency => dependency.path),
-    dependenciesUncertain: unorderedTemplates || required.some(id => !ModRegistry.get(id)), version: context.version, relativePath,
+    dependenciesUncertain: unorderedTemplates || required.missing.length > 0, version: context.version, relativePath,
     sourceSignature: metadataSourceSignature(editor.getGamePath({ version: context.version, filePath: document.uri.fsPath }) ?? '',
       context.version, editor.isGamePathExtracted({ version: context.version, filePath: document.uri.fsPath })),
     original: () => rda.getAsync(relativePath, context.version, document.uri.fsPath), external: externalFolder,

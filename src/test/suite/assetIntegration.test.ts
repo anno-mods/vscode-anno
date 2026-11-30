@@ -4,6 +4,8 @@ import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
+import { SymbolRegistry } from '../../data/symbols';
+import { refreshCustomAssets } from '../../features/guidUtilsProvider';
 
 suite('template support in the VS Code extension host', () => {
   test('provides registered completion and diagnostics for both games without an XML extension', async function () {
@@ -140,4 +142,38 @@ suite('template support in the VS Code extension host', () => {
       fs.rmSync(root, { recursive: true, force: true });
     }
   });
+  test('indirect dependency GUIDs are available without leaking the other game', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'anno-dependency-integration-'));
+    const config = vscode.workspace.getConfiguration('anno');
+    const keys = ['117.modsFolder', '117.gamePath'];
+    const original = keys.map(key => config.inspect(key)?.globalValue);
+    const prefix = path.basename(root);
+    try {
+      const make = (id: string, game: number, guid: string, dependencies: string[] = [], version = '1.0') => {
+        const folder = path.join(root, `${game}-${id}`);
+        const file = path.join(folder, game === 8 ? 'data/base/config/export/assets.xml' : 'data/config/export/main/asset/assets.xml');
+        fs.mkdirSync(path.dirname(file), { recursive: true });
+        fs.writeFileSync(path.join(folder, 'modinfo.json'), JSON.stringify({ ModID: `${prefix}-${id}`, Anno: game, Version: version,
+          Dependencies: { Require: dependencies.map(id => `${prefix}-${id}`) } }));
+        fs.writeFileSync(file, `<ModOps><Asset><Template>Product</Template><Values><Standard><GUID>${guid}</GUID><Name>${id}</Name></Standard></Values></Asset></ModOps>`);
+        return file;
+      };
+      const own = make('own', 8, '2100000101', ['middle']);
+      make('middle', 8, '2100000102', ['leaf']);
+      make('leaf', 8, '2100000103');
+      make('leaf', 7, '2100000104', [], '99.0');
+      await config.update('117.modsFolder', root, vscode.ConfigurationTarget.Global);
+      await config.update('117.gamePath', '', vscode.ConfigurationTarget.Global);
+      let document = await vscode.workspace.openTextDocument(own);
+      document = await vscode.languages.setTextDocumentLanguage(document, 'anno-xml');
+      await refreshCustomAssets(document);
+      const symbols = SymbolRegistry.all(8, own);
+      for (const guid of ['2100000101', '2100000102', '2100000103']) { assert.ok(symbols.has(guid), `missing ${guid}`); }
+      assert.ok(!symbols.has('2100000104'), 'the newer 1800 copy must not replace the 117 dependency');
+    } finally {
+      for (let i = 0; i < keys.length; i++) { await config.update(keys[i], original[i], vscode.ConfigurationTarget.Global); }
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
 });

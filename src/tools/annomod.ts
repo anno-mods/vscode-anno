@@ -108,10 +108,7 @@ export interface IIssue {
 
 function prepatchArguments(modInfo: anno.ModInfo | undefined, modsFolder: string | undefined): string[] {
   ModRegistry.use(modsFolder);
-  return (modInfo?.getRequiredLoadAfter() ?? []).flatMap(id => {
-    const folder = ModRegistry.getPath(id);
-    return folder ? ['-p', folder] : [];
-  });
+  return modInfo ? ModRegistry.resolveDependencies(modInfo, true).mods.flatMap(mod => ['-p', mod.path]) : [];
 }
 
 function issueRequest(vanillaXml: string, modPath: string, mainPatchFile: string, patchFile: string, patchContent: string,

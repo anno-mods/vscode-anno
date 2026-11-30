@@ -107,11 +107,7 @@ export function searchModPaths(patchFilePath: string, modsFolder?: string) {
   const modinfo = ModInfo.read(modPath);
 
   let deps: string[] = [];
-  if (modsFolder && modinfo) {
-    deps = modinfo.getAllDependencies()
-      .map((e: string) => ModRegistry.getPath(e) ?? "")
-      .filter((e: string) => e !== "");
-  }
+  if (modinfo) { deps = ModRegistry.resolveDependencies(modinfo).mods.map(dependency => dependency.path); }
 
   // remove duplicates
   return [...new Set([modPath, ...deps])];
