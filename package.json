@@ -435,6 +435,12 @@
 			{
 				"title": "Anno Modding Tools",
 				"properties": {
+					"anno.guidRanges.autoUpdate": {
+						"type": "boolean",
+						"default": true,
+						"markdownDescription": "Automatically refresh community GUID reservations for Anno 1800 and Anno 117 from GitHub at most once daily. Bundled or cached ranges remain available offline.",
+						"scope": "application"
+					},
 					"anno.workspaceCustomXmlLanguage": {
 						"type": "boolean",
 						"default": true,

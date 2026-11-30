@@ -12,4 +12,5 @@ curl -fL https://github.com/microsoft/DirectXTex/releases/download/sept2021/texc
 rm -r ./dl
 
 # guidranges
-curl -fL https://raw.githubusercontent.com/anno-mods/GuidRanges/main/README.md > ./guidranges.md
+curl -fL https://raw.githubusercontent.com/anno-mods/GuidRanges/main/1800/guids.md > ./guidranges.md
+curl -fL https://raw.githubusercontent.com/anno-mods/GuidRanges/main/117/guids.md > ./guidranges-117.md

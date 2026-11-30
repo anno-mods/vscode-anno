@@ -15,9 +15,11 @@ import * as analyzer from '../languages/xml/analyzer';
 import { provideAssetCompletionItems } from '../languages/xml/assetCompletion';
 import { provideModOpCompletionItems } from '../languages/xml/autoComplete';
 import * as logger from '../utils/logger';
+import { GameVersion } from '../anno/gameVersion';
+import { GuidRangeStore, GUID_RANGE_REFRESH_INTERVAL, GuidRangeGame } from '../data/guidRanges';
 
-function resolveGuidRange(guid: string) {
-  const vanilla = _guidRanges || {};
+function resolveGuidRange(guid: string, game: GuidRangeGame) {
+  const vanilla = _guidRanges!.get(game);
   const result = [];
 
   const guidNumber = parseInt(guid);
@@ -31,17 +33,18 @@ function resolveGuidRange(guid: string) {
   }
 
   if (entry) {
-    result.push(`${entry.name}'s GUID range. See [github.com/anno-mods/GuidRanges](https://github.com/anno-mods/GuidRanges)`);
+    const name = entry.name.replace(/[\\`*_{}\[\]()<>!#|]/g, '\\$&');
+    result.push(`${name}'s GUID range. See [github.com/anno-mods/GuidRanges](https://github.com/anno-mods/GuidRanges/blob/main/${game}/guids.md)`);
   }
   return result;
 }
 
-function resolveSafeRange(guid: string) {
-  const vanilla = _guidRanges || {};
+function resolveSafeRange(guid: string, game: GuidRangeGame) {
+  const vanilla = _guidRanges!.get(game);
   const guidNumber = parseInt(guid);
-  const addYourRange = 'add your range at [github.com/anno-mods/GuidRanges](https://github.com/anno-mods/GuidRanges)';
-  if (guidNumber >= vanilla.safe.start && guidNumber < vanilla.safe.end) {
-    return [ `Is safe for your own assets. Remember to ${addYourRange}.` ];
+  const addYourRange = `add your range at [github.com/anno-mods/GuidRanges](https://github.com/anno-mods/GuidRanges/blob/main/${game}/guids.md)`;
+  if (guidNumber >= vanilla.safe.start && guidNumber <= vanilla.safe.end) {
+    return [ `Within the modding GUID range; no reservation found. Remember to ${addYourRange}.` ];
   }
   else {
     return [ `⚠ Is not safe for your own assets.\n\nPlease use from 1.337.471.142 to 2.147.483.647 and ${addYourRange}.` ];
@@ -114,13 +117,23 @@ function findKeywordAtPosition(document: vscode.TextDocument, position: vscode.P
   };
 }
 
-let _guidRanges: { safe: { start: number, end: number }, ranges: { name: string, start: number, end: number }[] };
-async function loadGuidRanges(context: vscode.ExtensionContext) {
-  if (!_guidRanges) {
-    const assetPath = context.asAbsolutePath('./generated/guidranges.json');
-    _guidRanges = JSON.parse(fs.readFileSync(assetPath, { encoding: 'utf8' }));
-  }
-  return _guidRanges;
+let _guidRanges: GuidRangeStore | undefined;
+function loadGuidRanges(context: vscode.ExtensionContext) {
+  _guidRanges = new GuidRangeStore(path.join(context.globalStorageUri.fsPath, 'guid-ranges'), {
+    ['1800']: JSON.parse(fs.readFileSync(context.asAbsolutePath('./generated/guidranges.json'), 'utf8')),
+    ['117']: JSON.parse(fs.readFileSync(context.asAbsolutePath('./generated/guidranges-117.json'), 'utf8'))
+  }, undefined, logger.warn);
+  let active = true;
+  const enabled = () => active && vscode.workspace.getConfiguration('anno').get<boolean>('guidRanges.autoUpdate', true);
+  const refresh = () => { void _guidRanges!.refresh(enabled); };
+  refresh();
+  const timer = setInterval(refresh, GUID_RANGE_REFRESH_INTERVAL);
+  context.subscriptions.push(
+    vscode.workspace.onDidChangeConfiguration(event => {
+      if (event.affectsConfiguration('anno.guidRanges.autoUpdate')) { refresh(); }
+    }),
+    { dispose() { active = false; clearInterval(timer); } }
+  );
 }
 
 interface IKeywordHelp {
@@ -335,8 +348,9 @@ async function provideHover(document: vscode.TextDocument, position: vscode.Posi
     else {
       name = [ `GUID ${guid} not found in the current game or loaded mods.` ];
     }
-    const range = resolveGuidRange(guid);
-    const safe = (namedGuid || range.length > 0) ? [] : resolveSafeRange(guid);
+    const game = editor.ModContext.getForDocument(document).version === GameVersion.Anno8 ? '117' : '1800';
+    const range = resolveGuidRange(guid, game);
+    const safe = (namedGuid || range.length > 0) ? [] : resolveSafeRange(guid, game);
 
     return {
       contents: [ ...name, ...range, ...safe ]

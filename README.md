@@ -8,6 +8,15 @@ Tools to create mods for Anno 1800 and Anno 117: Pax Romana.
 
 Also checkout the tutorials and guides in the [community modding guide](https://github.com/anno-mods/modding-guide#readme).
 
+## Community GUID ranges
+
+GUID hovers use separate community reservation lists for Anno 1800 and Anno 117.
+Bundled ranges are available immediately; newer copies are cached in VS Code extension storage.
+The extension checks the public [GuidRanges repository](https://github.com/anno-mods/GuidRanges)
+on `raw.githubusercontent.com` in the background at most once daily while active, without sending workspace contents.
+Updates apply to subsequent hovers without reloading. Offline or failed updates keep the existing ranges and do not show notifications.
+Disable `anno.guidRanges.autoUpdate` in user settings to prevent these requests.
+
 ## Native mod builds
 
 Build and Deploy invokes `annomod build`, using the same native tools as pipelines.

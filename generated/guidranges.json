@@ -20,6 +20,16 @@
       "end": 601384
     },
     {
+      "name": "Taludas (Noblesse oblige pop levels)",
+      "start": 601387,
+      "end": 601389
+    },
+    {
+      "name": "Robin",
+      "start": 601390,
+      "end": 601391
+    },
+    {
       "name": "Fishboss",
       "start": 850000,
       "end": 859999
@@ -60,6 +70,11 @@
       "end": 8877500
     },
     {
+      "name": "JohnSpoc",
+      "start": 8888000,
+      "end": 8889999
+    },
+    {
       "name": "New Horizons",
       "start": 13370000,
       "end": 15522999
@@ -95,6 +110,11 @@
       "end": 1200201000
     },
     {
+      "name": "Vibood",
+      "start": 1337460000,
+      "end": 1337470000
+    },
+    {
       "name": "adjagu",
       "start": 1337471142,
       "end": 1337471999
@@ -120,6 +140,11 @@
       "end": 1337476999
     },
     {
+      "name": "Mensmaximus",
+      "start": 1337477000,
+      "end": 1337478999
+    },
+    {
       "name": "Lethani",
       "start": 1337499000,
       "end": 1337499999
@@ -140,6 +165,11 @@
       "end": 1359999999
     },
     {
+      "name": "Sabular/Sabunata",
+      "start": 1360000000,
+      "end": 1360099999
+    },
+    {
       "name": "Pawel Malecki",
       "start": 1400000000,
       "end": 1400099999
@@ -148,6 +178,26 @@
       "name": "Fruti",
       "start": 1400100000,
       "end": 1400100199
+    },
+    {
+      "name": "exelsior6957",
+      "start": 1400150000,
+      "end": 1400150500
+    },
+    {
+      "name": "Xobra",
+      "start": 1400200000,
+      "end": 1400200999
+    },
+    {
+      "name": "Intetsch",
+      "start": 1400201000,
+      "end": 1400201999
+    },
+    {
+      "name": "Natoncy",
+      "start": 1404000000,
+      "end": 1404009999
     },
     {
       "name": "Lordys",
@@ -175,6 +225,11 @@
       "end": 1419999999
     },
     {
+      "name": "agentquack",
+      "start": 1420000000,
+      "end": 1420004999
+    },
+    {
       "name": "Spice it Up 3.0",
       "start": 1440133000,
       "end": 1440137199
@@ -183,6 +238,11 @@
       "name": "Taubenangriff",
       "start": 1440138000,
       "end": 1440138999
+    },
+    {
+      "name": "-A-J-",
+      "start": 1450150000,
+      "end": 1450170000
     },
     {
       "name": "Serp's Mods",
@@ -262,7 +322,7 @@
     {
       "name": "Drakkam",
       "start": 1555000000,
-      "end": 1556000000
+      "end": 1555099999
     },
     {
       "name": "Terra Lion",
@@ -280,9 +340,24 @@
       "end": 1633000000
     },
     {
+      "name": "DanceInGold",
+      "start": 1644000000,
+      "end": 1650000000
+    },
+    {
+      "name": "Robin",
+      "start": 1651000000,
+      "end": 1651005000
+    },
+    {
       "name": "Fam",
       "start": 1660010000,
       "end": 1660019999
+    },
+    {
+      "name": "Archipelago Randomizer (DarkListener)",
+      "start": 1701000000,
+      "end": 1701099999
     },
     {
       "name": "sd808",
@@ -300,6 +375,16 @@
       "end": 1744999999
     },
     {
+      "name": "CaptainPandora",
+      "start": 1746000000,
+      "end": 1746009999
+    },
+    {
+      "name": "Jopo-JP",
+      "start": 1750000000,
+      "end": 1750099999
+    },
+    {
       "name": "Lady Meridonia",
       "start": 1777650000,
       "end": 1777659999
@@ -315,6 +400,11 @@
       "end": 1800004000
     },
     {
+      "name": "SuppaiOnigiri",
+      "start": 1818000000,
+      "end": 1818000999
+    },
+    {
       "name": "Hanthe2th",
       "start": 1821456000,
       "end": 1821457000
@@ -327,12 +417,17 @@
     {
       "name": "Satanoy",
       "start": 1888999001,
-      "end": 1889000000
+      "end": 1889100000
     },
     {
       "name": "Grusin99",
       "start": 1900000000,
       "end": 1900009999
+    },
+    {
+      "name": "neltymind/Nils",
+      "start": 1900010000,
+      "end": 1900019999
     },
     {
       "name": "zakraffy",
@@ -400,6 +495,26 @@
       "end": 2001009999
     },
     {
+      "name": "PamboS",
+      "start": 2001010000,
+      "end": 2001019999
+    },
+    {
+      "name": "zreoecho",
+      "start": 2001050000,
+      "end": 2001050999
+    },
+    {
+      "name": "realeyeSefia",
+      "start": 2001071000,
+      "end": 2001071999
+    },
+    {
+      "name": "Panther",
+      "start": 2001200000,
+      "end": 2001229999
+    },
+    {
       "name": "Yunaicy",
       "start": 2002000000,
       "end": 2002009999
@@ -413,6 +528,16 @@
       "name": "Criss McCloud",
       "start": 2026500000,
       "end": 2026500999
+    },
+    {
+      "name": "ClaudiaSN",
+      "start": 2027000000,
+      "end": 2027000999
+    },
+    {
+      "name": "JoaquinhoMB",
+      "start": 2030000000,
+      "end": 2030000999
     },
     {
       "name": "JimDiGriz77",
@@ -515,6 +640,21 @@
       "end": 2130022999
     },
     {
+      "name": "rty-666",
+      "start": 2130023000,
+      "end": 2130023999
+    },
+    {
+      "name": "e-kon",
+      "start": 2130024000,
+      "end": 2130024999
+    },
+    {
+      "name": "Aleph",
+      "start": 2130025000,
+      "end": 2130025999
+    },
+    {
       "name": "Spectra Arcrex",
       "start": 2140000000,
       "end": 2140000999
@@ -523,6 +663,11 @@
       "name": "Fistfullobeer",
       "start": 2140001000,
       "end": 2140002999
+    },
+    {
+      "name": "Western Frontier / Gyeong-gi-do",
+      "start": 2140010000,
+      "end": 2140019999
     },
     {
       "name": "Wolfman",
@@ -552,7 +697,12 @@
     {
       "name": "Khobs",
       "start": 2143505001,
-      "end": 2143509999
+      "end": 2143559999
+    },
+    {
+      "name": "gz2k2",
+      "start": 2144000000,
+      "end": 2144009999
     },
     {
       "name": "Garthnait",
@@ -573,6 +723,16 @@
       "name": "CaptainHurricane",
       "start": 2146000000,
       "end": 2146000999
+    },
+    {
+      "name": "Hyperion50",
+      "start": 2146001000,
+      "end": 2146002000
+    },
+    {
+      "name": "DrRobert",
+      "start": 2146003000,
+      "end": 2146012999
     },
     {
       "name": "reserved for special cases",

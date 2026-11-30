@@ -4,6 +4,7 @@ import * as fs from 'fs';
 import { exit } from 'process';
 import { AllProperties, AllDefinitions, readProperties } from './assets/properties';
 import { readDataSets, dataSetToXsd } from './assets/datasets';
+import { parseGuidRanges } from '../data/guidRanges';
 
 const OUTPUT_FILEPATH = './generated/assets.json';
 const SCHEME_FILEPATH = './generated/assets.xsd';
@@ -562,25 +563,7 @@ fs.writeFileSync('./generated/guids.json', JSON.stringify(guids, undefined, 2));
 }
 
 // write guidranges.json
-const guidrangesMd = fs.readFileSync('./external/guidranges.md', 'utf8') || '';
-const guidrangeLines = guidrangesMd.split('\n').filter((e: string) => e.trim().startsWith('|'));
-
-const ranges: { name: string | null, start: number, end: number }[] = [];
-for (let line of guidrangeLines) {
-  const split = line.split('|');
-  const name = split[1].trim();
-  const start = parseInt((split[2]||'').replace(/\./g, ''));
-  const end = parseInt((split[3]||'').replace(/\./g, ''));
-
-  if (start && end) {
-    ranges.push({ name, start, end });
-  }
+for (const suffix of ['', '-117']) {
+  const markdown = fs.readFileSync(`./external/guidranges${suffix}.md`, 'utf8');
+  fs.writeFileSync(`./generated/guidranges${suffix}.json`, JSON.stringify(parseGuidRanges(markdown), undefined, 2));
 }
-
-fs.writeFileSync('./generated/guidranges.json', JSON.stringify({
-  safe: { 
-    start: 1337471142,
-    end: 2147483647
-  },
-  ranges
-}, undefined, 2));
