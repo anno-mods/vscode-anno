@@ -11,10 +11,15 @@ import * as editorFormats from '../../../editor/formats';
 export const GAME_PATH_117 = 'anno.117.gamePath';
 export const GAME_PATH_1800 = 'anno.1800.gamePath';
 
+const pending = new Map<string, vscode.CancellationTokenSource>();
+
 const performanceDecorationType = vscode.window.createTextEditorDecorationType({});
 export const diagnosticsCollection = vscode.languages.createDiagnosticCollection('anno-life');
 
 export function clear(uri: vscode.Uri) {
+  pending.get(uri.toString())?.cancel();
+  pending.get(uri.toString())?.dispose();
+  pending.delete(uri.toString());
   const editor = vscode.window.activeTextEditor;
   if (editor?.document.uri.toString() === uri.toString()) {
     editor.setDecorations(performanceDecorationType, []);
@@ -22,21 +27,32 @@ export function clear(uri: vscode.Uri) {
   diagnosticsCollection.delete(uri);
 }
 
-export function refresh(context: vscode.ExtensionContext, doc: vscode.TextDocument) {
-  const result: vscode.Diagnostic[] = [];
-  const decorations = runLiveValidation(context, doc, result);
-
-  if (vscode.window.activeTextEditor?.document === doc) {
-    vscode.window.activeTextEditor?.setDecorations(performanceDecorationType, decorations);
+export async function refresh(context: vscode.ExtensionContext, doc: vscode.TextDocument): Promise<void> {
+  const key = doc.uri.toString();
+  pending.get(key)?.cancel();
+  pending.get(key)?.dispose();
+  const source = new vscode.CancellationTokenSource();
+  pending.set(key, source);
+  const version = doc.version;
+  try {
+    const result: vscode.Diagnostic[] = [];
+    const decorations = await runLiveValidation(context, doc, result, source.token);
+    if (source.token.isCancellationRequested || doc.isClosed || doc.version !== version || pending.get(key) !== source) { return; }
+    if (vscode.window.activeTextEditor?.document === doc) {
+      vscode.window.activeTextEditor.setDecorations(performanceDecorationType, decorations);
+    }
+    diagnosticsCollection.set(doc.uri, result);
+  } finally {
+    if (pending.get(key) === source) { pending.delete(key); }
+    source.dispose();
   }
-
-  diagnosticsCollection.set(doc.uri, result);
 }
 
-function runLiveValidation(context: vscode.ExtensionContext, doc: vscode.TextDocument,
-  result: vscode.Diagnostic[]): vscode.DecorationOptions[] {
+async function runLiveValidation(context: vscode.ExtensionContext, doc: vscode.TextDocument,
+  result: vscode.Diagnostic[], cancellation: vscode.CancellationToken): Promise<vscode.DecorationOptions[]> {
 
   const decorations: vscode.DecorationOptions[] = [];
+  const documentVersion = doc.version;
 
   let modPath = anno.findModRoot(doc.fileName);
   let mainAssetsXml = editorFormats.isAssetsXml(doc) ? anno.getAssetsXmlPath(modPath) : doc.fileName;
@@ -61,7 +77,8 @@ function runLiveValidation(context: vscode.ExtensionContext, doc: vscode.TextDoc
     return [];
   }
 
-  const vanillaXml = rda.getPatchTarget(mainAssetsXml, version, modPath);
+  const vanillaXml = await rda.getPatchTargetAsync(mainAssetsXml, version, modPath);
+  if (cancellation.isCancellationRequested || doc.isClosed || doc.version !== documentVersion) { return []; }
   if (!vanillaXml || !fs.existsSync(vanillaXml)) {
     const diagnostic = new vscode.Diagnostic(doc.lineAt(0).range,
       `Patch target not found. Please check your game path settings and content.\n${vanillaXml}`,
@@ -72,14 +89,15 @@ function runLiveValidation(context: vscode.ExtensionContext, doc: vscode.TextDoc
     return [];
   }
 
-  const issues = annomod.fetchIssues(vanillaXml, modPath, mainAssetsXml, editingFile,
-    doc.getText(), modsFolder);
+  const issues = await annomod.fetchIssuesAsync(vanillaXml, modPath, mainAssetsXml, editingFile,
+    doc.getText(), modsFolder, cancellation);
+  if (cancellation.isCancellationRequested || doc.isClosed || doc.version !== documentVersion) { return []; }
   if (issues && issues.length > 0) {
     const color = new vscode.ThemeColor('editorCodeLens.foreground');
     const colorWarning = new vscode.ThemeColor('editorWarning.foreground');
 
     for (const issue of issues.reverse()) {
-      const line = doc.lineAt(issue.line);
+      const line = doc.lineAt(Math.max(0, Math.min(issue.line, doc.lineCount - 1)));
       const range = new vscode.Range(
         line.range.start.translate(0, line.text.length - line.text.trimLeft().length),
         line.range.end.translate(0, -(line.text.length - line.text.trimRight().length))

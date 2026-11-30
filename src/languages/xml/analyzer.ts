@@ -138,7 +138,7 @@ export function activate(context: vscode.ExtensionContext) {
       if (result.document.isClosed || result.document.version !== version || liveRevisions.get(result.document) !== revision) { return; }
       // Settings may have changed while this analysis was queued.
       if (allowLiveValidation(result.document)) {
-        life.refresh(context, result.document);
+        await life.refresh(context, result.document);
       }
       else {
         dynamicAnalyzer.clear(result.document.uri);

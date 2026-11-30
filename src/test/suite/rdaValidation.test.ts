@@ -24,26 +24,26 @@ suite('live validation from 1800 archives', () => {
     return archives;
   }
 
-  (available ? test : test.skip)('validates patches using the latest assets and an older language archive', () => {
+  (available ? test : test.skip)('validates patches using the latest assets and an older language archive', async () => {
     const folder = archives();
     const valid = '<ModOps>\n<ModOp Type="add" Path="/AssetList/Latest"><Valid/></ModOp>\n</ModOps>';
-    const assetDiagnostics = validateRdaPatch(folder, root, assets, valid);
+    const assetDiagnostics = await validateRdaPatch(folder, root, assets, valid);
     assert.strictEqual(assetDiagnostics.length, 0, JSON.stringify(assetDiagnostics));
     const text = '<ModOps>\n<ModOp Type="add" Path="/TextExport/Texts"><Text/></ModOp>\n</ModOps>';
-    const textDiagnostics = validateRdaPatch(folder, root, 'data/config/gui/texts_portuguese.xml', text);
+    const textDiagnostics = await validateRdaPatch(folder, root, 'data/config/gui/texts_portuguese.xml', text);
     assert.strictEqual(textDiagnostics.length, 0, JSON.stringify(textDiagnostics));
   });
 
-  (available ? test : test.skip)('publishes actual annomod warnings from an archive-backed target', () => {
+  (available ? test : test.skip)('publishes actual annomod warnings from an archive-backed target', async () => {
     const folder = archives();
     const invalid = '<ModOps>\n<ModOp Type="remove" Path="/AssetList/Absent"/>\n</ModOps>';
-    const diagnostics = validateRdaPatch(folder, root, assets, invalid);
+    const diagnostics = await validateRdaPatch(folder, root, assets, invalid);
     assert.ok(diagnostics.some(d => d.message.startsWith('No matching node')), JSON.stringify(diagnostics));
   });
 
-  (available ? test : test.skip)('reports an unavailable target in a partial archive selection clearly', () => {
+  (available ? test : test.skip)('reports an unavailable target in a partial archive selection clearly', async () => {
     const folder = archives();
-    const diagnostics = validateRdaPatch(folder, root, 'data/config/gui/texts_missing.xml', '<ModOps/>');
+    const diagnostics = await validateRdaPatch(folder, root, 'data/config/gui/texts_missing.xml', '<ModOps/>');
     assert.strictEqual(diagnostics.length, 1);
     assert.ok(diagnostics[0].message.startsWith('Patch target not found.'));
     assert.strictEqual(diagnostics[0].code, 'anno.1800.gamePath');

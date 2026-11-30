@@ -82,29 +82,42 @@ export function getAssetsXmlAsync(version: anno.GameVersion, sourceFilePath?: st
   return getAsync(`${base}/assets.xml`, version, sourceFilePath);
 }
 
-export function getPatchTarget(filePath: string, version: anno.GameVersion, modRoot?: string): string {
+function patchTargetPath(filePath: string, version: anno.GameVersion, modRoot?: string): string {
   const anno8 = version === anno.GameVersion.Anno8;
   const basePath = anno8 ? anno.ANNO8_ASSETS_PATH : anno.ANNO7_ASSETS_PATH;
   const basename = path.basename(filePath, path.extname(filePath));
 
   if (filePath.endsWith('export.bin.xml') || path.dirname(filePath).endsWith("infotips")) {
-    return get('data/infotips/export.bin', version, filePath);
+    return 'data/infotips/export.bin';
   }
   else if (basename.indexOf("templates") >= 0) {
     // TODO
-    return get(path.join(basePath, 'templates.xml'), version, filePath);
+    return path.join(basePath, 'templates.xml');
   }
   else if (basename.indexOf("texts_") >= 0) {
     // TODO
-    return get(path.join((anno8 ? 'data/base/config/gui/' : 'data/config/gui/') + basename + '.xml'), version, filePath);
+    return path.join((anno8 ? 'data/base/config/gui/' : 'data/config/gui/') + basename + '.xml');
   }
   else if (modRoot && (filePath.endsWith('.cfg.xml') || filePath.endsWith('.fc.xml'))) {
     // TODO
     const relative = path.relative(modRoot, filePath);
-    return get(relative.substring(0, relative.length - 4), version, filePath);
+    return relative.substring(0, relative.length - 4);
   }
 
-  return get(path.join(basePath, 'assets.xml'), version, filePath);
+  return path.join(basePath, 'assets.xml');
+}
+
+export function getPatchTarget(filePath: string, version: anno.GameVersion, modRoot?: string): string {
+  return get(patchTargetPath(filePath, version, modRoot), version, filePath);
+}
+
+export async function getPatchTargetAsync(filePath: string, version: anno.GameVersion, modRoot?: string): Promise<string> {
+  const relative = patchTargetPath(filePath, version, modRoot);
+  try { return await getAsync(relative, version, filePath); }
+  catch (error) {
+    logger.error(`Couldn't read '${relative}': ${error}`);
+    return '';
+  }
 }
 
 export function getAssetsXml(version: anno.GameVersion, sourceFilePath?: string) {

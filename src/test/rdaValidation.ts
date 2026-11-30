@@ -4,9 +4,10 @@ import * as path from 'path';
 import * as vm from 'vm';
 import { createRequire } from 'module';
 import * as annomod from '../tools/annomod';
+import { TestCancellationTokenSource } from './cancellation';
 
 /** Real archive lookup, extraction, annomod and live diagnostics, with only the editor UI isolated. */
-export function validateRdaPatch(folder: string, work: string, relativePath: string, source: string): any[] {
+export async function validateRdaPatch(folder: string, work: string, relativePath: string, source: string): Promise<any[]> {
   const extensionRoot = path.resolve(__dirname, '../..');
   const absolute = (relative: string) => path.resolve(extensionRoot, relative);
   const load = (file: string, overrides: Record<string, unknown>) => {
@@ -33,7 +34,7 @@ export function validateRdaPatch(folder: string, work: string, relativePath: str
     line, character, translate: (dl = 0, dc = 0) => position(line + dl, character + dc)
   });
   const doc = {
-    fileName, uri: { fsPath: fileName, scheme: 'file' }, languageId: 'anno-xml', getText: () => source,
+    fileName, version: 1, lineCount: source.split('\n').length, uri: { fsPath: fileName, scheme: 'file' }, languageId: 'anno-xml', getText: () => source,
     lineAt(line: number) {
       const text = source.split('\n')[line];
       return { text, range: { start: position(line, 0), end: position(line, text.length) } };
@@ -43,6 +44,7 @@ export function validateRdaPatch(folder: string, work: string, relativePath: str
     '../../../editor': editor, '../../../data/rda': rda,
     '../../../editor/formats': { isAssetsXml: () => path.basename(fileName) === 'assets.xml' },
     vscode: {
+      CancellationTokenSource: TestCancellationTokenSource,
       window: { createTextEditorDecorationType: () => ({}), activeTextEditor: undefined },
       workspace: { getConfiguration: () => ({ get: () => 0 }) },
       languages: { createDiagnosticCollection: () => ({ set(_uri: unknown, items: any[]) { published = items; } }) },
@@ -52,6 +54,6 @@ export function validateRdaPatch(folder: string, work: string, relativePath: str
       Diagnostic: class { constructor(public range: unknown, public message: string, public severity: number) {} }
     }
   });
-  live.refresh({}, doc);
+  await live.refresh({}, doc);
   return published;
 }

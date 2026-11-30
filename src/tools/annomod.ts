@@ -1,4 +1,4 @@
-import { runToolSync } from './runtime';
+import { runTool, runToolSync, ToolCancellation } from './runtime';
 import * as fs from 'fs';
 import * as glob from 'glob';
 import * as path from 'path';
@@ -114,44 +114,54 @@ function prepatchArguments(modInfo: anno.ModInfo | undefined, modsFolder: string
   });
 }
 
+function issueRequest(vanillaXml: string, modPath: string, mainPatchFile: string, patchFile: string, patchContent: string,
+  modsFolder: string | undefined) {
+  const modInfo = anno.ModInfo.read(modPath);
+  const root = modInfo ? [ '-m', modInfo.path ] : [];
+  const version = modInfo?.game || anno.GameVersion.Auto;
+  const game = version === anno.GameVersion.Anno8 ? '117' : '1800';
+
+  const prepatch = prepatchArguments(modInfo, modsFolder);
+
+  return { args: [
+    'patch', game,
+    '-s',
+    '-v',
+    '-i', patchFile,
+    ...root,
+    ...prepatch,
+    vanillaXml,
+    mainPatchFile], options: {
+    input: patchContent, encoding: 'utf8', cwd: modPath,
+    maxBuffer: 20 * 1024 * 1024, timeout: 30000, killSignal: 'SIGKILL' as const
+  } };
+}
+
 export function fetchIssues(vanillaXml: string, modPath: string, mainPatchFile: string,
   patchFile: string, patchContent: string, modsFolder: string | undefined): IIssue[] {
-
-  const removeNulls = <S>(value: S | null | undefined): value is S => value !== null && value !== undefined;
   patchFile = patchFile.replace(/\\/g, '/');
-
-  let testerOutput = "";
-  let failure: any;
   try {
-    const modInfo = anno.ModInfo.read(modPath);
-    const root = modInfo ? [ '-m', modInfo.path ] : [];
-    const version = modInfo?.game || anno.GameVersion.Auto;
-    const game = version === anno.GameVersion.Anno8 ? '117' : '1800';
+    const request = issueRequest(vanillaXml, modPath, mainPatchFile, patchFile, patchContent, modsFolder);
+    const output = runToolSync(_asAbsolutePath('./external'), 'annomod', request.args, { ...request.options, encoding: 'utf8' });
+    return issuesFromOutput(patchFile, output);
+  } catch (error) { return issuesFromOutput(patchFile, String((error as any).stdout ?? ''), error); }
+}
 
-    const prepatch = prepatchArguments(modInfo, modsFolder);
-
-    const maxBuffer = 20;
-    testerOutput = runToolSync(_asAbsolutePath('./external'), 'annomod', [
-      'patch', game,
-      '-s',
-      '-v',
-      '-i', patchFile,
-      ...root,
-      ...prepatch,
-      vanillaXml,
-      mainPatchFile], {
-        input: patchContent,
-        encoding: 'utf-8',
-        cwd: modPath,
-        maxBuffer: maxBuffer * 1024 * 1024
-      });
+export async function fetchIssuesAsync(vanillaXml: string, modPath: string, mainPatchFile: string,
+  patchFile: string, patchContent: string, modsFolder: string | undefined, cancellation?: ToolCancellation): Promise<IIssue[]> {
+  patchFile = patchFile.replace(/\\/g, '/');
+  try {
+    const request = issueRequest(vanillaXml, modPath, mainPatchFile, patchFile, patchContent, modsFolder);
+    const output = await runTool(_asAbsolutePath('./external'), 'annomod', request.args, request.options, cancellation);
+    return issuesFromOutput(patchFile, output);
+  } catch (error) {
+    if (cancellation?.isCancellationRequested) { return []; }
+    return issuesFromOutput(patchFile, String((error as any).stdout ?? ''), error);
   }
-  catch (exception: any) {
-    // Native patch errors return nonzero. Preserve their file/line diagnostics.
-    failure = exception;
-    testerOutput = String(exception.stdout ?? '');
-  }
+}
 
+function issuesFromOutput(patchFile: string, testerOutput: string, failure?: any): IIssue[] {
+  const removeNulls = <S>(value: S | null | undefined): value is S => value !== null && value !== undefined;
   const issues = testerOutput.split('\n')
     .filter(line => line.includes(patchFile))
     .map(line => line.match(/\[(?:debug|warning|error)\] .*/)?.[0])
@@ -164,7 +174,8 @@ export function fetchIssues(vanillaXml: string, modPath: string, mainPatchFile: 
     return [...issues, {
       error: true,
       modOpType: 'Group',
-      message: `Fetching issues for '${path.basename(patchFile)}' failed with exception`,
+      message: failure.killed ? 'Live ModOp analysis exceeded its time limit or was cancelled.'
+        : `Fetching issues for '${path.basename(patchFile)}' failed: ${failure.message ?? failure}`,
       file: patchFile,
       line: 0
     }];

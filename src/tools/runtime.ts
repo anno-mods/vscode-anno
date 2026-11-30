@@ -44,15 +44,28 @@ export function runToolSync(root: string, tool: Tool, args: string[], options?: 
   return child.execFileSync(command.file, [...command.args, ...args], options);
 }
 
+export interface ToolCancellation {
+  readonly isCancellationRequested: boolean;
+  onCancellationRequested(listener: () => void): { dispose(): void };
+}
+
 /** Native process execution that leaves the extension host event loop free. */
-export function runTool(root: string, tool: Tool, args: string[], options: child.ExecFileOptions & { input?: string; encoding?: string } = {}): Promise<string> {
+export function runTool(root: string, tool: Tool, args: string[],
+  options: child.ExecFileOptions & { input?: string; encoding?: string } = {}, cancellation?: ToolCancellation): Promise<string> {
+  if (cancellation?.isCancellationRequested) { return Promise.reject(new Error('Native operation cancelled.')); }
   const command = resolveTool(root, tool);
+  const { input, ...execOptions } = options;
   return new Promise((resolve, reject) => {
-    const process = child.execFile(command.file, [...command.args, ...args], { ...options, encoding: 'utf8' }, (error, stdout) => {
-      if (error) { reject(error); }
+    let subscription: { dispose(): void } | undefined;
+    const process = child.execFile(command.file, [...command.args, ...args], { ...execOptions, encoding: 'utf8' }, (error, stdout, stderr) => {
+      subscription?.dispose();
+      if (error) { reject(Object.assign(error, { stdout: String(stdout), stderr: String(stderr) })); }
       else { resolve(String(stdout)); }
     });
+    const cancel = () => { process.kill('SIGKILL'); };
+    subscription = cancellation?.onCancellationRequested(cancel);
+    if (cancellation?.isCancellationRequested) { cancel(); }
     process.stdin?.on('error', () => { /* The process callback reports early exit or failure. */ });
-    process.stdin?.end(options.input);
+    process.stdin?.end(input);
   });
 }
