@@ -183,7 +183,9 @@ async function completionForContext(document: vscode.TextDocument, position: vsc
     const names = context.templateNames.length && !inferredProperties
       ? [...new Set(context.templateNames.flatMap(name => metadata.templates.get(name)?.properties ?? []))]
       : [...metadata.properties.keys()];
-    fields = names.map(name => ({ name, dataType: 'Property', children: metadata.properties.get(name)?.fields ?? [] }));
+    const modProperties = [...metadata.properties.values()].filter(property => property.modded).map(property => property.name);
+    fields = [...new Set([...names, ...modProperties])].map(name => ({ name, dataType: 'Property',
+      children: metadata.properties.get(name)?.fields ?? [], description: metadata.properties.get(name)?.description }));
   } else if (context.containerName === 'Asset') {
     fields = ['Template', 'BaseAssetGUID', 'Values'].map(name => ({ name, dataType: name === 'Values' ? 'Struct' : 'String', children: [] }));
   }
@@ -193,7 +195,7 @@ async function completionForContext(document: vscode.TextDocument, position: vsc
     const selectedTemplate = owner?.children.find(node => node.name === 'Template')?.text.trim();
     if (selectedTemplate && metadata.templates.has(selectedTemplate)) {
       const properties = metadata.templates.get(selectedTemplate)!.properties;
-      fields = fields.filter(candidate => properties.includes(candidate.name));
+      fields = fields.filter(candidate => properties.includes(candidate.name) || metadata.properties.get(candidate.name)?.modded);
     }
   }
   const existing = new Set(context.node?.children.filter(node => context.kind !== 'tag' || node.nameStart !== context.replaceStart).map(node => node.name));

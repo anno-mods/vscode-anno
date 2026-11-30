@@ -1,0 +1,109 @@
+{
+  "formatVersion": 1,
+  "anno": 7,
+  "modId": "neighbors-jakob",
+  "properties": [
+    {
+      "name": "FarmersUp",
+      "description": "Temporary neighbor-list storage on the Auto Neighbors scratch asset.",
+      "fields": [
+        {
+          "name": "InfluencedByNeighbors",
+          "dataType": "Vector",
+          "children": [
+            {
+              "name": "Building",
+              "dataType": "Asset",
+              "neededProperty": "Building",
+              "children": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "TerracedUp",
+      "description": "Temporary neighbor-list storage on the Auto Neighbors scratch asset.",
+      "fields": [
+        {
+          "name": "InfluencedByNeighbors",
+          "dataType": "Vector",
+          "children": [
+            {
+              "name": "Building",
+              "dataType": "Asset",
+              "neededProperty": "Building",
+              "children": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "EngineersUp",
+      "description": "Temporary neighbor-list storage on the Auto Neighbors scratch asset.",
+      "fields": [
+        {
+          "name": "InfluencedByNeighbors",
+          "dataType": "Vector",
+          "children": [
+            {
+              "name": "Building",
+              "dataType": "Asset",
+              "neededProperty": "Building",
+              "children": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "JornalerosUp",
+      "description": "Temporary neighbor-list storage on the Auto Neighbors scratch asset.",
+      "fields": [
+        {
+          "name": "InfluencedByNeighbors",
+          "dataType": "Vector",
+          "children": [
+            {
+              "name": "Building",
+              "dataType": "Asset",
+              "neededProperty": "Building",
+              "children": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Standards",
+      "description": "Temporary copies of Standard properties collected by Auto Neighbors.",
+      "fields": [
+        {
+          "name": "Standard",
+          "dataType": "Struct",
+          "childrenComplete": false,
+          "children": []
+        }
+      ]
+    }
+  ],
+  "extensions": [
+    {
+      "property": "Standard",
+      "path": [],
+      "fields": [
+        {
+          "name": "NeighborLevel",
+          "dataType": "String",
+          "description": "Height tier used by Auto Neighbors when this building influences nearby residences."
+        },
+        {
+          "name": "AdjustToNeighbors",
+          "dataType": "String",
+          "description": "Residence tier used by Auto Neighbors to select which neighboring buildings influence this building."
+        }
+      ]
+    }
+  ]
+}

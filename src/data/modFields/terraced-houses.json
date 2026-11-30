@@ -1,0 +1,19 @@
+{
+  "formatVersion": 1,
+  "anno": 7,
+  "modId": "jakob_terraced_houses",
+  "extensions": [
+    {
+      "property": "Standard",
+      "path": [],
+      "fields": [
+        {
+          "name": "InfluenceFarmersUp",
+          "dataType": "String",
+          "allowEmpty": true,
+          "description": "Legacy Terraced Houses presence marker for influencing lower-tier residences."
+        }
+      ]
+    }
+  ]
+}

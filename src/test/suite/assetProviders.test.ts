@@ -6,6 +6,7 @@ import { createRequire } from 'module';
 import type { AssetMetadata, FieldDefinition } from '../../data/assetMetadata';
 import { childFields, fieldAtPath, valueProblem } from '../../languages/xml/assetRules';
 import { parseAssetPatchTargets } from '../../data/symbolIndex';
+import { withModFields } from '../../data/modFieldMetadata';
 
 function definition(name: string, dataType: string, extra: Partial<FieldDefinition> = {}): FieldDefinition {
   return { name, dataType, children: [], ...extra };
@@ -86,6 +87,78 @@ function asset(body: string) { return `<ModOps><Asset><Template>Factory</Templat
 function labels(items: any[]) { return Array.from(items, item => typeof item.label === 'string' ? item.label : item.label.label); }
 
 suite('template-aware asset completion and validation', () => {
+  test('validates and completes the additional catalog fields while retaining obsolete-flag errors', async () => {
+    const base = { ...metadata, properties: new Map(metadata.properties) };
+    base.properties.set('Building', { name: 'Building', fields: [] });
+    base.properties.set('ConstructionCategory', { name: 'ConstructionCategory', fields: [
+      definition('BuildingList', 'Vector', { children: [definition('Building', 'Asset')] })
+    ] });
+    const h = harness(7, withModFields(base, 7, ['jakob_terraced_houses', 'neighbors-jakob']));
+    const errors = (body: string) => h.validate(asset(body)).filter((p: any) => !p.warning);
+    assert.strictEqual(errors('<Standard><InfluenceFarmersUp/><NeighborLevel>Engineer</NeighborLevel><AdjustToNeighbors>Farmer</AdjustToNeighbors></Standard>').length, 0);
+    assert.ok(labels(await h.complete(asset('<Standard><|</Standard>'))).includes('InfluenceFarmersUp'));
+    assert.ok(labels(await h.complete(asset('<Standard><|</Standard>'))).includes('NeighborLevel'));
+    const menu = (body: string) => `<ModOps><ModOp Type="add" GUID="25000192" Path="/Values/ConstructionCategory/BuildingList"><Item>${body}</Item></ModOp></ModOps>`;
+    assert.strictEqual(h.validate(menu('<CompactResidence/><City/><Secondary/><CompactBuilding>1</CompactBuilding>')).length, 0);
+    assert.ok(labels(await h.complete(menu('<|'))).includes('CompactResidence'));
+    assert.ok(h.validate(menu('<CompactBuilding>bad</CompactBuilding>')).some((p: any) => p.code === 'asset-invalid-value'));
+    assert.ok(h.validate(menu('<CompactResidenc/>')).some((p: any) => p.code === 'asset-unknown-field'));
+    assert.strictEqual(errors('<FarmersUp><InfluencedByNeighbors><Item><Building>1</Building></Item></InfluencedByNeighbors></FarmersUp>').length, 0);
+    assert.ok(labels(await h.complete(asset('<|'))).includes('FarmersUp'));
+    assert.ok(errors('<Building><AllowChangeDirection>1</AllowChangeDirection></Building>').some((p: any) => p.code === 'asset-unknown-field'));
+    assert.ok(!labels(await h.complete(asset('<Building><|</Building>'))).includes('AllowChangeDirection'));
+  });
+
+  test('accepts and suggests InstantResidences as a documented custom property', async () => {
+    const h = harness(7, withModFields(metadata, 7, ['jakob_diagonal_residences']));
+    assert.strictEqual(h.validate(asset('<InstantResidences/>')).length, 0);
+    assert.strictEqual(h.validate('<ModOps><ModOp Type="merge" GUID="1500011565" Path="/Values"><InstantResidences/></ModOp></ModOps>').length, 0);
+    const suggestion = (await h.complete(asset('<|'))).find((item: any) => item.label === 'InstantResidences');
+    assert.ok(suggestion);
+    assert.ok(suggestion.documentation.value.includes('Cheats Marker'));
+    assert.ok((await h.hover(asset('<InstantResi|dences/>'))).contents.value.includes('Cheats Marker'));
+    assert.ok(h.validate(asset('<InstantResidence/>')).some((problem: any) => problem.code === 'asset-unknown-property'));
+    assert.ok(h.validate(asset('<Factory><InstantResidences/></Factory>')).some((problem: any) => problem.code === 'asset-unknown-field'));
+    assert.ok(h.validate(asset('<InstantResidences>yes</InstantResidences>')).some((problem: any) => problem.code === 'asset-container-text'));
+    assert.ok(h.validate(asset('<InstantResidences><Typo/></InstantResidences>')).some((problem: any) => problem.code === 'asset-unknown-field'));
+    const unrelated = harness(7, metadata);
+    assert.ok(unrelated.validate(asset('<InstantResidences/>')).some((problem: any) => problem.code === 'asset-unknown-property'));
+    assert.ok(!labels(await unrelated.complete(asset('<|'))).includes('InstantResidences'));
+  });
+
+  test('validates, completes and documents shared alignment fields at their declared paths', async () => {
+    const base: AssetMetadata = { ...metadata, properties: new Map(metadata.properties), templates: new Map(metadata.templates),
+      datasets: new Map([...metadata.datasets, ['Region', ['Moderate', 'Colony01', 'Arctic', 'Africa']]]) };
+    base.templates.set('ConstructionCategory', { name: 'ConstructionCategory', properties: ['ConstructionCategory'] });
+    base.templates.set('PopulationLevel7', { name: 'PopulationLevel7', properties: ['PopulationLevel7'] });
+    base.properties.set('ConstructionCategory', { name: 'ConstructionCategory', fields: [
+      definition('BuildingList', 'Vector', { children: [definition('Building', 'Asset')] })
+    ] });
+    base.properties.set('PopulationLevel7', { name: 'PopulationLevel7', fields: [
+      definition('PopulationInputs', 'Vector', { children: [
+        definition('RequiredBuildings', 'Vector', { children: [definition('RequiredBuilding', 'Asset')] })
+      ] })
+    ] });
+    const h = harness(7, withModFields(base, 7, ['shared-pools-and-definitions']));
+    const menu = (body: string) => `<ModOps><ModOp Type="addPrevSibling" GUID="25000192" Path="/Values/ConstructionCategory/BuildingList/Item[Engineer&lt;=1][1]"><Item>${body}</Item></ModOp></ModOps>`;
+    const populations = ['Farmer', 'Worker', 'Artisan', 'Engineer', 'Investor', 'Tourist', 'Scholar',
+      'Jornalero', 'Obrero', 'Artista', 'Shepherd', 'Elder', 'Explorer', 'Technician'];
+    assert.strictEqual(h.validate(menu(populations.map(name => `<${name}>0</${name}>`).join('') + '<Street/><Residence/>')).length, 0);
+    const items = await h.complete(menu('<|'));
+    for (const name of [...populations, 'Street', 'Residence']) { assert.ok(labels(items).includes(name), name); }
+    assert.ok(items.find((item: any) => item.label === 'Engineer').documentation.value.includes('shared-pools-and-definitions'));
+    const hover = await h.hover(menu('<Engi|neer>1</Engineer>'));
+    assert.ok(hover.contents.value.includes('population threshold'));
+    assert.ok(h.validate(menu('<Enginer>1</Enginer>')).some((problem: any) => problem.code === 'asset-unknown-field'));
+    assert.ok(h.validate(menu('<Engineer>many</Engineer>')).some((problem: any) => problem.code === 'asset-invalid-value'));
+    const hotel = (body: string) => `<ModOps><ModOp Type="add" GUID="601379" Path="/Values/PopulationLevel7/PopulationInputs/Item/RequiredBuildings"><Item>${body}</Item></ModOp></ModOps>`;
+    assert.strictEqual(h.validate(hotel('<RequiredBuilding>601445</RequiredBuilding><Region>Moderate</Region>')).length, 0);
+    assert.ok(labels(await h.complete(hotel('<|'))).includes('Region'));
+    assert.deepStrictEqual(labels(await h.complete(hotel('<Region>|</Region>'))), ['Moderate', 'Colony01', 'Arctic', 'Africa']);
+    assert.ok(h.validate(hotel('<Region>Typo</Region>')).some((problem: any) => problem.code === 'asset-invalid-value'));
+    assert.ok(h.validate(menu('<Region>Moderate</Region>')).some((problem: any) => problem.code === 'asset-unknown-field'));
+  });
+
   for (const game of [7, 8]) {
     test(`completes template properties and partial field names in game ${game}`, async () => {
       const h = harness(game);

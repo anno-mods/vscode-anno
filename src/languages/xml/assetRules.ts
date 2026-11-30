@@ -8,6 +8,10 @@ export function resolvedFieldForContext(metadata: AssetMetadata, context: AssetC
     return context.node?.name === 'BaseAssetGUID' && context.node.parent?.name === 'Asset'
       ? { name: 'BaseAssetGUID', dataType: 'Asset', children: [] } : undefined;
   }
+  const property = metadata.properties.get(context.propertyName);
+  if (!context.fieldPath.length && property?.modded) {
+    return { name: property.name, dataType: 'Struct', children: property.fields, description: property.description };
+  }
   const field = fieldAtPath(metadata, context.propertyName, context.fieldPath);
   if (field?.variableType && context.node?.name === 'Value') {
     const owner = fieldAtPath(metadata, context.propertyName, context.fieldPath.slice(0, -1));

@@ -19,6 +19,7 @@ nav:
     - Auto Complete: editing/auto-complete.md
     - Issue Analysis: editing/analysis.md
     - Templates: editing/templates.md
+    - Mod Alignment Fields: editing/mod-fields.md
   - Tools:
     - Deploy Mods: tools/deploy.md
     - Blender Import: tools/blender-import.md

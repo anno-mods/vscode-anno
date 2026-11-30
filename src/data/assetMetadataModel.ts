@@ -19,7 +19,13 @@ export interface FieldDefinition {
   allowEmpty?: boolean;
 }
 
-export interface PropertyDefinition { name: string; fields: FieldDefinition[]; }
+export interface PropertyDefinition {
+  name: string;
+  fields: FieldDefinition[];
+  description?: string;
+  /** Editor-only mod property, intentionally absent from engine templates. */
+  modded?: boolean;
+}
 export interface TemplateDefinition { name: string; properties: string[]; modded?: boolean; }
 export interface AssetMetadata {
   templates: Map<string, TemplateDefinition>;

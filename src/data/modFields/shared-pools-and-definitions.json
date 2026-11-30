@@ -1,0 +1,36 @@
+{
+  "formatVersion": 1,
+  "anno": 7,
+  "modId": ["shared-pools-and-definitions", "alt-menu-jakob"],
+  "extensions": [
+    {
+      "property": "ConstructionCategory",
+      "path": ["BuildingList"],
+      "fields": [
+        { "name": "Farmer", "dataType": "Integer", "description": "Farmer population threshold used by shared-pools-and-definitions to order construction-menu entries." },
+        { "name": "Worker", "dataType": "Integer", "description": "Worker population threshold used by shared-pools-and-definitions to order construction-menu entries." },
+        { "name": "Artisan", "dataType": "Integer", "description": "Artisan population threshold used by shared-pools-and-definitions to order construction-menu entries." },
+        { "name": "Engineer", "dataType": "Integer", "description": "Engineer population threshold used by shared-pools-and-definitions to order construction-menu entries." },
+        { "name": "Investor", "dataType": "Integer", "description": "Investor population threshold used by shared-pools-and-definitions to order construction-menu entries." },
+        { "name": "Tourist", "dataType": "Integer", "description": "Tourist population threshold used by shared-pools-and-definitions to order construction-menu entries." },
+        { "name": "Scholar", "dataType": "Integer", "description": "Scholar population threshold used by shared-pools-and-definitions to order construction-menu entries." },
+        { "name": "Jornalero", "dataType": "Integer", "description": "Jornalero population threshold used by shared-pools-and-definitions to order construction-menu entries." },
+        { "name": "Obrero", "dataType": "Integer", "description": "Obrero population threshold used by shared-pools-and-definitions to order construction-menu entries." },
+        { "name": "Artista", "dataType": "Integer", "description": "Artista population threshold used by shared-pools-and-definitions to order construction-menu entries." },
+        { "name": "Shepherd", "dataType": "Integer", "description": "Shepherd population threshold used by shared-pools-and-definitions to order construction-menu entries." },
+        { "name": "Elder", "dataType": "Integer", "description": "Elder population threshold used by shared-pools-and-definitions to order construction-menu entries." },
+        { "name": "Explorer", "dataType": "Integer", "description": "Explorer population threshold used by shared-pools-and-definitions to order construction-menu entries." },
+        { "name": "Technician", "dataType": "Integer", "description": "Technician population threshold used by shared-pools-and-definitions to order construction-menu entries." },
+        { "name": "Street", "dataType": "String", "allowEmpty": true, "description": "Empty presence marker used by shared-pools-and-definitions to identify street entries for menu alignment." },
+        { "name": "Residence", "dataType": "String", "allowEmpty": true, "description": "Empty presence marker used by shared-pools-and-definitions to identify residence entries for menu alignment." }
+      ]
+    },
+    {
+      "property": "PopulationLevel7",
+      "path": ["PopulationInputs", "RequiredBuildings"],
+      "fields": [
+        { "name": "Region", "dataType": "Choice", "dataSet": "Region", "description": "Region marker used by shared-pools-and-definitions to distinguish hotel-need building requirements between regions." }
+      ]
+    }
+  ]
+}

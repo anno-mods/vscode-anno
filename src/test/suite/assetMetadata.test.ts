@@ -7,6 +7,8 @@ import { parseAssetMetadata } from '../../data/assetMetadataModel';
 import { runGameDataJob } from '../../data/gameDataWorkerClient';
 import { createRequire } from 'module';
 import * as vm from 'vm';
+import { ModInfo } from '../../anno';
+import { fieldAtPath } from '../../languages/xml/assetRules';
 
 const sources = {
   templates: '<Templates><Group><Template><Name>Building</Name><Properties><Standard/><Factory/></Properties></Template></Group></Templates>',
@@ -26,6 +28,38 @@ suite('asset metadata and persistent cache', () => {
   let root: string;
   setup(() => { root = fs.mkdtempSync(path.join(os.tmpdir(), 'anno metadata ')); });
   teardown(() => { fs.rmSync(root, { recursive: true, force: true }); });
+
+  test('adds shared fields for its own mod and URL dependencies without requiring installed dependency files', async () => {
+    const metadata = parseAssetMetadata({
+      templates: '<Templates><Template><Name>ConstructionCategory</Name><Properties><ConstructionCategory/></Properties></Template></Templates>',
+      properties: '<Properties><Property><Name>ConstructionCategory</Name><ValueDefinition><Name>BuildingList</Name><DataType>Vector</DataType><Items><ValueDefinition><Name>Building</Name><DataType>Asset</DataType></ValueDefinition></Items></ValueDefinition></Property></Properties>'
+    });
+    let mod: ModInfo | undefined;
+    const filename = require.resolve('../../data/assetMetadata'), localRequire = createRequire(filename);
+    const exports = {} as typeof import('../../data/assetMetadata');
+    const overrides: Record<string, unknown> = {
+      vscode: { EventEmitter: class { event = () => ({ dispose() {} }); fire() {} } },
+      '../editor': { getGamePath: () => root, isGamePathExtracted: () => true },
+      '../editor/modContext': { getForDocument: () => ({ version: 7, modinfo: mod }) },
+      './rda': { getDatabaseAsync: async () => ({ metadata }) }
+    };
+    vm.runInNewContext(fs.readFileSync(filename, 'utf8'), {
+      exports, require: (name: string) => name in overrides ? overrides[name] : localRequire(name)
+    }, { filename });
+    const document: any = { uri: { fsPath: path.join(root, 'assets.xml') } };
+    for (const configuration of [
+      { ModID: 'shared-pools-and-definitions' },
+      { ModID: 'consumer', ModDependencies: ['https://example.com/shared-pools-and-definitions.zip'] },
+      { ModID: 'consumer', LoadAfterIds: ['shared-pools-and-definitions'] },
+      { ModID: 'unrelated' }
+    ]) {
+      fs.writeFileSync(path.join(root, 'modinfo.json'), JSON.stringify(configuration));
+      mod = ModInfo.read(root);
+      const result = await exports.getAssetMetadata(document);
+      assert.strictEqual(!!fieldAtPath(result!, 'ConstructionCategory', ['BuildingList', 'Item', 'Engineer']), configuration.ModID !== 'unrelated');
+    }
+    assert.strictEqual(fieldAtPath(metadata, 'ConstructionCategory', ['BuildingList', 'Item', 'Engineer']), undefined);
+  });
 
   test('keeps property membership, nested field types, reference restrictions and defaults', () => {
     const metadata = parseAssetMetadata(sources);

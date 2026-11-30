@@ -10,6 +10,7 @@ import * as logger from '../utils/logger';
 import { AssetMetadata } from './assetMetadataModel';
 import { effectiveTemplateMetadata } from './modTemplateMetadata';
 import { ModRegistry } from './modRegistry';
+import { withModFields } from './modFieldMetadata';
 
 export * from './assetMetadataModel';
 
@@ -96,11 +97,13 @@ async function getVanillaAssetMetadata(document: vscode.TextDocument): Promise<A
 }
 
 export async function getAssetMetadata(document: vscode.TextDocument): Promise<AssetMetadata | undefined> {
-  const metadata = await getVanillaAssetMetadata(document);
-  if (!metadata || !storageFolder || !externalFolder) { return metadata; }
+  let metadata = await getVanillaAssetMetadata(document);
+  if (!metadata) { return metadata; }
   const context = getForDocument(document);
   const mod = context.modinfo;
   if (!mod?.path) { return metadata; }
+  metadata = withModFields(metadata, context.version, [mod.id, ...mod.getAllDependencies()]);
+  if (!storageFolder || !externalFolder) { return metadata; }
   await Promise.all([
     ModRegistry.useAsync(vscode.workspace.getWorkspaceFolder(document.uri)?.uri.fsPath, true),
     ModRegistry.useAsync(editor.getModsFolder({ version: context.version, filePath: document.uri.fsPath }))

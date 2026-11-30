@@ -81,7 +81,8 @@ export function collectAssetProblems(document: vscode.TextDocument, metadata: As
     if (node.parent?.name === 'Values' && node.parent.parent?.name !== 'Asset' && context.propertyName) {
       const name = node.parent.parent?.children.find(child => child.name === 'Template')?.text.trim();
       const template = metadata.templates.get(name ?? '');
-      if (template && !metadata.templatesUncertain && metadata.properties.has(node.name) && !template.properties.includes(node.name)) {
+      if (template && !metadata.templatesUncertain && metadata.properties.has(node.name)
+        && !metadata.properties.get(node.name)?.modded && !template.properties.includes(node.name)) {
         add(node, `Property ${node.name} is not listed in template ${name}. Adding properties is allowed, but unusual.`, 'asset-extra-property', true);
       }
     }
@@ -89,7 +90,7 @@ export function collectAssetProblems(document: vscode.TextDocument, metadata: As
       || (context.propertyName === node.name && context.fieldPath.length === 0)) {
       if (!metadata.properties.has(node.name)) {
         add(node, `Unknown asset property: ${node.name}.`, 'asset-unknown-property');
-      } else if (!metadata.templatesUncertain && context.templateNames.length && context.templateNames.every(name => {
+      } else if (!metadata.properties.get(node.name)?.modded && !metadata.templatesUncertain && context.templateNames.length && context.templateNames.every(name => {
         const template = metadata.templates.get(name);
         return !!template && !template.properties.includes(node.name);
       })) {
