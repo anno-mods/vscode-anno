@@ -29,7 +29,7 @@ export function getSetting<T>(config: vscode.WorkspaceConfiguration, key: keyof 
   return value?.workspaceFolderValue ?? value?.workspaceValue ?? value?.globalValue ?? config.get<T>(key) ?? config.get<T>(legacy1800Settings[key]);
 }
 
-/** Copy values without removing legacy settings or overwriting an explicit new value. */
+/** Move legacy values at their original scope, preserving explicit new values. */
 export async function migrate1800Settings(workspace: typeof vscode.workspace, targets: typeof vscode.ConfigurationTarget,
   onError: (message: string) => void): Promise<void> {
   const scopes = [undefined, ...(workspace.workspaceFolders ?? []).map(folder => folder.uri)];
@@ -41,8 +41,13 @@ export async function migrate1800Settings(workspace: typeof vscode.workspace, ta
     for (const [key, legacy] of Object.entries(legacy1800Settings)) {
       for (const [level, target] of levels) {
         const previous = config.inspect(legacy)?.[level];
-        if (previous === undefined || config.inspect(key)?.[level] !== undefined) { continue; }
-        try { await config.update(key, previous, target); }
+        if (previous === undefined) { continue; }
+        try {
+          if (config.inspect(key)?.[level] === undefined) { await config.update(key, previous, target); }
+          // Retiring the alias lets Reset Setting stay reset on subsequent activations.
+          // Never remove it until the replacement was written successfully.
+          await config.update(legacy, undefined, target);
+        }
         catch (error) { onError(`Could not migrate anno.${legacy} to anno.${key}: ${error}`); }
       }
     }

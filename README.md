@@ -23,11 +23,12 @@ Game settings use matching keys: `anno.117.gamePath`, `anno.117.modsFolder`, and
 `anno.117.autoGuid`, with `anno.1800.*` equivalents for Anno 1800. Both game paths
 accept installations, RDA archive folders, or extracted game data.
 
-On activation, the extension copies `anno.rdaFolder`, `anno.modsFolder`, and
+On activation, the extension moves `anno.rdaFolder`, `anno.modsFolder`, and
 `anno.autoGuid` to their new Anno 1800 keys at the same user, workspace, or folder
-scope. Explicit new values are preserved. The old keys remain supported as
-fallbacks, including when settings cannot be written. Within each scope, the new
-key takes precedence; normal folder/workspace/user precedence still applies.
+scope. Explicit new values are preserved. Legacy keys are removed only after the
+new value is saved, so resetting a setting stays reset. Legacy keys remain
+supported as fallbacks when migration cannot write settings. Within each scope,
+the new key takes precedence; normal folder/workspace/user precedence still applies.
 
 ## Native mod builds
 
