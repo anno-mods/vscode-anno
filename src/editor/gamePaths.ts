@@ -1,6 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
+import { getSetting } from './settings';
 import { isAnno117ArchivePath, isAnno117Installation, isExtractedAnno117Path } from '../anno/paths';
 import * as vscode from 'vscode';
 
@@ -29,7 +30,7 @@ function configuration(options?: GamePathOptions) {
 export class GamePaths {
   public static activate(context: vscode.ExtensionContext): vscode.Disposable[] {
     vscode.workspace.onDidChangeConfiguration((event) => {
-      if (event.affectsConfiguration('anno.117.gamePath') || event.affectsConfiguration('anno.rdaFolder')) {
+      if (event.affectsConfiguration('anno.117.gamePath') || event.affectsConfiguration('anno.rdaFolder') || event.affectsConfiguration('anno.1800.gamePath')) {
         for (let listener of GamePaths._onDidChangeGamePath) {
           listener();
         }
@@ -65,7 +66,7 @@ export class GamePaths {
       return modsFolder;
     }
     else {
-      return config.get<string>('modsFolder')?.trim() || undefined;
+      return getSetting<string>(config, '1800.modsFolder')?.trim() || undefined;
     }
   }
 
@@ -73,8 +74,8 @@ export class GamePaths {
     const modsFolder = GamePaths.getModsFolder(options);
 
     const version = options?.version ?? modContext.getVersion();
-    const pathSetting = (version === anno.GameVersion.Anno8) ? 'anno.117.modsFolder' : 'anno.modsFolder';
-    const settingsFocus = (version === anno.GameVersion.Anno8) ? 'anno.117.gamePath mods' : 'anno.ModsFolder';
+    const pathSetting = (version === anno.GameVersion.Anno8) ? 'anno.117.modsFolder' : 'anno.1800.modsFolder';
+    const settingsFocus = (version === anno.GameVersion.Anno8) ? 'anno.117.gamePath mods' : 'anno.1800.modsFolder';
 
     const exists = modsFolder && fs.existsSync(modsFolder);
 
@@ -146,7 +147,7 @@ export class GamePaths {
       return gamePath;
     }
     else {
-      return config.get<string>('rdaFolder');
+      return getSetting<string>(config, '1800.gamePath');
     }
   }
 
@@ -157,16 +158,16 @@ export class GamePaths {
     let valid = false;
 
     if (version === anno.GameVersion.Anno7) {
-      const annoMods: string | undefined = config.get<string>('rdaFolder');
+      const annoMods: string | undefined = getSetting<string>(config, '1800.gamePath');
 
       valid = !!annoMods && (fs.existsSync(path.join(annoMods, anno.ANNO7_ASSETS_PATH)) || anno1800Archives(annoMods).length > 0);
 
       if (!valid) {
         const goSettings = 'Change Settings';
         (async() => {
-          const chosen = await vscode.window.showErrorMessage("`anno.rdaFolder` is not set up correctly.\n\nChoose extracted data, a folder containing `.rda` files, or an Anno 1800 installation.", goSettings);
+          const chosen = await vscode.window.showErrorMessage("`anno.1800.gamePath` is not set up correctly.\n\nChoose extracted data, a folder containing `.rda` files, or an Anno 1800 installation.", goSettings);
           if (chosen === goSettings) {
-            vscode.commands.executeCommand('workbench.action.openSettings', 'anno.rdaFolder');
+            vscode.commands.executeCommand('workbench.action.openSettings', 'anno.1800.gamePath');
           }
         })();
         return false;
@@ -209,13 +210,13 @@ export class GamePaths {
       return gamePath !== undefined && gamePath !== "";
     }
     else {
-      const rdaFolder = config.get<string>('rdaFolder');
+      const rdaFolder = getSetting<string>(config, '1800.gamePath');
       return rdaFolder !== undefined && rdaFolder !== '';
     }
   }
 
   public static getGamePathSetting(options?: GamePathOptions): string {
-    return (options?.version ?? modContext.getVersion()) === anno.GameVersion.Anno8 ? '117.gamePath' : 'rdaFolder';
+    return (options?.version ?? modContext.getVersion()) === anno.GameVersion.Anno8 ? '117.gamePath' : '1800.gamePath';
   }
 
   static async selectGamePath(fileUri: vscode.Uri) {

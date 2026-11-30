@@ -17,7 +17,11 @@ suite('GUID generation document context', () => {
         CompletionItemKind: { Snippet: 1, Event: 2 }, ConfigurationTarget: { WorkspaceFolder: 3, Workspace: 2, Global: 1 },
         workspace: {
           getConfiguration: (_name: string, uri: any) => ({
-            inspect(key: string) { inspections.push(key); return { workspaceFolderValue: uri.fsPath === '117.xml' ? 100 : 200 }; },
+            inspect(key: string) {
+              inspections.push(key);
+              if (key === '1800.autoGuid') { return undefined; }
+              return { workspaceFolderValue: uri.fsPath === '117.xml' ? 100 : 200 };
+            },
             update(key: string, value: number, scope: number) { updates.push({ key, value, scope, file: uri.fsPath }); }
           }), getWorkspaceFolder: () => ({ name: 'Fixture' })
         },
@@ -39,6 +43,8 @@ suite('GUID generation document context', () => {
     assert.deepStrictEqual(resolutions[0], ['100', GameVersion.Anno8, '117.xml']);
     counter.use({ fsPath: '1800.xml' }, GameVersion.Anno7);
     assert.strictEqual(counter.getCompletionItems()[0].insertText, '200');
-    assert.strictEqual(inspections[1], 'autoGuid');
+    assert.strictEqual(inspections[1], '1800.autoGuid');
+    commands.get('anno-modding-tools.incrementAutoGuid')!();
+    assert.deepStrictEqual(updates[1], { key: '1800.autoGuid', value: 201, scope: 3, file: '1800.xml' });
   });
 });

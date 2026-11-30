@@ -30,7 +30,7 @@ export let onDidChangeMetadata = changed.event;
 export function getAssetMetadataUnavailableReason(document: vscode.TextDocument): string | undefined {
   const version = getForDocument(document).version;
   const gamePath = editor.getGamePath({ version, filePath: document.uri.fsPath, uri: document.uri });
-  const setting = version === anno.GameVersion.Anno8 ? 'anno.117.gamePath' : 'anno.rdaFolder';
+  const setting = version === anno.GameVersion.Anno8 ? 'anno.117.gamePath' : 'anno.1800.gamePath';
   if (!gamePath?.trim()) { return `Configure ${setting} with your game installation, archive folder, or extracted game data.`; }
   const entry = entries.get(JSON.stringify([version, path.resolve(gamePath)]));
   if (entry && !entry.failure) { return undefined; }
@@ -135,9 +135,8 @@ export function activate(context: vscode.ExtensionContext): void {
   const checkSources = () => {
     const scopes = vscode.workspace.workspaceFolders?.map(folder => folder.uri) ?? [undefined];
     for (const uri of scopes) {
-      const config = vscode.workspace.getConfiguration('anno', uri);
-      for (const [setting, version] of [['117.gamePath', anno.GameVersion.Anno8], ['rdaFolder', anno.GameVersion.Anno7]] as const) {
-        const gamePath = config.get<string>(setting);
+      for (const version of [anno.GameVersion.Anno8, anno.GameVersion.Anno7]) {
+        const gamePath = editor.getGamePath({ uri, version });
         if (!gamePath) { continue; }
         try { metadataSourceSignature(gamePath, version, editor.isGamePathExtracted({ uri, version })); }
         catch { /* Missing installations are reported only when metadata is used. */ }
@@ -152,7 +151,7 @@ export function activate(context: vscode.ExtensionContext): void {
   };
   for (const document of vscode.workspace.textDocuments) { warm(document); }
   context.subscriptions.push(changed, vscode.workspace.onDidOpenTextDocument(warm), vscode.workspace.onDidChangeConfiguration(event => {
-    if (event.affectsConfiguration('anno.117.gamePath') || event.affectsConfiguration('anno.rdaFolder')) {
+    if (event.affectsConfiguration('anno.117.gamePath') || event.affectsConfiguration('anno.1800.gamePath') || event.affectsConfiguration('anno.rdaFolder')) {
       entries.clear();
       checkSources();
       for (const document of vscode.workspace.textDocuments) { warm(document); }

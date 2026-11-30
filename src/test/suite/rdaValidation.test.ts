@@ -46,6 +46,6 @@ suite('live validation from 1800 archives', () => {
     const diagnostics = validateRdaPatch(folder, root, 'data/config/gui/texts_missing.xml', '<ModOps/>');
     assert.strictEqual(diagnostics.length, 1);
     assert.ok(diagnostics[0].message.startsWith('Patch target not found.'));
-    assert.strictEqual(diagnostics[0].code, 'anno.rdaFolder');
+    assert.strictEqual(diagnostics[0].code, 'anno.1800.gamePath');
   });
 });

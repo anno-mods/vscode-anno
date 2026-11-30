@@ -267,7 +267,7 @@ suite('XML document changes', () => {
     assert.deepStrictEqual(h.validated, [h.doc, h.doc]);
   });
 
-  for (const setting of ['anno.rdaFolder', 'anno.modsFolder', 'anno.117.gamePath',
+  for (const setting of ['anno.1800.gamePath', 'anno.1800.modsFolder', 'anno.rdaFolder', 'anno.modsFolder', 'anno.117.gamePath',
     'anno.117.modsFolder', 'anno.liveModopAnalysis.warningThreshold']) {
     test(`refreshes live validation when ${setting} changes without editing`, async () => {
       const h = harness();

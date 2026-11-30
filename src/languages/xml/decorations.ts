@@ -77,7 +77,7 @@ export function activate(context: vscode.ExtensionContext) {
     onDidChangeMetadata(current),
     SymbolRegistry.onDidChangeSymbols(schedule),
     vscode.workspace.onDidChangeConfiguration(event => {
-      if (['anno.rdaFolder', 'anno.117.gamePath', 'anno.modsFolder', 'anno.117.modsFolder'].some(setting => event.affectsConfiguration(setting))) { current(); }
+      if (['anno.1800.gamePath', 'anno.1800.modsFolder', 'anno.rdaFolder', 'anno.117.gamePath', 'anno.modsFolder', 'anno.117.modsFolder'].some(setting => event.affectsConfiguration(setting))) { current(); }
     }),
     { dispose() { disposed = true; clearTimeout(timer!); revisions = new WeakMap(); } });
 }

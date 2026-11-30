@@ -12,12 +12,12 @@ suite('template support in the VS Code extension host', () => {
     assert.ok(extension, 'development extension must be installed in the test host');
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'anno-asset-integration-'));
     const config = vscode.workspace.getConfiguration('anno');
-    const keys = ['117.gamePath', 'rdaFolder', 'liveModopAnalysis.validate', 'modsFolder', '117.modsFolder'];
+    const keys = ['117.gamePath', '1800.gamePath', 'liveModopAnalysis.validate', '1800.modsFolder', '117.modsFolder'];
     const original = keys.map(key => config.inspect(key)?.globalValue);
     try {
       await config.update('liveModopAnalysis.validate', false, vscode.ConfigurationTarget.Global);
       // A restored mod file plus default empty mods settings must not abort activation.
-      await config.update('modsFolder', '', vscode.ConfigurationTarget.Global);
+      await config.update('1800.modsFolder', '', vscode.ConfigurationTarget.Global);
       await config.update('117.modsFolder', '', vscode.ConfigurationTarget.Global);
       for (const game of [7, 8]) {
         const install = path.join(root, `game-${game}`);
@@ -41,7 +41,7 @@ suite('template support in the VS Code extension host', () => {
         const datasets = game === 8 ? path.join(install, 'data/base/config/game/datasets.xml') : path.join(base, 'datasets.xml');
         fs.mkdirSync(path.dirname(datasets), { recursive: true });
         fs.writeFileSync(datasets, '<DataSets/>');
-        await config.update(game === 8 ? '117.gamePath' : 'rdaFolder', install, vscode.ConfigurationTarget.Global);
+        await config.update(game === 8 ? '117.gamePath' : '1800.gamePath', install, vscode.ConfigurationTarget.Global);
         const mod = path.join(root, `mod-${game}`);
         const filename = path.join(mod, game === 8 ? 'data/base/config/export/assets.xml' : 'data/config/export/main/asset/assets.xml');
         fs.mkdirSync(path.dirname(filename), { recursive: true });
@@ -115,7 +115,7 @@ suite('template support in the VS Code extension host', () => {
         assert.ok(diagnostics.some(item => item.code === 'asset-invalid-value' && item.severity === vscode.DiagnosticSeverity.Error), `invalid Boolean error for game ${game}`);
         assert.ok(diagnostics.some(item => item.code === 'asset-extra-property' && item.severity === vscode.DiagnosticSeverity.Warning), `extra property warning for game ${game}`);
         assert.ok(diagnostics.some(item => item.code === 'asset-container-text' && item.severity === vscode.DiagnosticSeverity.Error), `container text error for game ${game}`);
-        const setting = game === 8 ? '117.gamePath' : 'rdaFolder';
+        const setting = game === 8 ? '117.gamePath' : '1800.gamePath';
         await config.update(setting, path.join(root, `missing-game-${game}`), vscode.ConfigurationTarget.Global);
         for (let attempt = 0; attempt < 40; attempt++) {
           diagnostics = vscode.languages.getDiagnostics(document.uri);

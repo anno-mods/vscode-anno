@@ -488,7 +488,7 @@
 							"uri",
 							null
 						],
-						"markdownDescription": "Path to your Anno 117 installation. E.g. *'C:\\Program Files (x86)\\Ubisoft\\Ubisoft Game Launcher\\games\\Anno 117'*.\n\n[Select Folder](command:anno-modding-tools.selectAnno117GamePath)",
+						"markdownDescription": "Path to your Anno 117 installation, a folder containing `.rda` archives, or extracted game data. E.g. *'C:\\Program Files (x86)\\Ubisoft\\Ubisoft Game Launcher\\games\\Anno 117'*.\n\n[Select Folder](command:anno-modding-tools.selectAnno117GamePath)",
 						"scope": "window"
 					},
 					"anno.117.modsFolder": {
@@ -505,11 +505,36 @@
 			{
 				"title": "Anno 1800",
 				"properties": {
-					"anno.autoGuid": {
+					"anno.1800.autoGuid": {
 						"type": "number",
 						"markdownDescription": "Use automatically increasing GUIDs. Enter next free number.",
 						"minimum": 0,
 						"scope": "resource"
+					},
+					"anno.1800.modsFolder": {
+						"type": "string",
+						"format": [
+							"uri",
+							null
+						],
+						"markdownDescription": "Path to your Anno 1800 `mods/` folder to deploy mods and resolve dependencies.",
+						"scope": "window"
+					},
+					"anno.1800.gamePath": {
+						"type": "string",
+						"format": [
+							"uri",
+							null
+						],
+						"markdownDescription": "Path to your Anno 1800 installation, a folder containing `.rda` archives, or extracted game data. E.g. *'C:\\Program Files (x86)\\Ubisoft\\Ubisoft Game Launcher\\games\\Anno 1800'*.",
+						"scope": "window"
+					},
+					"anno.autoGuid": {
+						"type": "number",
+						"markdownDescription": "Use automatically increasing GUIDs. Enter next free number.",
+						"minimum": 0,
+						"scope": "resource",
+						"markdownDeprecationMessage": "Use `#anno.1800.autoGuid#` instead."
 					},
 					"anno.modsFolder": {
 						"type": "string",
@@ -518,7 +543,8 @@
 							null
 						],
 						"markdownDescription": "Your `mods/` folder to deploy mods into. It is also used to resolve dependencies.",
-						"scope": "window"
+						"scope": "window",
+						"markdownDeprecationMessage": "Use `#anno.1800.modsFolder#` instead."
 					},
 					"anno.rdaFolder": {
 						"type": "string",
@@ -526,8 +552,9 @@
 							"uri",
 							null
 						],
-						"markdownDescription": "Path to your Anno 1800 installation. E.g. *'C:\\Program Files (x86)\\Ubisoft\\Ubisoft Game Launcher\\games\\Anno 1800'*.\n\nAlternatively, use extracted RDA data or a folder containing selected `.rda` files.",
-						"scope": "window"
+						"markdownDescription": "Path to your Anno 1800 installation, a folder containing `.rda` archives, or extracted game data. E.g. *'C:\\Program Files (x86)\\Ubisoft\\Ubisoft Game Launcher\\games\\Anno 1800'*.",
+						"scope": "window",
+						"markdownDeprecationMessage": "Use `#anno.1800.gamePath#` instead."
 					}
 				}
 			}

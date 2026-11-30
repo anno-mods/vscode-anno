@@ -4,7 +4,8 @@
 
 - Added native XML tools and portable FC/RDP/RDA converters for macOS and Linux
 - Fixed game paths and dependency ZIP extraction on Unix
-- Added Anno 1800 RDA support through the existing `anno.rdaFolder` setting
+- Added Anno 1800 RDA support for installations, archive folders, and extracted data
+- Aligned Anno 1800 settings with Anno 117 using `anno.1800.gamePath`, `anno.1800.modsFolder`, and `anno.1800.autoGuid`; legacy values migrate automatically at their original scope and remain supported
 
 ## 2.4
 

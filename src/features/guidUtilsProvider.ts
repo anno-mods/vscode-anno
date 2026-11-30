@@ -267,7 +267,7 @@ function subscribeToDocumentChanges(context: vscode.ExtensionContext): void {
       vscode.workspace.textDocuments.forEach(refreshCustomAssets);
     }),
     vscode.workspace.onDidChangeConfiguration(event => {
-      if (['anno.rdaFolder', 'anno.117.gamePath', 'anno.modsFolder', 'anno.117.modsFolder'].some(setting => event.affectsConfiguration(setting))) {
+      if (['anno.1800.gamePath', 'anno.1800.modsFolder', 'anno.rdaFolder', 'anno.117.gamePath', 'anno.modsFolder', 'anno.117.modsFolder'].some(setting => event.affectsConfiguration(setting))) {
         vscode.workspace.textDocuments.forEach(refreshCustomAssets);
       }
     }),

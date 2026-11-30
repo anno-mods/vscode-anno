@@ -91,7 +91,7 @@ suite('mixed-game XML analysis', () => {
       }) },
       workspace: {
         textDocuments: [...docs.values()],
-        getConfiguration: () => ({ get: (key: string) => key === 'checkFileNames' || key === 'liveModopAnalysis.validate' ? false : undefined }),
+        getConfiguration: () => ({ inspect: () => undefined, get: (key: string) => key === 'checkFileNames' || key === 'liveModopAnalysis.validate' ? false : undefined }),
         onDidChangeTextDocument: subscribe('change'), onDidSaveTextDocument: subscribe('save'),
         onDidRenameFiles: subscribe('rename'), onDidDeleteFiles: subscribe('delete'),
         onDidCloseTextDocument: subscribe('close'), onDidChangeConfiguration: subscribe('configuration')

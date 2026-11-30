@@ -1,4 +1,5 @@
 import * as path from 'path';
+import { inspectSetting } from '../editor/settings';
 import * as vscode from 'vscode';
 
 import * as anno from '../anno';
@@ -36,7 +37,7 @@ export namespace GuidCounter {
   }
 
   function getSettingsKey() {
-    return (version_ ?? modContext.getVersion()) === anno.GameVersion.Anno8 ? '117.autoGuid' : 'autoGuid';
+    return (version_ ?? modContext.getVersion()) === anno.GameVersion.Anno8 ? '117.autoGuid' : '1800.autoGuid';
   }
 
   function isConfigured(): boolean {
@@ -94,7 +95,7 @@ export namespace GuidCounter {
     version_ = version ?? anno.ModInfo.readVersion(anno.findModRoot(uri.fsPath));
     uri_ = uri;
 		config_ = vscode.workspace.getConfiguration('anno', uri);
-    const next = config_.inspect(getSettingsKey());
+    const next = inspectSetting<number>(config_, getSettingsKey());
 
     if (next?.workspaceFolderValue as number > 0) {
       next_ = next?.workspaceFolderValue as number;

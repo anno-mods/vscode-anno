@@ -17,6 +17,18 @@ on `raw.githubusercontent.com` in the background at most once daily while active
 Updates apply to subsequent hovers without reloading. Offline or failed updates keep the existing ranges and do not show notifications.
 Disable `anno.guidRanges.autoUpdate` in user settings to prevent these requests.
 
+## Game settings
+
+Game settings use matching keys: `anno.117.gamePath`, `anno.117.modsFolder`, and
+`anno.117.autoGuid`, with `anno.1800.*` equivalents for Anno 1800. Both game paths
+accept installations, RDA archive folders, or extracted game data.
+
+On activation, the extension copies `anno.rdaFolder`, `anno.modsFolder`, and
+`anno.autoGuid` to their new Anno 1800 keys at the same user, workspace, or folder
+scope. Explicit new values are preserved. The old keys remain supported as
+fallbacks, including when settings cannot be written. Within each scope, the new
+key takes precedence; normal folder/workspace/user precedence still applies.
+
 ## Native mod builds
 
 Build and Deploy invokes `annomod build`, using the same native tools as pipelines.

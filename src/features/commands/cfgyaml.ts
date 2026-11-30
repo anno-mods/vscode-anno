@@ -1,3 +1,4 @@
+import { getSetting } from '../../editor/settings';
 import * as path from 'path';
 import * as vscode from 'vscode';
 
@@ -11,7 +12,7 @@ export class CfgYamlCommands {
       vscode.commands.registerCommand('anno-modding-tools.cfgyamlToCfg', async (fileUri) => {
         if (fileUri) {
           const config = vscode.workspace.getConfiguration('anno');
-          const annoRda: string = config.get('rdaFolder') || "";
+          const annoRda: string = getSetting<string>(config, '1800.gamePath') || "";
 
           const converter = new CfgYamlConverter();
           converter.init(channel, context.asAbsolutePath);

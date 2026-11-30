@@ -27,7 +27,8 @@ suite('document game data paths', () => {
     const configs = new Map<string, Record<string, string>>();
     const vscode = {
       Uri: { file: (fsPath: string) => ({ fsPath }) },
-      workspace: { getConfiguration: (_name: string, uri?: { fsPath: string }) => ({ get: (key: string) => configs.get(uri?.fsPath ?? '')?.[key] }) }
+      workspace: { getConfiguration: (_name: string, uri?: { fsPath: string }) => ({ get: (key: string) => configs.get(uri?.fsPath ?? '')?.[key],
+        inspect: (key: string) => ({ workspaceValue: configs.get(uri?.fsPath ?? '')?.[key] }) }) }
     };
     const GamePaths = load('../../editor/gamePaths', { vscode, './modContext': { getVersion: () => GameVersion.Anno8 } }).GamePaths;
     return { configs, GamePaths };
@@ -42,7 +43,7 @@ suite('document game data paths', () => {
     assert.strictEqual(GamePaths.getModsFolder({ filePath: 'second.xml', version: GameVersion.Anno8 }), path.join(root, 'mods117'));
     assert.strictEqual(GamePaths.getGamePath({ filePath: 'second.xml', version: GameVersion.Anno8 }), path.join(root, '117'));
     assert.strictEqual(GamePaths.hasGamePath({ filePath: 'missing.xml', version: GameVersion.Anno7 }), false);
-    assert.strictEqual(GamePaths.getGamePathSetting({ version: GameVersion.Anno7 }), 'rdaFolder');
+    assert.strictEqual(GamePaths.getGamePathSetting({ version: GameVersion.Anno7 }), '1800.gamePath');
   });
 
   test('does not reuse extracted/archive status from another game installation', () => {
@@ -64,7 +65,7 @@ suite('document game data paths', () => {
     writeRda(path.join(archives, 'data33.rda'), ['assets.xml']);
     writeRda(path.join(install, 'maindata/data19.rda'), ['texts_portuguese.xml']);
     for (const folder of [extracted, archives, install]) {
-      configs.set('1800.xml', { rdaFolder: folder });
+      configs.set('1800.xml', { '1800.gamePath': folder });
       const options = { filePath: '1800.xml', version: GameVersion.Anno7 };
       assert.strictEqual(GamePaths.ensureGamePath(options), true);
       assert.strictEqual(GamePaths.isGamePathExtracted(options), folder === extracted);

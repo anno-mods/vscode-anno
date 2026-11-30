@@ -21,10 +21,12 @@ import * as logger from './utils/logger';
 import * as channel from './features/channel';
 import { SymbolRegistry } from './data/symbols';
 import * as assetMetadata from './data/assetMetadata';
+import { migrate1800Settings } from './editor/settings';
 
 
-export function activate(context: vscode.ExtensionContext) {
+export async function activate(context: vscode.ExtensionContext) {
 	logger.set(channel);
+	await migrate1800Settings(vscode.workspace, vscode.ConfigurationTarget, logger.warn);
 
 	rda.init(context);
 	annomod.init(context.asAbsolutePath);
