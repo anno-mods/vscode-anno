@@ -49,14 +49,14 @@ jobs:
     needs: metadata
     strategy:
       fail-fast: false
+      # Branch pushes/manual branch runs build Windows; PRs and version tags build all platforms.
       matrix:
-        include:
-          - os: windows-2022
-            target: win32-x64
-          - os: macos-15
-            target: darwin-arm64
-          - os: ubuntu-22.04
-            target: linux-x64
+        include: >-
+          ${{ fromJSON(
+            (github.event_name == 'pull_request' || startsWith(github.ref, 'refs/tags/v')) &&
+            '[{"os":"windows-2022","target":"win32-x64"},{"os":"macos-15","target":"darwin-arm64"},{"os":"ubuntu-22.04","target":"linux-x64"}]' ||
+            '[{"os":"windows-2022","target":"win32-x64"}]'
+          ) }}
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -121,6 +121,7 @@ jobs:
 
   collect:
     name: Validate release packages
+    if: github.event_name == 'pull_request' || startsWith(github.ref, 'refs/tags/v')
     needs: [metadata, packages]
     runs-on: ubuntu-22.04
     permissions:

@@ -56,10 +56,12 @@ automatically.
 
 ## Platform releases
 
-`.github/workflows/main.yml` builds and tests `win32-x64`, `darwin-arm64` and
-`linux-x64` packages. All use the same extension ID and `package.json` version.
-A matching `vVERSION` tag creates a draft GitHub prerelease with the three VSIX
-files and the Windows command-line package. Branch/PR builds upload artifacts.
+`.github/workflows/main.yml` builds and tests Windows x64 on branch pushes and
+manual branch runs. Pull requests targeting `main` and `vVERSION` tags build
+`win32-x64`, `darwin-arm64` and `linux-x64`, then validate the complete package set.
+All use the same extension ID and `package.json` version. A matching `vVERSION`
+tag creates a draft GitHub prerelease with the three VSIX files and the Windows
+command-line package. Branch and PR builds upload artifacts.
 
 - **Stable:** publish a draft as a full GitHub release or promote a prerelease.
   The workflow rebuilds, tests and validates all packages before Marketplace publishing.
