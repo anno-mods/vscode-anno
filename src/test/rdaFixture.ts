@@ -1,3 +1,4 @@
+import { resolveTool } from '../tools/runtime';
 import * as fs from 'fs';
 import * as path from 'path';
 import { deflateSync } from 'zlib';
@@ -61,4 +62,15 @@ export function writeGameData(root: string, version: number, assets = '<Assets/>
   for (const [relative, text] of files) {
     const file = path.join(root, relative); fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, text);
   }
+}
+
+/** Keep current read/target capabilities while exercising the TypeScript index fallback. POSIX only. */
+export function toolsWithFailingIndex(root: string, external: string): string {
+  const tools = path.join(root, 'tools'); fs.mkdirSync(tools);
+  const command = resolveTool(external, 'annomod').file.replace(/'/g, "'\\''");
+  fs.writeFileSync(path.join(tools, 'annomod'), `#!/bin/sh
+if [ "$1" = "index" ]; then exit 1; fi
+exec '${command}' "$@"
+`, { mode: 0o755 });
+  return tools;
 }

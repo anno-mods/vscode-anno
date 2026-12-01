@@ -42,15 +42,17 @@ Reload VS Code after updating tools. Set `anno.1800.gamePath` (1800) or
 asserts the host target; it does not cross-compile.
 
 FC/CF7 and RDP conversion use annomod without .NET. Packaging requires
-`fcVersion: 1`, `rdpVersion: 1`, `gameDataVersion: 2`, and `buildVersion: 1`.
+`fcVersion: 1`, `rdpVersion: 1`, `gameDataVersion: 2`, `targetVersion: 1`, and `buildVersion: 1`.
 Deploy uses `annomod build`, streams diagnostics, and requests cooperative native
 cancellation so converters stop and staging is cleaned before the process exits. See [Deploy Mods](../../docs/tools/deploy.md).
 
-Completion and hover use a compact game-data index. With annomod's `targetVersion: 1`
-capability, validation, diffs, vanilla definitions and template patches read archive
-members directly via `--source`. Older tools and partial-data fallbacks use the
-file cache. Retired layouts are removed automatically; superseded extraction
-caches expire after one day without use, and other extractions after 30 days.
+Completion and hover use a compact game-data index. Game-data operations require
+current annomod with `gameDataVersion: 2` and `targetVersion: 1`, including when
+using extracted game data. Validation, diffs, vanilla definitions and template
+patches read archive members directly via `--source`. Partial-data fallback reads
+stay in memory. Only the compact index and template metadata are cached; raw game
+XML is never extracted to extension storage. Retired extraction caches are removed
+automatically.
 
 ## Platform releases
 

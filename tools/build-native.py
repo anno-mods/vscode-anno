@@ -71,7 +71,7 @@ def native(name, source, destination):
 
 def validate_annomod(destination):
     capabilities = json.loads(subprocess.check_output([str(destination), '--capabilities'], text=True))
-    if capabilities.get('tool') != 'annomod' or capabilities.get('fcVersion') != 1 or capabilities.get('rdpVersion') != 1 or capabilities.get('gameDataVersion') != 2 or capabilities.get('buildVersion') != 1 or not {'1800', '117'} <= capabilities.get('games', {}).keys():
+    if capabilities.get('tool') != 'annomod' or capabilities.get('fcVersion') != 1 or capabilities.get('rdpVersion') != 1 or capabilities.get('gameDataVersion') != 2 or capabilities.get('targetVersion', 0) < 1 or capabilities.get('buildVersion') != 1 or not {'1800', '117'} <= capabilities.get('games', {}).keys():
         raise RuntimeError('annomod does not support the required native build, archive/database and FC/RDP protocols; install the current build-tools bundle or use --annomod-source ../anno-mod-loader')
 
 

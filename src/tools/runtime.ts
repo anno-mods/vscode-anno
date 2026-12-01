@@ -37,7 +37,7 @@ export function toolAvailable(root: string, tool: Tool): boolean {
 }
 
 export function runToolSync(root: string, tool: Tool, args: string[], options: child.ExecFileSyncOptionsWithStringEncoding): string;
-export function runToolSync(root: string, tool: Tool, args: string[], options?: child.ExecFileSyncOptionsWithBufferEncoding): Buffer;
+export function runToolSync(root: string, tool: Tool, args: string[], options?: Omit<child.ExecFileSyncOptions, 'encoding'> & { encoding?: undefined }): Buffer;
 export function runToolSync(root: string, tool: Tool, args: string[], options?: child.ExecFileSyncOptions): string | Buffer;
 export function runToolSync(root: string, tool: Tool, args: string[], options?: child.ExecFileSyncOptions): string | Buffer {
   const command = resolveTool(root, tool);

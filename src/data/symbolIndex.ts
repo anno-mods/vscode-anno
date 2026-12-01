@@ -64,9 +64,9 @@ function collector(onlyEnglish = false) {
   return { parser, assets, finish() { if (tags.length || roots !== 1) { throw new Error('Incomplete XML asset document.'); } return assets; } };
 }
 
-export function parseAssetSymbols(text: string): IAsset[] {
+export function parseAssetSymbols(text: string | Uint8Array): IAsset[] {
   const { parser, finish } = collector();
-  parser.write(text).close();
+  parseXml(text, parser);
   return finish();
 }
 
@@ -78,8 +78,16 @@ export function readAssetSymbols(filename: string): IAsset[] {
 
 /** Fill missing native labels without building another complete symbol index. */
 export function readInlineEnglishNames(filename: string, assets: IAsset[]): void {
+  inlineEnglishNames(parser => readXml(filename, parser), assets);
+}
+
+export function parseInlineEnglishNames(data: Uint8Array, assets: IAsset[]): void {
+  inlineEnglishNames(parser => parseXml(data, parser), assets);
+}
+
+function inlineEnglishNames(read: (parser: sax.SAXParser) => void, assets: IAsset[]): void {
   const { parser, finish } = collector(true);
-  readXml(filename, parser);
+  read(parser);
   const names = new Map(finish().map(asset => [asset.guid, asset.english]));
   for (const asset of assets) {
     if (hasDisplayName(asset) && !asset.english && names.has(asset.guid)) { asset.english = names.get(asset.guid); }
@@ -88,6 +96,14 @@ export function readInlineEnglishNames(filename: string, assets: IAsset[]): void
 
 /** Stream only short labels for known regular assets; never retain the localization table. */
 export function readEnglishNames(filename: string, assets: IAsset[]): void {
+  englishNames(parser => readXml(filename, parser), assets);
+}
+
+export function parseEnglishNames(data: Uint8Array, assets: IAsset[]): void {
+  englishNames(parser => parseXml(data, parser), assets);
+}
+
+function englishNames(read: (parser: sax.SAXParser) => void, assets: IAsset[]): void {
   const byGuid = new Map(assets.filter(hasDisplayName).map(asset => [asset.guid, asset]));
   const parser = sax.parser(true, { trim: false, normalize: false });
   let depth = 0;
@@ -115,11 +131,25 @@ export function readEnglishNames(filename: string, assets: IAsset[]): void {
     }
     depth--;
   };
-  readXml(filename, parser);
+  read(parser);
   // Do not publish partial results when an optional text export is malformed.
   // A populated export is authoritative; inline English is for partial extractions.
   if (hasEnglishExport) { for (const asset of byGuid.values()) { delete asset.english; } }
   for (const [guid, english] of names) { byGuid.get(guid)!.english = english; }
+}
+
+/** Decode byte chunks separately so large exports need no full UTF-8 string copy. */
+function parseXml(data: string | Uint8Array, parser: sax.SAXParser): void {
+  const size = 256 * 1024;
+  if (typeof data === 'string') {
+    for (let offset = 0; offset < data.length; offset += size) { parser.write(data.slice(offset, offset + size)); }
+  } else {
+    const decoder = new StringDecoder('utf8');
+    const buffer = Buffer.from(data.buffer, data.byteOffset, data.byteLength);
+    for (let offset = 0; offset < buffer.length; offset += size) { parser.write(decoder.write(buffer.subarray(offset, offset + size))); }
+    parser.write(decoder.end());
+  }
+  parser.close();
 }
 
 function readXml(filename: string, parser: sax.SAXParser): void {

@@ -22,10 +22,10 @@ suite('game data routing', () => {
     let fail = false;
     const filename = require.resolve('../../data/rda'), localRequire = createRequire(filename);
     const exports = {} as typeof import('../../data/rda');
-    const read = (external: string, version: number, source: string, relative: string, storage: string) => {
+    const read = (external: string, version: number, source: string, relative: string) => {
       relative = relative.replace(/\\/g, '/'); calls.push({ external, version, source, relative });
       if (fail) { throw new Error('Cannot read game file'); }
-      const file = path.join(storage, 'mock-native-files', relative);
+      const file = path.join(root, 'mock-native-files', relative);
       fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, relative);
       return file;
     };
@@ -35,7 +35,7 @@ suite('game data routing', () => {
         '../editor': { getGamePath: () => root, isGamePathExtracted: () => extracted, getGamePathSetting: () => 'rdaFolder' },
         '../utils/logger': { error() {}, log(message: string) { logs.push(message); } },
         './gameDataWorkerClient': { runGameDataJob(job: any) { jobs.push(job); return Promise.resolve(database); } },
-        '../tools/nativeGameData': { readGameFileSync: read, resolveGameTarget: read }
+        '../tools/nativeGameData': { resolveGameTarget: read }
       } as Record<string, unknown>)[name] ?? localRequire(name)
     }, { filename });
     exports.init({ globalStorageUri: { fsPath: path.join(root, 'cache') }, asAbsolutePath: (p: string) => p } as any);

@@ -31,6 +31,9 @@ suite('annomod game selection', () => {
         const nativeRequire = createRequire(modulePath);
         const exports: any = {};
         const require = (name: string) => {
+          if (name === './nativeGameData') {
+            return { requireNativeGameData(_external: string, version: number) { assert.strictEqual(version, game); } };
+          }
           if (name === './runtime') {
             return { runToolSync(external: string, tool: string, args: string[]) {
               const binary = path.join(external, tool + (platform === 'win32' ? '.exe' : ''));

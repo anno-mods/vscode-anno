@@ -14,7 +14,7 @@ suite('background game data work', () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'anno-background-'));
     try {
       writeGameData(root, 8, '<Assets>' + Array.from({ length: 20000 }, (_, i) => `<Asset><Template>Product</Template><Values><Standard><GUID>${i + 1}</GUID><Name>P${i}</Name></Standard><Product/></Values></Asset>`).join('') + '</Assets>');
-      const job = { type: 'database' as const, version: 8, gamePath: root, storage: path.join(root, 'cache'), external: root, revision: 'test', extracted: true };
+      const job = { type: 'database' as const, version: 8, gamePath: root, storage: path.join(root, 'cache'), external: path.resolve(__dirname, '../../../external'), revision: 'test', extracted: true };
       let ticks = 0;
       const timer = setInterval(() => ticks++, 5);
       let cold: { assets: IAsset[]; cacheHit: boolean };

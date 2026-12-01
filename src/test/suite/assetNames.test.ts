@@ -6,7 +6,7 @@ import { appendEnglishName, boundedEnglishName } from '../../data/assetNames';
 import { parseAssetSymbols } from '../../data/symbolIndex';
 import { runGameDataJob } from '../../data/gameDataWorkerClient';
 import { nativeGameDataAvailable } from '../../tools/nativeGameData';
-import { writeGameData, writeRda } from '../rdaFixture';
+import { writeGameData, writeRda, toolsWithFailingIndex } from '../rdaFixture';
 import type { IAsset } from '../../anno/xml';
 
 const external = path.resolve(__dirname, '../../../external');
@@ -47,9 +47,16 @@ suite('bounded English asset names', () => {
     assert.strictEqual(cdata[0].english, 'Inline & English name');
   });
 
+  test('decodes an in-memory asset label split across UTF-8 byte chunks', () => {
+    const start = '<Assets><!--', beforeLabel = '--><Asset><Template>Product</Template><Values><Standard><GUID>1</GUID></Standard><Text><LocaText><English><Text>';
+    const padding = ' '.repeat(256 * 1024 - 1 - Buffer.byteLength(start + beforeLabel));
+    const bytes = Buffer.from(start + padding + beforeLabel + '日本語 😀</Text></English></LocaText></Text></Values></Asset></Assets>');
+    assert.strictEqual(parseAssetSymbols(bytes)[0].english, '日本語 😀');
+  });
+
   for (const version of [7, 8]) {
     for (const backend of ['native', 'javascript'] as const) {
-      (backend === 'javascript' || nativeGameDataAvailable(external, version) ? test : test.skip)(`${version} ${backend}: bounds labels, keeps lightweight GUIDs, and upgrades warm caches`, async () => {
+      (nativeGameDataAvailable(external, version) && (backend === 'native' || process.platform !== 'win32') ? test : test.skip)(`${version} ${backend}: bounds labels, keeps lightweight GUIDs, and upgrades warm caches`, async () => {
         const root = fs.mkdtempSync(path.join(os.tmpdir(), 'anno-asset-names-'));
         try {
           writeGameData(root, version, assetsXml);
@@ -57,7 +64,7 @@ suite('bounded English asset names', () => {
           fs.mkdirSync(path.dirname(textFile), { recursive: true });
           fs.writeFileSync(textFile, textsXml);
           const job = { type: 'database' as const, version, gamePath: root, storage: path.join(root, 'cache'),
-            external: backend === 'native' ? external : path.join(root, 'missing-tools'), revision: '1', extracted: true };
+            external: backend === 'native' ? external : toolsWithFailingIndex(root, external), revision: '1', extracted: true };
           type Result = { assets: IAsset[]; cacheHit: boolean };
           const check = (assets: IAsset[], translated: boolean) => {
             assert.strictEqual(assets.length, 9, 'keep text/audio GUIDs searchable');

@@ -1,12 +1,9 @@
 import { GameTarget, gameTargetArguments } from './gameTarget';
-import { archiveTargetsAvailable } from './nativeGameData';
+import { requireNativeGameData } from './nativeGameData';
 import { runTool, runToolSync, ToolCancellation } from './runtime';
 import * as fs from 'fs';
 import * as glob from 'glob';
 import * as path from 'path';
-import * as os from 'os';
-import * as sax from 'sax';
-import { StringDecoder } from 'string_decoder';
 
 import * as anno from '../anno';
 import { ModRegistry } from '../data/modRegistry';
@@ -20,6 +17,7 @@ export function init(asAbsolutePath: (relative: string) => string) {
 
 export function test(testFolder: string, modFolder: string, patchFile: string, tempFolder: string) {
   const game = anno.ModInfo.readVersion(modFolder) === anno.GameVersion.Anno8 ? '117' : '1800';
+  requireNativeGameData(_asAbsolutePath('./external'), game === '117' ? 8 : 7);
   let result = true;
 
   const inputFiles = glob.sync('**/*-input.xml', { cwd: testFolder, nodir: true });
@@ -122,6 +120,7 @@ function issueRequest(vanillaXml: GameTarget, modPath: string, mainPatchFile: st
   const root = modInfo ? [ '-m', modInfo.path ] : [];
   const version = modInfo?.game || anno.GameVersion.Auto;
   const game = version === anno.GameVersion.Anno8 ? '117' : '1800';
+  requireNativeGameData(_asAbsolutePath('./external'), game === '117' ? 8 : 7);
 
   const prepatch = prepatchArguments(modInfo, modsFolder);
 
@@ -185,56 +184,6 @@ function issuesFromOutput(patchFile: string, testerOutput: string, failure?: any
   return issues;
 }
 
-// The native compact diff indexes Asset/Text nodes. Other XML needs a full-document comparison.
-function needsFullDocumentDiff(file: string): boolean {
-  if (path.extname(file).toLowerCase() !== '.xml') { return false; }
-  const parser = sax.parser(true);
-  let root: string | undefined;
-  const foundRoot = {};
-  parser.onopentag = node => { root = node.name; throw foundRoot; };
-  const fd = fs.openSync(file, 'r');
-  try {
-    const buffer = Buffer.alloc(4096), decoder = new StringDecoder('utf8');
-    let length: number;
-    while ((length = fs.readSync(fd, buffer, 0, buffer.length, null)) > 0) {
-      parser.write(decoder.write(buffer.subarray(0, length)));
-    }
-    parser.write(decoder.end()).close();
-  } catch (error) {
-    if (error !== foundRoot) { throw error; }
-  } finally { fs.closeSync(fd); }
-  return !['AssetList', 'Assets', 'TextExport', 'Texts', 'Templates'].includes(root ?? '');
-}
-
-function fullDocumentDiff(originalPath: string, patchContent: string, patchFilePath: string, modPath: string,
-  game: string, prepatch: string[]) {
-  const temp = fs.mkdtempSync(path.join(os.tmpdir(), 'anno-diff-'));
-  try {
-    const output = path.join(temp, 'patched.xml');
-    const relative = path.relative(modPath, patchFilePath);
-    const options = { cwd: path.dirname(patchFilePath), encoding: 'utf8' as const,
-      timeout: 30000, maxBuffer: 50 * 1024 * 1024 };
-    let baseline = originalPath, log = '';
-    // Native -p routes ordinary XML prerequisites to assets.xml. Apply the matching
-    // game-relative files explicitly instead, preserving their own mod roots/includes.
-    for (let i = 1; i < prepatch.length; i += 2) {
-      const dependency = prepatch[i], patch = path.join(dependency, relative);
-      if (!fs.existsSync(patch)) { continue; }
-      const next = path.join(temp, `prerequisite-${i}.xml`);
-      log += runToolSync(_asAbsolutePath('./external'), 'annomod', [
-        'patch', game, baseline, patch, '-m', dependency, '-o', next
-      ], options);
-      baseline = next;
-    }
-    const args = ['patch', game, '-i', relative, baseline, patchFilePath, '-m', modPath, '-o', output];
-    // Serialize both sides consistently so formatting alone does not appear as a change.
-    runToolSync(_asAbsolutePath('./external'), 'annomod', args, { ...options, input: '<ModOps/>' });
-    const original = fs.readFileSync(output, 'utf8');
-    log += runToolSync(_asAbsolutePath('./external'), 'annomod', args, { ...options, input: patchContent });
-    return { original, patched: fs.readFileSync(output, 'utf8'), log };
-  } finally { fs.rmSync(temp, { recursive: true, force: true }); }
-}
-
 export function diff(originalPath: GameTarget, patchContent: string, patchFilePath: string, modPath: string,
   modsFolder: string | undefined) {
   if (!originalPath || !patchContent) {
@@ -250,13 +199,11 @@ export function diff(originalPath: GameTarget, patchContent: string, patchFilePa
   const modInfo = anno.ModInfo.read(modPath);
   const version = modInfo?.game || anno.GameVersion.Auto;
   const game = version === anno.GameVersion.Anno8 ? '117' : '1800';
+  requireNativeGameData(_asAbsolutePath('./external'), game === '117' ? 8 : 7);
 
   const prepatch = prepatchArguments(modInfo, modsFolder);
 
   try {
-    if (typeof originalPath === 'string' && !archiveTargetsAvailable(_asAbsolutePath('./external')) && needsFullDocumentDiff(originalPath)) {
-      return fullDocumentDiff(originalPath, patchContent, patchFilePath, modPath, game, prepatch);
-    }
     const modRelativePath = path.relative(modPath, patchFilePath);
 
     const res = runToolSync(_asAbsolutePath('./external'), 'annomod', [
@@ -339,6 +286,7 @@ function _sameWhenMinimized(expectation: string, patched: string) {
 
 export function show(guid: string|number, filePath: GameTarget, version: anno.GameVersion) {
   const game = version === anno.GameVersion.Anno8 ? '117' : '1800';
+  requireNativeGameData(_asAbsolutePath('./external'), game === '117' ? 8 : 7);
 
   try {
     const res = runToolSync(_asAbsolutePath('./external'), 'annomod', ['show', game, ...gameTargetArguments(filePath), guid.toString()]);

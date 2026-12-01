@@ -8,7 +8,7 @@ import { createRequire } from 'module';
 import * as xmldoc from 'xmldoc';
 import { effectiveTemplateMetadata } from '../../data/modTemplateMetadata';
 import { toolAvailable } from '../../tools/runtime';
-import { archiveTargetsAvailable } from '../../tools/nativeGameData';
+import { nativeGameDataAvailable } from '../../tools/nativeGameData';
 import { writeRda } from '../rdaFixture';
 import type { AssetMetadata } from '../../data/assetMetadataModel';
 
@@ -29,7 +29,7 @@ suite('effective mod template snapshots', async () => {
       external, storage: path.join(root, 'cache'), documents: [] as { fileName: string; version: number; isDirty: boolean; getText(): string }[], filename };
   }
   for (const game of [7, 8]) {
-    (archiveTargetsAvailable(external, game) ? test : test.skip)(`game ${game} evaluates archive-backed templates and detects archive updates`, async () => {
+    (nativeGameDataAvailable(external, game) ? test : test.skip)(`game ${game} evaluates archive-backed templates and detects archive updates`, async () => {
       const config = options(game), metadata = base();
       const source = path.join(root, 'game.rda');
       const template = fs.readFileSync(config.original(), 'utf8');

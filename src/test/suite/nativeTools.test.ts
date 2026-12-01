@@ -204,9 +204,10 @@ suite('native tool integration', () => {
       writeRda(archive, { 'nested/example.txt': payload, 'nested/exampleXtxt': 'Should not match a literal path' }, flags, legacy);
       const files = JSON.parse(runToolSync(external, gameDataTool(version), ['list', '--source', archive, '--json'], { encoding: 'utf8' }));
       assert.deepStrictEqual(files.map((file: any) => file.path), ['nested/example.txt', 'nested/exampleXtxt']);
-      const target = readGameFileSync(external, version, archive, 'nested/example.txt', path.join(root, 'cache'));
-      assert.deepStrictEqual(fs.readFileSync(target), payload);
-      assert.strictEqual(readGameFileSync(external, version, archive, 'nested/example.txt', path.join(root, 'cache')), target);
+      const target = readGameFileSync(external, version, archive, 'nested/example.txt');
+      assert.deepStrictEqual(target, payload);
+      assert.deepStrictEqual(readGameFileSync(external, version, archive, 'nested/example.txt'), target);
+      assert.ok(!fs.existsSync(path.join(root, 'cache')));
       const output = path.join(root, 'extracted');
       runToolSync(external, gameDataTool(version), ['extract', '--source', archive, '--filter', 'nested/example.txt', '-o', output]);
       assert.deepStrictEqual(fs.readdirSync(path.join(output, 'nested')), ['example.txt']);
