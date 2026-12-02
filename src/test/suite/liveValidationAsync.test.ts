@@ -34,7 +34,7 @@ function harness(version = 7, configured = true, exists = true) {
       workspace: { getConfiguration: () => ({ get: () => 80 }) },
       languages: { createDiagnosticCollection: () => ({ set: (_uri: unknown, items: any[]) => published.push(items), delete() {} }) },
       ThemeColor: class {}, Range: class {}, DiagnosticSeverity: { Error: 0, Warning: 1 },
-      Diagnostic: class { constructor(public range: unknown, public message: string) {} }
+      Diagnostic: class { constructor(public range: unknown, public message: string, public severity: number) {} }
     }
   };
   vm.runInNewContext(fs.readFileSync(filename, 'utf8'), { exports, require: (name: string) => overrides[name] ?? localRequire(name) }, { filename });
@@ -42,6 +42,21 @@ function harness(version = 7, configured = true, exists = true) {
 }
 
 suite('asynchronous live validation', () => {
+  test('publishes analysis timeouts as warnings across the full first line', async () => {
+    const h = harness();
+    const line = h.doc.lineAt();
+    h.doc.lineAt = () => line;
+    h.target.resolve('/vanilla/assets.xml');
+    h.issues.resolve([{ error: false, code: 'modop-analysis-timeout', line: 0,
+      message: 'Live ModOp analysis timed out after 30 seconds.' }]);
+    await h.live.refresh({}, h.doc);
+    const [diagnostic] = h.published[0];
+    assert.strictEqual(diagnostic.code, 'modop-analysis-timeout');
+    assert.strictEqual(diagnostic.severity, 1);
+    assert.strictEqual(diagnostic.range, line.range);
+    assert.strictEqual(diagnostic.message, 'Live ModOp analysis timed out after 30 seconds.');
+  });
+
   for (const [version, game] of [[7, '1800'], [8, '117']] as const) {
     for (const configured of [false, true]) {
       test(`${game} missing ${configured ? 'target' : 'setting'} links to its own game settings (#61)`, async () => {

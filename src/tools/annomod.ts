@@ -103,6 +103,7 @@ function parseIssue(line: string): IIssue | undefined {
 
 export interface IIssue {
   error: boolean
+  code?: string
   message: string
   file: string
   line: number
@@ -170,13 +171,17 @@ function issuesFromOutput(patchFile: string, testerOutput: string, failure?: any
     .filter(removeNulls)
     .map(parseIssue)
     .filter(removeNulls);
-  if (failure && !issues.some(issue => issue.error)) {
-    logger.error(`Fetching issues for '${path.basename(patchFile)}' failed with exception`);
-    logger.error(failure.message);
+  const timedOut = failure && (failure.killed || failure.code === 'ETIMEDOUT');
+  if (failure && (timedOut || !issues.some(issue => issue.error))) {
+    if (!timedOut) {
+      logger.error(`Fetching issues for '${path.basename(patchFile)}' failed with exception`);
+      logger.error(failure.message);
+    }
     return [...issues, {
-      error: true,
+      error: !timedOut,
+      ...(timedOut ? { code: 'modop-analysis-timeout' } : {}),
       modOpType: 'Group',
-      message: failure.killed ? 'Live ModOp analysis exceeded its time limit or was cancelled.'
+      message: timedOut ? 'Live ModOp analysis timed out after 30 seconds.'
         : `Fetching issues for '${path.basename(patchFile)}' failed: ${failure.message ?? failure}`,
       file: patchFile,
       line: 0

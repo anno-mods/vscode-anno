@@ -100,7 +100,7 @@ async function runLiveValidation(context: vscode.ExtensionContext, doc: vscode.T
 
     for (const issue of issues.reverse()) {
       const line = doc.lineAt(Math.max(0, Math.min(issue.line, doc.lineCount - 1)));
-      const range = new vscode.Range(
+      const range = issue.code === 'modop-analysis-timeout' ? line.range : new vscode.Range(
         line.range.start.translate(0, line.text.length - line.text.trimLeft().length),
         line.range.end.translate(0, -(line.text.length - line.text.trimRight().length))
       );
@@ -120,10 +120,12 @@ async function runLiveValidation(context: vscode.ExtensionContext, doc: vscode.T
       if (issue.time === undefined) {
         var warning: boolean = issue.message.startsWith('No matching node');
         warning ||= issue.message.startsWith('Content \"');
+        warning ||= issue.code === 'modop-analysis-timeout';
 
         const diagnostic = new vscode.Diagnostic(range, issue.message,
           warning ? vscode.DiagnosticSeverity.Warning : vscode.DiagnosticSeverity.Error);
         diagnostic.source = 'anno';
+        diagnostic.code = issue.code;
         result.push(diagnostic);
       }
     }
