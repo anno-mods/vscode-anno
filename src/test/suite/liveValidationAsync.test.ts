@@ -54,7 +54,7 @@ suite('asynchronous live validation', () => {
     assert.deepStrictEqual(h.mainRequests.map(args => Array.from(args)), [['/mod', 5]]);
     assert.strictEqual(h.native[0][1], '/mod');
     assert.strictEqual(h.native[0][2], '/mod/data/config/game/assets.xml');
-    assert.strictEqual(h.native[0][3], 'data/config/game/assets.xml');
+    assert.strictEqual(h.native[0][3], path.join('data', 'config', 'game', 'assets.xml'));
     assert.strictEqual(h.published[0].length, 0);
   });
   test('publishes analysis timeouts as warnings across the full first line', async () => {
