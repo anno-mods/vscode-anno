@@ -30,19 +30,45 @@ suite('Marketplace release policy', () => {
         github: { event_name: scenario.event, ref: scenario.ref ?? 'refs/tags/v2.5.0',
           event: { action: scenario.action, release: { draft: scenario.draft ?? false, prerelease: scenario.prerelease ?? false } } },
         inputs: { publish_marketplace: scenario.manual ?? false },
+        needs: { metadata: { result: 'success' }, collect: { result: 'success' } },
+        always: () => true,
         startsWith: (value: string, prefix: string) => value.startsWith(prefix)
       };
       const publish = triggered && !!vm.runInNewContext(workflow.jobs['publish-marketplace'].if, context);
       assert.strictEqual(publish, scenario.publish ?? false);
-      const update = workflow.jobs.collect.steps.find((step: any) => step.name === 'Update stable GitHub release packages');
-      assert.strictEqual(triggered && !!vm.runInNewContext(update.if, context),
-        !!scenario.publish && scenario.event === 'release');
+      const download = workflow.jobs.collect.steps.find((step: any) => step.name === 'Download prepared release packages');
+      assert.strictEqual(triggered && !!vm.runInNewContext(download.if, context),
+        triggered && scenario.event === 'release');
       if (publish) {
         const expression = workflow.jobs.metadata.outputs.channel.slice(3, -2);
         assert.strictEqual(vm.runInNewContext(expression, context), scenario.event === 'release' ? 'release' : 'prerelease');
       }
     });
   }
+
+  test('stable releases validate uploaded assets without rebuilding any platform', () => {
+    const context = {
+      github: { event_name: 'release', ref: 'refs/tags/v2.6.0' },
+      needs: { metadata: { result: 'success' }, packages: { result: 'skipped' } },
+      always: () => true,
+      startsWith: (value: string, prefix: string) => value.startsWith(prefix)
+    };
+    assert.strictEqual(vm.runInNewContext(workflow.jobs.packages.if, context), false);
+    assert.strictEqual(vm.runInNewContext(workflow.jobs.collect.if, context), true);
+    context.needs.metadata.result = 'failure';
+    assert.strictEqual(vm.runInNewContext(workflow.jobs.collect.if, context), false);
+  });
+
+  test('manual Windows/Linux builds do not allocate a macOS runner', () => {
+    const expression = workflow.jobs.packages.strategy.matrix.include.trim().slice(3, -2);
+    const matrix = vm.runInNewContext(expression, {
+      inputs: { platforms: 'windows-linux' },
+      github: { event_name: 'workflow_dispatch', ref: 'refs/heads/release' },
+      startsWith: (value: string, prefix: string) => value.startsWith(prefix),
+      fromJSON: JSON.parse
+    });
+    assert.deepStrictEqual(matrix.map((entry: any) => entry.target), ['win32-x64', 'linux-x64']);
+  });
 
   for (const state of ['draft', 'published', 'missing', 'forbidden']) {
     test(`draft creation handles an existing ${state} release safely`, async () => {
