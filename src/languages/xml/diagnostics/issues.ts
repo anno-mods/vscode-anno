@@ -18,7 +18,8 @@ import * as modops from '../modops';
 import { ModRegistry } from '../../../data/modRegistry';
 
 export function getIssues(version: anno.GameVersion): IIssueDescription[] {
-  return version === anno.GameVersion.Anno7 ? issues7 : version === anno.GameVersion.Anno8 ? issues8 : [];
+  return version === anno.GameVersion.Anno7 ? issues7
+    : version === anno.GameVersion.Anno5 || version === anno.GameVersion.Anno8 ? issues8 : [];
 }
 
 export interface IIssueDescription {

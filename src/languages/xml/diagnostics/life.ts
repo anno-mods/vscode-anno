@@ -57,13 +57,14 @@ async function runLiveValidation(context: vscode.ExtensionContext, doc: vscode.T
   const documentVersion = doc.version;
 
   let modPath = anno.findModRoot(doc.fileName);
-  let mainAssetsXml = editorFormats.isAssetsXml(doc) ? anno.getAssetsXmlPath(modPath) : doc.fileName;
+  let version = anno.ModInfo.readVersion(modPath);
+  let mainAssetsXml = editorFormats.isAssetsXml(doc) ? anno.getAssetsXmlPath(modPath, version) : doc.fileName;
   if (!mainAssetsXml || !modPath) {
     modPath = path.dirname(doc.fileName);
     mainAssetsXml = doc.fileName;
+    version = anno.ModInfo.readVersion(modPath);
   }
 
-  const version = anno.ModInfo.readVersion(modPath);
   const modsFolder: string | undefined = editor.getModsFolder({ filePath: doc.uri.fsPath, version });
   const config = vscode.workspace.getConfiguration('anno', doc.uri);
   const warningThreshold: number = config.get('liveModopAnalysis.warningThreshold') ?? 0;

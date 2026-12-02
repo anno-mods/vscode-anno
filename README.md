@@ -23,7 +23,7 @@ Game settings use matching keys: `anno.117.gamePath`, `anno.117.modsFolder`, and
 `anno.117.autoGuid`, with `anno.1800.*` and `anno.2070.*` equivalents. Game paths
 accept installations, RDA archive folders, or extracted game data.
 
-Anno 2070 uses `"Anno": 5` in modinfo. Diffs currently use the 1800 engine.
+Anno 2070 uses `"Anno": 5` in modinfo. Diffs use the native 2070 adapter and share the 117 ModOp syntax.
 Build the updated local annomod reader for 2070 archives; see [native tool development](tools/docs/native-tools.md).
 
 On activation, the extension moves `anno.rdaFolder`, `anno.modsFolder`, and

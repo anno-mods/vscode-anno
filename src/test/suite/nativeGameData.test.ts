@@ -289,6 +289,22 @@ printf '%s' '{"tool":"annomod","gameDataVersion":2,"games":{"1800":{},"117":{}}}
         relative: 'data/base/config/export/assets.xml', extracted: false }), /requires an update/);
     } finally { fs.rmSync(root, { recursive: true, force: true }); }
   });
+  test('2070 requires its native adapter without rejecting compatible 1800 tools', function () {
+    if (process.platform === 'win32') { this.skip(); }
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'anno-2070-capabilities-'));
+    try {
+      const binary = path.join(root, 'annomod');
+      const write = (games: object) => fs.writeFileSync(binary, `#!/bin/sh\nprintf '%s' '${JSON.stringify({
+        tool: 'annomod', gameDataVersion: 2, targetVersion: 1, games
+      })}'\n`, { mode: 0o755 });
+      write({ '1800': {}, '117': {} });
+      assert.strictEqual(nativeGameDataAvailable(root, 7), true);
+      assert.strictEqual(nativeGameDataAvailable(root, 5), false);
+      assert.throws(() => requireNativeGameData(root, 5), /requires an update/);
+      write({ '1800': {}, '117': {}, '2070': { commands: ['patch', 'diff', 'show', 'build'] } });
+      assert.strictEqual(nativeGameDataAvailable(root, 5), true);
+    } finally { fs.rmSync(root, { recursive: true, force: true }); }
+  });
   test('missing tools are rejected for archive and extracted reads', async () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'anno-legacy-'));
     try {

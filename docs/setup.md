@@ -32,7 +32,7 @@ Keep extracted data separate from archives: when both are present, extracted dat
 Anno 117 defaults to `<Game Path>/mods/` for installations and archive roots.
 Set it explicitly for Anno 1800, Anno 2070, or extracted data.
 
-For Anno 2070, set `"Anno": 5` in `modinfo.json`. GUID and template suggestions use the 2070 exports; diffs and live ModOp analysis currently use the 1800 patch engine. Deploy copies the mod files to the configured folder; it does not create or install 2070 RDA replacements.
+For Anno 2070, set `"Anno": 5` in `modinfo.json`. GUID and template suggestions use the 2070 exports; diffs and live ModOp analysis use the native 2070 adapter with the same ModOp syntax as Anno 117. Deploy copies the mod files to the configured folder; it does not create or install 2070 RDA replacements.
 
 ## Completion and Validation
 

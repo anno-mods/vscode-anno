@@ -12,12 +12,12 @@ function load(relative: string, overrides: Record<string, unknown>) {
   return exports as any;
 }
 
-function harness() {
+function harness(version = 8) {
   let nodeInfo: any = {};
   let provider: any;
   let symbolRequests = 0;
   const symbols = new Map<string, { guid: string; name?: string; template?: string; baseAsset?: string }>([['1', { guid: '1', name: 'Bread', template: 'Product' }]]);
-  const modContext = { getForDocument: () => ({ version: 8 }) };
+  const modContext = { getForDocument: () => ({ version }) };
   const SymbolRegistry = { ensureLoaded: async () => {}, all() { symbolRequests++; return symbols; }, resolveTemplate() { throw new Error('Selector completion must resolve against its single source snapshot.'); }, resolve: (guid: string) => symbols.get(guid) };
   const context = load('../../languages/xml/assetContext', {
     '../../editor/modContext': modContext, '../../data/symbols': { SymbolRegistry }
@@ -29,7 +29,7 @@ function harness() {
     languages: { registerCompletionItemProvider(_selector: unknown, registered: any) { provider = registered; return { dispose() {} }; } }
   };
   const completion = load('../../languages/xml/autoComplete', {
-    vscode, './modops': { getTagInfos: () => ({}) }, '../../anno': { GameVersion: { Anno8: 8 } },
+    vscode, './modops': { getTagInfos: () => ({}) }, '../../anno': { GameVersion: { Anno5: 5, Anno8: 8 } },
     '../../anno/xml': { getPatchType: () => 'assets' }, '../../editor': {},
     '../../editor/text': { getAutoCompletePath: () => nodeInfo }, '../../editor/modContext': modContext,
     '../../data/symbols': { SymbolRegistry }, './assetContext': context,
@@ -51,6 +51,12 @@ function harness() {
 }
 
 suite('legacy completion stays structural or explicitly GUID-specific', () => {
+  test('offers short ModOp snippets for Anno 2070', async () => {
+    const h = harness(5);
+    const items = await h.complete('<ModOps>\n  <|\n</ModOps>', { isModOpLevel: true, type: 'freshOpen' });
+    assert.ok(items.some((item: any) => item.insertText?.value.startsWith('ModOp Replace=')));
+    assert.ok(items.some((item: any) => item.insertText?.value.startsWith('ModOp Merge=')));
+  });
   test('never falls back to all GUIDs after scalar opening tags without metadata', async () => {
     const h = harness();
     for (const field of ['Amount', 'Name', 'NewEngineScalar']) {

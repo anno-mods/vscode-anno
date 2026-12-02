@@ -169,6 +169,19 @@ suite('mixed-game XML analysis', () => {
     };
   }
 
+  test('Anno 2070 accepts the warehouse example short syntax and applies shared XPath checks', async () => {
+    const h = harness(GameVersion.Anno7);
+    await h.flush();
+    const document = h.document(GameVersion.Anno5, '<ModOps>\n  <ModOp Replace="@10035/Warehouse/Capacity">\n    <Capacity>80</Capacity>\n  </ModOp>\n</ModOps>');
+    await h.change(document);
+    await h.flush();
+    assert.strictEqual(h.result(document).gameVersion, GameVersion.Anno5);
+    assert.strictEqual(h.diagnostics(document).length, 0);
+    await h.change(document, '<ModOps><ModOp Replace="@10035/Values/Warehouse/Capacity"><Capacity>80</Capacity></ModOp></ModOps>');
+    await h.flush();
+    assert.ok(h.diagnostics(document).some(item => item.code === 'xpath-at-values'));
+  });
+
   for (const [active, background] of [[GameVersion.Anno7, GameVersion.Anno8], [GameVersion.Anno8, GameVersion.Anno7]]) {
     test(`uses Anno ${background} for background analysis while Anno ${active} is active`, async () => {
       const h = harness(active);

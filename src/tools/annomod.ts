@@ -1,4 +1,4 @@
-import { GameTarget, gameTargetArguments } from './gameTarget';
+import { GameTarget, gameTargetArguments, nativeGameArgument } from './gameTarget';
 import { requireNativeGameData } from './nativeGameData';
 import { runTool, runToolSync, ToolCancellation } from './runtime';
 import * as fs from 'fs';
@@ -17,7 +17,7 @@ export function init(asAbsolutePath: (relative: string) => string) {
 
 export function test(testFolder: string, modFolder: string, patchFile: string, tempFolder: string) {
   const version = anno.ModInfo.readVersion(modFolder);
-  const game = version === anno.GameVersion.Anno8 ? '117' : '1800';
+  const game = nativeGameArgument(version);
   requireNativeGameData(_asAbsolutePath('./external'), version);
   let result = true;
 
@@ -121,7 +121,7 @@ function issueRequest(vanillaXml: GameTarget, modPath: string, mainPatchFile: st
   const modInfo = anno.ModInfo.read(modPath);
   const root = modInfo ? [ '-m', modInfo.path ] : [];
   const version = modInfo?.game || anno.GameVersion.Auto;
-  const game = version === anno.GameVersion.Anno8 ? '117' : '1800';
+  const game = nativeGameArgument(version);
   requireNativeGameData(_asAbsolutePath('./external'), version);
 
   const prepatch = prepatchArguments(modInfo, modsFolder);
@@ -135,7 +135,7 @@ function issueRequest(vanillaXml: GameTarget, modPath: string, mainPatchFile: st
     ...prepatch,
     ...gameTargetArguments(vanillaXml),
     mainPatchFile], options: {
-    input: patchContent, encoding: 'utf8', cwd: modPath,
+    input: patchContent, encoding: 'utf8', includeStderr: true, cwd: modPath,
     maxBuffer: 20 * 1024 * 1024, timeout: 30000, killSignal: 'SIGKILL' as const
   } };
 }
@@ -204,7 +204,7 @@ export function diff(originalPath: GameTarget, patchContent: string, patchFilePa
   // TODO modInfo is usually already available, pass as argument
   const modInfo = anno.ModInfo.read(modPath);
   const version = modInfo?.game || anno.GameVersion.Auto;
-  const game = version === anno.GameVersion.Anno8 ? '117' : '1800';
+  const game = nativeGameArgument(version);
   requireNativeGameData(_asAbsolutePath('./external'), version);
 
   const prepatch = prepatchArguments(modInfo, modsFolder);
@@ -291,7 +291,7 @@ function _sameWhenMinimized(expectation: string, patched: string) {
 }
 
 export function show(guid: string|number, filePath: GameTarget, version: anno.GameVersion) {
-  const game = version === anno.GameVersion.Anno8 ? '117' : '1800';
+  const game = nativeGameArgument(version);
   requireNativeGameData(_asAbsolutePath('./external'), version);
 
   try {

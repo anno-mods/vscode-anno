@@ -1,5 +1,5 @@
 import * as fs from 'fs';
-import type { GameTarget } from './gameTarget';
+import { GameTarget, nativeGameArgument } from './gameTarget';
 import * as path from 'path';
 import { anno1800Archives, archiveSignature } from '../data/rdaIndex';
 import { resolveTool, runToolSync, Tool } from './runtime';
@@ -14,13 +14,15 @@ export function gameDataTool(version: number): Tool {
 function readCapabilities(external: string, version: number): Capabilities {
   try {
     const tool = gameDataTool(version), command = resolveTool(external, tool), stat = fs.statSync(command.file);
-    const key = JSON.stringify([command.file, stat.size, stat.mtimeMs]);
+    const key = JSON.stringify([command.file, stat.size, stat.mtimeMs, version]);
     const previous = capabilities.get(key);
     if (previous) { return previous; }
     let result: Capabilities = { available: false };
     try {
       const data = JSON.parse(runToolSync(external, tool, ['--capabilities'], { encoding: 'utf8', stdio: 'pipe', timeout: 5000 }));
-      result = { available: Boolean(data.tool === 'annomod' && data.gameDataVersion === 2 && data.targetVersion >= 1 && data.games?.['1800'] && data.games?.['117']) };
+      result = { available: Boolean(data.tool === 'annomod' && data.gameDataVersion === 2 && data.targetVersion >= 1
+        && data.games?.['1800'] && data.games?.['117'] && (version !== 5
+          || ['patch', 'diff', 'show'].every(command => data.games?.[nativeGameArgument(version)]?.commands?.includes(command)))) };
     } catch { /* Missing or invalid capability response. */ }
     capabilities.set(key, result);
     return result;

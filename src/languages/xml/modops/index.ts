@@ -22,7 +22,7 @@ export interface IModOpTagInfo {
 }
 
 export function getTagInfos(gameVersion: anno.GameVersion) {
-  if (gameVersion === anno.GameVersion.Anno8) {
+  if (gameVersion === anno.GameVersion.Anno5 || gameVersion === anno.GameVersion.Anno8) {
     return assets8 as Record<string, IModOpTagInfo>;
   }
   else {

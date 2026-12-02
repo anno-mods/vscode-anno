@@ -4,7 +4,7 @@ import * as os from 'os';
 import * as path from 'path';
 import * as vm from 'vm';
 import { createRequire } from 'module';
-import { resolveTool, tools } from '../../tools/runtime';
+import { resolveTool, runTool, runToolSync, tools } from '../../tools/runtime';
 
 suite('portable tool selection', () => {
   let root: string;
@@ -60,6 +60,19 @@ suite('portable tool selection', () => {
     });
     assert.strictEqual(exports.runToolSync(root, 'annomod', ['rdp', '--decode', '/source folder/example.rdp'], { encoding: 'utf8' }), 'converted');
     assert.deepStrictEqual(calls, [{ file: binary, args: ['rdp', '--decode', '/source folder/example.rdp'] }]);
+  });
+
+  test('captures stderr for diagnostic runs without mixing it into normal tool output', async function () {
+    if (process.platform === 'win32') { this.skip(); }
+    const binary = path.join(root, 'annomod');
+    fs.writeFileSync(binary, '#!/bin/sh\nprintf "payload"\nprintf "diagnostic" >&2\nexit "${1:-0}"\n', { mode: 0o755 });
+    assert.strictEqual(runToolSync(root, 'annomod', [], { encoding: 'utf8', stdio: 'pipe' }), 'payload');
+    assert.strictEqual(await runTool(root, 'annomod', []), 'payload');
+    const options = { encoding: 'utf8' as const, includeStderr: true };
+    assert.strictEqual(runToolSync(root, 'annomod', [], options), 'payload\ndiagnostic');
+    assert.strictEqual(await runTool(root, 'annomod', [], options), 'payload\ndiagnostic');
+    assert.throws(() => runToolSync(root, 'annomod', ['3'], options), (error: any) => error.stdout === 'payload\ndiagnostic');
+    await assert.rejects(runTool(root, 'annomod', ['3'], options), (error: any) => error.stdout === 'payload\ndiagnostic');
   });
 
 });

@@ -52,7 +52,7 @@ async function execute(job: GameDataJob): Promise<unknown> {
       const file = (relative: string) => execute({ type: 'file', relative, version: job.version, gamePath: job.gamePath,
         storage: job.storage, external: job.external, extracted: job.extracted }) as Promise<Uint8Array>;
       try {
-        // The native index currently knows only 117/1800 export layouts.
+        // The native 2070 adapter does not expose metadata indexing yet.
         if (job.version === 5) { throw new Error('Use the 2070 XML exports'); }
         database = JSON.parse(runToolSync(job.external, gameDataTool(job.version), [
           'index', job.version === 8 ? '117' : '1800', '--source', job.gamePath, '-o', '-'

@@ -46,7 +46,7 @@ suite('annomod game selection', () => {
     for (const game of [GameVersion.Anno5, GameVersion.Anno7, GameVersion.Anno8]) {
       test(`all commands select the correct game for game ${game} on ${platform}`, () => {
         const calls: { binary: string; args: string[] }[] = [];
-        const gameName = game === GameVersion.Anno8 ? '117' : '1800';
+        const gameName = game === GameVersion.Anno5 ? '2070' : game === GameVersion.Anno8 ? '117' : '1800';
         const modPath = path.join(root, 'mod');
         const tempPath = path.join(root, 'cache');
         const testPath = path.join(root, 'tests');
