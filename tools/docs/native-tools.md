@@ -23,6 +23,8 @@ selects an exact release; the checked-in default pins the compatible toolset.
 `tools/fetch_build_tools.py` is vendored unchanged from anno-mod-loader;
 see `tools/fetch_build_tools.UPSTREAM` when updating it.
 
+Anno 2070 archive access requires the updated reader in the adjacent annomod checkout (empty legacy blocks and checksum-file handling). Build it locally until those changes are included in a release.
+
 For local annomod development, explicitly build the adjacent checkout:
 
 ```sh

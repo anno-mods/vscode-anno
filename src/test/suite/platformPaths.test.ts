@@ -7,6 +7,7 @@ import { isAnno117ArchivePath, isAnno117Installation, isExtractedAnno117Path, pa
 
 suite('portable game paths', () => {
   for (const [version, assets, texts] of [
+    [GameVersion.Anno5, 'data/config/game', 'data/config/gui'],
     [GameVersion.Anno7, 'data/config/export/main/asset', 'data/config/gui'],
     [GameVersion.Anno8, 'data/base/config/export', 'data/base/config/gui']
   ] as const) {

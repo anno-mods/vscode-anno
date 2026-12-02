@@ -117,6 +117,7 @@ suite('mixed-game XML analysis', () => {
     const editor = {
       ModContext: modContext,
       isActive: () => modContext.getVersion() !== GameVersion.Auto,
+      getGamePath() { return undefined; },
       getModsFolder(options: any) { modFolderRequests.push(options); }
     };
     const issues = load('../../languages/xml/diagnostics/issues', {

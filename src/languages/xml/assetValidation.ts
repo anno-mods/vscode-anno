@@ -239,7 +239,7 @@ export function activate(context: vscode.ExtensionContext) {
       if (/modinfo\.jsonc?$/.test(document.fileName)) { vscode.workspace.textDocuments.forEach(invalidate); }
     }),
     vscode.workspace.onDidChangeConfiguration(event => {
-      if (['anno.1800.gamePath', 'anno.1800.modsFolder', 'anno.rdaFolder', 'anno.117.gamePath', 'anno.modsFolder', 'anno.117.modsFolder'].some(setting => event.affectsConfiguration(setting))) {
+      if (['anno.2070.gamePath', 'anno.2070.modsFolder', 'anno.1800.gamePath', 'anno.1800.modsFolder', 'anno.rdaFolder', 'anno.117.gamePath', 'anno.modsFolder', 'anno.117.modsFolder'].some(setting => event.affectsConfiguration(setting))) {
         vscode.workspace.textDocuments.forEach(invalidate);
       }
     }),

@@ -266,7 +266,7 @@ function subscribeToDocumentChanges(context: vscode.ExtensionContext): void {
       vscode.workspace.textDocuments.forEach(refreshCustomAssets);
     }),
     vscode.workspace.onDidChangeConfiguration(event => {
-      if (['anno.1800.gamePath', 'anno.1800.modsFolder', 'anno.rdaFolder', 'anno.117.gamePath', 'anno.modsFolder', 'anno.117.modsFolder'].some(setting => event.affectsConfiguration(setting))) {
+      if (['anno.2070.gamePath', 'anno.2070.modsFolder', 'anno.1800.gamePath', 'anno.1800.modsFolder', 'anno.rdaFolder', 'anno.117.gamePath', 'anno.modsFolder', 'anno.117.modsFolder'].some(setting => event.affectsConfiguration(setting))) {
         vscode.workspace.textDocuments.forEach(refreshCustomAssets);
       }
     }),
@@ -348,8 +348,9 @@ async function provideHover(document: vscode.TextDocument, position: vscode.Posi
       name = [ `GUID ${guid} not found in the current game or loaded mods.` ];
     }
     const game = editor.ModContext.getForDocument(document).version === GameVersion.Anno8 ? '117' : '1800';
-    const range = resolveGuidRange(guid, game);
-    const safe = (namedGuid || range.length > 0) ? [] : resolveSafeRange(guid, game);
+    const is2070 = editor.ModContext.getForDocument(document).version === GameVersion.Anno5;
+    const range = is2070 ? [] : resolveGuidRange(guid, game);
+    const safe = (is2070 || namedGuid || range.length > 0) ? [] : resolveSafeRange(guid, game);
 
     return {
       contents: [ ...name, ...range, ...safe ]

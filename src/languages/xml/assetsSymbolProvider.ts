@@ -11,8 +11,8 @@ import { SymbolRegistry } from '../../data/symbols';
 const vanillaAssetContentProvider = new (class implements vscode.TextDocumentContentProvider {
   provideTextDocumentContent(uri: vscode.Uri): string {
 
-    const version = uri.scheme === 'annoasset8' ? anno.GameVersion.Anno8 : anno.GameVersion.Anno7;
-    const vanillaPath = rda.getAssetsXml(version);
+    const version = uri.scheme === 'annoasset5' ? anno.GameVersion.Anno5 : uri.scheme === 'annoasset8' ? anno.GameVersion.Anno8 : anno.GameVersion.Anno7;
+    const vanillaPath = version === anno.GameVersion.Anno5 && uri.query ? rda.getTarget(uri.query, version) : rda.getAssetsXml(version);
     if (!vanillaPath) {
       const msg = `assets.xml not found`;
       vscode.window.showErrorMessage(msg);
@@ -63,7 +63,7 @@ function getLocationFromSymbol(symbol: IAsset, version: anno.GameVersion) {
   }
   else {
     const versionNumber = version.toString();
-    return new vscode.Location(vscode.Uri.from({ scheme: "annoasset" + versionNumber, path: guidNamed(symbol) }), new vscode.Position(0, 0));
+    return new vscode.Location(vscode.Uri.from({ scheme: "annoasset" + versionNumber, path: guidNamed(symbol), query: symbol.vanillaFile }), new vscode.Position(0, 0));
   }
 }
 
@@ -131,6 +131,7 @@ export function activate(context: vscode.ExtensionContext) {
     const selector: vscode.DocumentSelector = [
       { language: 'anno-xml', scheme: 'file' },
       { language: 'xml', scheme: 'file', pattern: ASSETS_FILENAME_PATTERN },
+      { language: 'anno-xml', scheme: 'annoasset5' },
       { language: 'anno-xml', scheme: 'annoasset8' },
       { language: 'anno-xml', scheme: 'annoasset7' },
       { language: 'anno-xml', scheme: 'annodiff' }
@@ -146,6 +147,7 @@ export function activate(context: vscode.ExtensionContext) {
         selector,
         new DefinitionProvider())));
 
+  vscode.workspace.registerTextDocumentContentProvider("annoasset5", vanillaAssetContentProvider);
   vscode.workspace.registerTextDocumentContentProvider("annoasset7", vanillaAssetContentProvider);
   vscode.workspace.registerTextDocumentContentProvider("annoasset8", vanillaAssetContentProvider);
 
@@ -154,7 +156,7 @@ export function activate(context: vscode.ExtensionContext) {
 
   modContext.onCheckDocumentContext(document => {
     if (document.uri.scheme.startsWith('annoasset')) {
-      const version = document.uri.scheme === 'annoasset8' ? anno.GameVersion.Anno8 : anno.GameVersion.Anno7;
+      const version = document.uri.scheme === 'annoasset5' ? anno.GameVersion.Anno5 : document.uri.scheme === 'annoasset8' ? anno.GameVersion.Anno8 : anno.GameVersion.Anno7;
       return new modContext.ModContext(document, version);
     }
   });

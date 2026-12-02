@@ -8,11 +8,13 @@ Open Settings and search for `anno`. Each game has its own settings:
 | --- | --- | --- |
 | Anno 117 | `anno.117.gamePath` | `anno.117.modsFolder` |
 | Anno 1800 | `anno.1800.gamePath` | `anno.1800.modsFolder` |
+| Anno 2070 | `anno.2070.gamePath` | `anno.2070.modsFolder` |
 
 **Game Path** can point to your game installation, an RDA archive folder, or extracted game data.
 
 - **Anno 117:** an installation or archive root contains `maindata/config.rda` and any `maindata/zz_patchfiles_*.rda` files.
 - **Anno 1800:** use the installation containing `maindata/data*.rda`, or a folder of selected `.rda` files.
+- **Anno 2070:** use the installation or an archive folder containing `Data1.rda`, the latest configuration patch (`patch8.rda`), expansion archives, and English language archives.
 
 For example: `C:\Program Files (x86)\Ubisoft\Ubisoft Game Launcher\games\Anno 1800`.
 
@@ -22,19 +24,22 @@ For extracted data, select the folder containing `data/`, with assets at:
 | --- | --- |
 | Anno 117 | `data/base/config/export/assets.xml` |
 | Anno 1800 | `data/config/export/main/asset/assets.xml` |
+| Anno 2070 | `data/config/game/assets.xml` |
 
 Keep extracted data separate from archives: when both are present, extracted data takes precedence.
 
 **Mods Folder** is used for deployment and dependency lookup.
 Anno 117 defaults to `<Game Path>/mods/` for installations and archive roots.
-Set it explicitly for Anno 1800 or extracted data.
+Set it explicitly for Anno 1800, Anno 2070, or extracted data.
+
+For Anno 2070, set `"Anno": 5` in `modinfo.json`. GUID and template suggestions use the 2070 exports; diffs and live ModOp analysis currently use the 1800 patch engine. Deploy copies the mod files to the configured folder; it does not create or install 2070 RDA replacements.
 
 ## Completion and Validation
 
 Opening a mod workspace configures these features automatically:
 
 - JSON completion and validation for `modinfo.json` and `modinfo.jsonc`.
-- **Anno ModOps XML** mode for both games' configuration paths and `*.include.xml` files.
+- **Anno ModOps XML** mode for the supported games' configuration paths and `*.include.xml` files.
 
 The game path is required for template and GUID suggestions. Red Hat XML and XSD files are not required.
 

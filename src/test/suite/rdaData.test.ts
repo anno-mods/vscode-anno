@@ -77,6 +77,35 @@ suite('game data routing', () => {
     }
   });
 
+  test('routes 2070 main, DLC, include and binary targets without the 1800 layout', () => {
+    const { rda, calls } = harness(), mod = path.join(root, 'mod');
+    for (const [file, expected] of [
+      ['modinfo.json', 'data/config/game/assets.xml'],
+      ['data/config/game/assets.xml', 'data/config/game/assets.xml'],
+      ['data/config/dlc_01/assets.xml', 'data/config/dlc_01/assets.xml'],
+      ['data/config/game/templates.xml', 'data/config/game/templates.xml'],
+      ['data/fragments/part.include.xml', 'data/config/game/assets.xml'],
+      ['data/graphics/test.cfg.xml', 'data/graphics/test.cfg']
+    ]) {
+      rda.getPatchTarget(path.join(mod, file), GameVersion.Anno5, mod);
+      assert.strictEqual(calls[calls.length - 1].relative, expected);
+      assert.strictEqual(calls[calls.length - 1].version, 5);
+    }
+  });
+
+  test('invalidates extracted 2070 data when linked exports or localization change', () => {
+    const { rda } = harness(true);
+    const asset = path.join(root, 'data/config/game/assets.xml');
+    const text = path.join(root, 'data/loca/eng/txt/interface.txt');
+    fs.mkdirSync(path.dirname(asset), { recursive: true }); fs.writeFileSync(asset, '<AssetList/>');
+    const first = rda.sourceRevision(GameVersion.Anno5);
+    fs.mkdirSync(path.dirname(text), { recursive: true }); fs.writeFileSync(text, '123=City');
+    const second = rda.sourceRevision(GameVersion.Anno5);
+    assert.notStrictEqual(first, second);
+    fs.writeFileSync(text, '123=Changed City');
+    assert.notStrictEqual(second, rda.sourceRevision(GameVersion.Anno5));
+  });
+
   test('resolves generic XML and binary XML patches relative to the mod root (#60)', () => {
     const { rda, calls } = harness();
     const mod = path.join(root, 'mod');

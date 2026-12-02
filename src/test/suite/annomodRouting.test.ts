@@ -14,7 +14,7 @@ suite('annomod game selection', () => {
   teardown(() => { fs.rmSync(root, { recursive: true, force: true }); });
 
   for (const platform of ['win32', 'darwin', 'linux']) {
-    for (const game of [GameVersion.Anno7, GameVersion.Anno8]) {
+    for (const game of [GameVersion.Anno5, GameVersion.Anno7, GameVersion.Anno8]) {
       test(`all commands select the correct game for game ${game} on ${platform}`, () => {
         const calls: { binary: string; args: string[] }[] = [];
         const gameName = game === GameVersion.Anno8 ? '117' : '1800';

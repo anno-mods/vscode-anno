@@ -22,6 +22,8 @@ export interface IAsset {
     line: number;
   }
   baseAsset?: string;
+  /** Game-relative export containing this vanilla asset (2070 splits DLC groups). */
+  vanillaFile?: string;
   /** Serialized properties augment template defaults for capability filtering. */
   properties?: string[];
   /** A mod patch may change this asset's effective property capabilities. */

@@ -32,7 +32,7 @@ suite('dependency bundles', () => {
     return modinfo.game === GameVersion.Anno8 ? modinfo.getJson().Dependencies.Require : modinfo.getJson().ModDependencies;
   }
 
-  for (const game of [GameVersion.Anno7, GameVersion.Anno8]) {
+  for (const game of [GameVersion.Anno5, GameVersion.Anno7, GameVersion.Anno8]) {
     test(`Anno ${game}: bundles URL dependencies and resolves their IDs`, () => {
       const url = 'https://example.com/v1/shared-resources.zip';
       const modinfo = read(game, [url, 'existing-mod']);

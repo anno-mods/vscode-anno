@@ -11,6 +11,7 @@ import * as editorFormats from '../../../editor/formats';
 
 export const GAME_PATH_117 = 'anno.117.gamePath';
 export const GAME_PATH_1800 = 'anno.1800.gamePath';
+export const GAME_PATH_2070 = 'anno.2070.gamePath';
 
 const pending = new Map<string, vscode.CancellationTokenSource>();
 
@@ -72,7 +73,7 @@ async function runLiveValidation(context: vscode.ExtensionContext, doc: vscode.T
     const diagnostic = new vscode.Diagnostic(doc.lineAt(0).range,
       `Path \`anno.${editor.getGamePathSetting({ uri: doc.uri, version })}\` is not configured. Please check your settings.`,
       vscode.DiagnosticSeverity.Warning);
-    diagnostic.code = version === anno.GameVersion.Anno8 ? GAME_PATH_117 : GAME_PATH_1800;
+    diagnostic.code = version === anno.GameVersion.Anno5 ? GAME_PATH_2070 : version === anno.GameVersion.Anno8 ? GAME_PATH_117 : GAME_PATH_1800;
     diagnostic.source = 'anno';
     result.push(diagnostic);
     return [];
@@ -84,7 +85,7 @@ async function runLiveValidation(context: vscode.ExtensionContext, doc: vscode.T
     const diagnostic = new vscode.Diagnostic(doc.lineAt(0).range,
       `Patch target not found. Please check your game path settings and content.\n${describeGameTarget(vanillaXml)}`,
       vscode.DiagnosticSeverity.Warning);
-    diagnostic.code = version === anno.GameVersion.Anno8 ? GAME_PATH_117 : GAME_PATH_1800;
+    diagnostic.code = version === anno.GameVersion.Anno5 ? GAME_PATH_2070 : version === anno.GameVersion.Anno8 ? GAME_PATH_117 : GAME_PATH_1800;
     diagnostic.source = 'anno';
     result.push(diagnostic);
     return [];

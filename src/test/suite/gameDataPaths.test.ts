@@ -46,6 +46,23 @@ suite('document game data paths', () => {
     assert.strictEqual(GamePaths.getGamePathSetting({ version: GameVersion.Anno7 }), '1800.gamePath');
   });
 
+  test('uses separate 2070 settings for extracted data and archive folders', () => {
+    const { configs, GamePaths } = contexts();
+    const extracted = path.join(root, '2070-extracted'), archives = path.join(root, '2070-archives');
+    fs.mkdirSync(path.join(extracted, 'data/config/game'), { recursive: true });
+    fs.writeFileSync(path.join(extracted, 'data/config/game/assets.xml'), '<AssetList/>');
+    writeRda(path.join(archives, 'maindata/patch8.rda'), ['data/config/game/assets.xml']);
+    for (const folder of [extracted, archives]) {
+      configs.set('2070.xml', { '2070.gamePath': folder, '2070.modsFolder': path.join(root, 'mods2070'), '1800.gamePath': '/wrong' });
+      const options = { filePath: '2070.xml', version: GameVersion.Anno5 };
+      assert.strictEqual(GamePaths.getGamePath(options), folder);
+      assert.strictEqual(GamePaths.ensureGamePath(options), true);
+      assert.strictEqual(GamePaths.isGamePathExtracted(options), folder === extracted);
+      assert.strictEqual(GamePaths.getModsFolder(options), path.join(root, 'mods2070'));
+      assert.strictEqual(GamePaths.getGamePathSetting(options), '2070.gamePath');
+    }
+  });
+
   test('does not reuse extracted/archive status from another game installation', () => {
     const { configs, GamePaths } = contexts();
     const extracted = path.join(root, 'extracted');

@@ -10,11 +10,14 @@ const languagePatterns = [
   '**/*.include.xml'
 ];
 const legacySchema = /^https:\/\/raw\.githubusercontent\.com\/anno-mods\/vscode-anno(?:-modding-tools)?\/main\/generated\/assets\.xsd$/;
+const remoteModinfoSchema = /^https:\/\/raw\.githubusercontent\.com\/anno-mods\/vscode-anno(?:-modding-tools)?\/main\/languages\/modinfo-schema\.json$/;
+const installedModinfoSchema = /\/jakobharder\.anno-modding-tools-[^/]+\/languages\/modinfo-schema\.json$/i;
 const legacyPatterns = new Set(['data/config/{engine,export,game,gui}/**/*.xml', '{assets*,*.include}.xml']);
 const pending = new Map<string, Promise<void>>();
+let modinfoSchemaUrl: string;
 
 /** Migrate extension-owned settings while preserving unrelated schemas and overrides. */
-export function migrateSettings(content: string, languageMode: boolean, modinfoSchema: boolean): string {
+export function migrateSettings(content: string, languageMode: boolean, modinfoSchema: boolean, schemaUrl: string): string {
   const errors: jsonc.ParseError[] = [];
   const settings = jsonc.parse(content, errors, { allowTrailingComma: true }) ?? {};
   if (errors.length || typeof settings !== 'object' || Array.isArray(settings)) {
@@ -41,6 +44,12 @@ export function migrateSettings(content: string, languageMode: boolean, modinfoS
   }
   if (modinfoSchema) {
     const schemas: any[] = Array.isArray(settings['json.schemas']) ? settings['json.schemas'] : [];
+    for (let index = 0; index < schemas.length; index++) {
+      const url = schemas[index]?.url;
+      if (typeof url === 'string' && url !== schemaUrl && (remoteModinfoSchema.test(url) || installedModinfoSchema.test(url))) {
+        edits.push({ path: ['json.schemas', index, 'url'], value: schemaUrl });
+      }
+    }
     const index = schemas.findIndex(entry => Array.isArray(entry.fileMatch) && entry.fileMatch.includes('/modinfo.json'));
     const existing = schemas[index];
     if (existing && !existing.fileMatch.includes('/modinfo.jsonc')) {
@@ -48,7 +57,7 @@ export function migrateSettings(content: string, languageMode: boolean, modinfoS
     }
     else if (!existing) {
       edits.push({ path: ['json.schemas', -1], value: { fileMatch: ['/modinfo.json', '/modinfo.jsonc'],
-        url: 'https://raw.githubusercontent.com/anno-mods/vscode-anno/main/languages/modinfo-schema.json' } });
+        url: schemaUrl } });
     }
   }
   for (const edit of edits) {
@@ -59,6 +68,7 @@ export function migrateSettings(content: string, languageMode: boolean, modinfoS
 }
 
 export function activate(context: vscode.ExtensionContext) {
+  modinfoSchemaUrl = vscode.Uri.file(context.asAbsolutePath('languages/modinfo-schema.json')).toString();
   context.subscriptions.push(
     vscode.workspace.onDidCreateFiles(e => {
       for (const file of e.files) { if (anno.isModinfoFile(file.fsPath)) { void refreshFolderSchemas(file); } }
@@ -93,7 +103,7 @@ export async function refreshFolderSchemas(scopeUri: vscode.Uri): Promise<void> 
       const target = path.join(folder.uri.fsPath, '.vscode', 'settings.json');
       const original = fs.existsSync(target) ? fs.readFileSync(target, 'utf8') : '{}\n';
       const updated = migrateSettings(original, config.get<boolean>('workspaceCustomXmlLanguage') ?? true,
-        config.get<boolean>('workspaceSchemas') ?? true);
+        config.get<boolean>('workspaceSchemas') ?? true, modinfoSchemaUrl);
       if (updated !== original) {
         fs.mkdirSync(path.dirname(target), { recursive: true });
         fs.writeFileSync(target, updated, 'utf8');

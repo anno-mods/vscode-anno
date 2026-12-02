@@ -1,7 +1,7 @@
 {
 	"name": "anno-modding-tools",
 	"displayName": "Anno Modding Tools",
-	"description": "Tools to create mods for Anno 1800 and Anno 117: Pax Romana.",
+	"description": "Tools to create mods for Anno 2070, Anno 1800 and Anno 117: Pax Romana.",
 	"version": "2.5.0",
 	"publisher": "JakobHarder",
 	"repository": {
@@ -444,7 +444,7 @@
 					"anno.workspaceCustomXmlLanguage": {
 						"type": "boolean",
 						"default": true,
-						"markdownDescription": "Enable `Anno ModOps XML` for template-aware completion, validation and Anno specific editing in both games. Red Hat XML is not required.\n\nThis writes to your workspace folder settings (`.vscode/settings.json`) when you open a workspace containing `modinfo.json` files.\n\n- `files.associations` entry for `assets*.xml`, `texts_*.xml` and `*.include.xml`.",
+						"markdownDescription": "Enable `Anno ModOps XML` for template-aware completion, validation and Anno specific editing in the supported games. Red Hat XML is not required.\n\nThis writes to your workspace folder settings (`.vscode/settings.json`) when you open a workspace containing `modinfo.json` files.\n\n- `files.associations` entry for `assets*.xml`, `texts_*.xml` and `*.include.xml`.",
 						"scope": "resource"
 					},
 					"anno.workspaceSchemas": {
@@ -555,6 +555,27 @@
 						"markdownDescription": "Path to your Anno 1800 installation, a folder containing `.rda` archives, or extracted game data. E.g. *'C:\\Program Files (x86)\\Ubisoft\\Ubisoft Game Launcher\\games\\Anno 1800'*.",
 						"scope": "window",
 						"markdownDeprecationMessage": "Use `#anno.1800.gamePath#` instead."
+					}
+				}
+			},
+			{
+				"title": "Anno 2070",
+				"properties": {
+					"anno.2070.gamePath": {
+						"type": "string",
+						"markdownDescription": "Path to your Anno 2070 installation, a folder containing `.rda` archives, or extracted game data.",
+						"scope": "window"
+					},
+					"anno.2070.modsFolder": {
+						"type": "string",
+						"markdownDescription": "Path to your Anno 2070 mods folder for dependency lookup.",
+						"scope": "window"
+					},
+					"anno.2070.autoGuid": {
+						"type": "number",
+						"minimum": 0,
+						"markdownDescription": "Use automatically increasing GUIDs. Enter the next free number.",
+						"scope": "resource"
 					}
 				}
 			}

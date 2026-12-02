@@ -41,7 +41,8 @@ export class AddTemplateCommands {
 
     const result = await vscode.window.showQuickPick([
       { label: 'Anno 117' },
-      { label: 'Anno 1800' }
+      { label: 'Anno 1800' },
+      { label: 'Anno 2070' }
     ], {
       title: 'For which Anno game?',
       placeHolder: ''
@@ -50,7 +51,7 @@ export class AddTemplateCommands {
       return;
     }
 
-    version = result.label === 'Anno 117' ? anno.GameVersion.Anno8 : anno.GameVersion.Anno7;
+    version = result.label === 'Anno 2070' ? anno.GameVersion.Anno5 : result.label === 'Anno 117' ? anno.GameVersion.Anno8 : anno.GameVersion.Anno7;
 
     modid = await vscode.window.showInputBox({
       prompt: 'Enter ModID',
@@ -102,13 +103,13 @@ export class AddTemplateCommands {
   "CreatorContact": ""
 }`);
     }
-    else if (version === anno.GameVersion.Anno7) {
-      files = fsutils.copyFolderNoOverwrite(path.join(AddTemplateCommands._templatesPath, 'anno1800'), root);
+    else if (version === anno.GameVersion.Anno7 || version === anno.GameVersion.Anno5) {
+      files = fsutils.copyFolderNoOverwrite(path.join(AddTemplateCommands._templatesPath, version === anno.GameVersion.Anno5 ? 'anno2070' : 'anno1800'), root);
 
       AddTemplateCommands.addFile(modinfoPath, `{
   "ModID": "${modid}",
   "Version": "1.0.0",
-  "Anno": 7,
+  "Anno": ${version},
   "ModName": {
     "English": "${beautifyModName(modid)}"
   },

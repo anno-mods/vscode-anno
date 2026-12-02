@@ -7,7 +7,7 @@ import { resolveTool, runToolSync, Tool } from './runtime';
 interface Capabilities { available: boolean; }
 const capabilities = new Map<string, Capabilities>();
 export function gameDataTool(version: number): Tool {
-  if (version !== 7 && version !== 8) { throw new Error(`Unsupported game version: ${version}`); }
+  if (version !== 5 && version !== 7 && version !== 8) { throw new Error(`Unsupported game version: ${version}`); }
   return 'annomod';
 }
 

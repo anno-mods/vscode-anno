@@ -16,8 +16,9 @@ export function init(asAbsolutePath: (relative: string) => string) {
 }
 
 export function test(testFolder: string, modFolder: string, patchFile: string, tempFolder: string) {
-  const game = anno.ModInfo.readVersion(modFolder) === anno.GameVersion.Anno8 ? '117' : '1800';
-  requireNativeGameData(_asAbsolutePath('./external'), game === '117' ? 8 : 7);
+  const version = anno.ModInfo.readVersion(modFolder);
+  const game = version === anno.GameVersion.Anno8 ? '117' : '1800';
+  requireNativeGameData(_asAbsolutePath('./external'), version);
   let result = true;
 
   const inputFiles = glob.sync('**/*-input.xml', { cwd: testFolder, nodir: true });
@@ -120,7 +121,7 @@ function issueRequest(vanillaXml: GameTarget, modPath: string, mainPatchFile: st
   const root = modInfo ? [ '-m', modInfo.path ] : [];
   const version = modInfo?.game || anno.GameVersion.Auto;
   const game = version === anno.GameVersion.Anno8 ? '117' : '1800';
-  requireNativeGameData(_asAbsolutePath('./external'), game === '117' ? 8 : 7);
+  requireNativeGameData(_asAbsolutePath('./external'), version);
 
   const prepatch = prepatchArguments(modInfo, modsFolder);
 
@@ -199,7 +200,7 @@ export function diff(originalPath: GameTarget, patchContent: string, patchFilePa
   const modInfo = anno.ModInfo.read(modPath);
   const version = modInfo?.game || anno.GameVersion.Auto;
   const game = version === anno.GameVersion.Anno8 ? '117' : '1800';
-  requireNativeGameData(_asAbsolutePath('./external'), game === '117' ? 8 : 7);
+  requireNativeGameData(_asAbsolutePath('./external'), version);
 
   const prepatch = prepatchArguments(modInfo, modsFolder);
 
@@ -286,7 +287,7 @@ function _sameWhenMinimized(expectation: string, patched: string) {
 
 export function show(guid: string|number, filePath: GameTarget, version: anno.GameVersion) {
   const game = version === anno.GameVersion.Anno8 ? '117' : '1800';
-  requireNativeGameData(_asAbsolutePath('./external'), game === '117' ? 8 : 7);
+  requireNativeGameData(_asAbsolutePath('./external'), version);
 
   try {
     const res = runToolSync(_asAbsolutePath('./external'), 'annomod', ['show', game, ...gameTargetArguments(filePath), guid.toString()]);
