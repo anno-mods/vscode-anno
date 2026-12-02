@@ -114,12 +114,13 @@ export async function getAssetMetadata(document: vscode.TextDocument): Promise<A
   const orderedPaths = new Set(dependencies.map(dependency => dependency.path));
   const unorderedTemplates = ModRegistry.resolveDependencies(mod).mods.some(dependency =>
     !orderedPaths.has(dependency.path) && fs.existsSync(path.join(dependency.path, relativePath)));
-  return effectiveTemplateMetadata(metadata, { modRoot: mod.path, dependencies: dependencies.map(dependency => dependency.path),
+  const effective = await effectiveTemplateMetadata(metadata, { modRoot: mod.path, dependencies: dependencies.map(dependency => dependency.path),
     dependenciesUncertain: unorderedTemplates || required.missing.length > 0, version: context.version, relativePath,
     sourceSignature: metadataSourceSignature(editor.getGamePath({ version: context.version, filePath: document.uri.fsPath }) ?? '',
       context.version, editor.isGamePathExtracted({ version: context.version, filePath: document.uri.fsPath })),
     original: () => rda.getTargetAsync(relativePath, context.version, document.uri.fsPath), external: externalFolder,
     storage: storageFolder, documents: vscode.workspace.textDocuments, changed: () => changed.fire(document) });
+  return required.missing.length ? { ...effective, unresolvedDependencies: required.missing } : effective;
 }
 
 export function activate(context: vscode.ExtensionContext): void {
