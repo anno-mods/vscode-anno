@@ -4,10 +4,12 @@
 
 - Added Anno 2070 game paths, asset and template lookup, completion, validation and diffs (`"Anno": 5`)
 - Added Anno 117 ModOp syntax for Anno 2070, including short ModOps and `@GUID` paths
-- Updated native tools to annomod 3.1.0, with native 2070 patching and live timings
+- Updated native tools to annomod 3.1.1, with native 2070 patching and live timings
 - Bundled the modinfo schema and fixed stale schema mappings rejecting `"Anno": 5`
 - Clarified missing dependency and template warnings, with full-line highlights
 - Report live analysis failures and timeouts in Problems
+- Accept empty 2070 mods and keep mod diagnostics separate from command failures
+- Add a starter Group and ModOp reference to the 2070 template
 
 ## 2.5
 
