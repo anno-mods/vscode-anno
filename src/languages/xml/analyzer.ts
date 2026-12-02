@@ -213,7 +213,7 @@ export function activate(context: vscode.ExtensionContext) {
 
   vscode.workspace.onDidChangeConfiguration(event => {
     const affectsLiveValidation = (document: vscode.TextDocument) => [
-      'anno.liveModopAnalysis', 'anno.1800.gamePath', 'anno.1800.modsFolder', 'anno.rdaFolder', 'anno.modsFolder',
+      'anno.liveModopAnalysis', 'anno.2070.gamePath', 'anno.2070.modsFolder', 'anno.1800.gamePath', 'anno.1800.modsFolder', 'anno.rdaFolder', 'anno.modsFolder',
       'anno.117.gamePath', 'anno.117.modsFolder'
     ].some(setting => event.affectsConfiguration(setting, document.uri));
     for (const document of vscode.workspace.textDocuments) {

@@ -33,6 +33,8 @@ export interface AssetMetadata {
   datasets: Map<string, string[]>;
   /** Mod template patches could not be evaluated precisely. */
   templatesUncertain?: boolean;
+  /** Declared dependencies unavailable in this mod's scope. */
+  unresolvedDependencies?: string[];
 }
 
 function children(node: xmldoc.XmlElement): xmldoc.XmlElement[] {

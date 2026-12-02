@@ -13,9 +13,12 @@ export * from './gameVersion';
 
 export const ANNO7_ASSETS_PATH = "data/config/export/main/asset";
 export const ANNO8_ASSETS_PATH = "data/base/config/export";
+export const ANNO5_ASSETS_PATH = "data/config/game";
 
 export function getAssetsXmlPath(modPath: string, version: GameVersion = GameVersion.Auto) {
   let filePath;
+
+  if (version === GameVersion.Anno5) { return path.join(modPath, ANNO5_ASSETS_PATH, 'assets.xml'); }
 
   if (version === undefined) {
     // fallback to Anno7 since those modinfos did not have a version yet

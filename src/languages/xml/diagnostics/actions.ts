@@ -35,7 +35,7 @@ export class AssetsCodeActionProvider implements vscode.CodeActionProvider {
   }
 
   private createCommandCodeAction(diagnostic: vscode.Diagnostic, document: vscode.TextDocument): vscode.CodeAction | undefined {
-    if (diagnostic.code === life.GAME_PATH_117 || diagnostic.code === life.GAME_PATH_1800) {
+    if (diagnostic.code === life.GAME_PATH_117 || diagnostic.code === life.GAME_PATH_1800 || diagnostic.code === life.GAME_PATH_2070) {
       const action = new vscode.CodeAction(`Open settings for \`${diagnostic.code}\``, vscode.CodeActionKind.QuickFix);
       action.command = {
         title: action.title,

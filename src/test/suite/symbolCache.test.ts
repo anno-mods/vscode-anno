@@ -29,7 +29,7 @@ suite('persistent document-scoped symbols', async () => {
         const gamePath = path.join(path.dirname(filename), '.database-' + version);
         writeGameData(gamePath, version, fs.readFileSync(filename, 'utf8'));
         const result = await runGameDataJob<{ assets: any[]; cacheHit: boolean }>({ type: 'database', version, gamePath,
-          storage: path.join(root, 'storage'), external: path.join(root, 'missing-tools'), extracted: true,
+          storage: path.join(root, 'storage'), external: path.resolve(__dirname, '../../../external'), extracted: true,
           revision: JSON.stringify([version, filename, stat.size, stat.mtimeMs, stat.ctimeMs]) });
         if (!result.cacheHit) { parses++; }
         return result;

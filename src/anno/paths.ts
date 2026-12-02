@@ -20,8 +20,8 @@ export function patchPathWarning(filename: string, version: GameVersion): string
   const file = filename.replace(/\\/g, '/');
   const basename = path.posix.basename(file);
   const matches = (expected: string) => file === expected || file.endsWith('/' + expected);
-  if (version !== GameVersion.Anno7 && version !== GameVersion.Anno8) { return undefined; }
-  const assets = version === GameVersion.Anno8 ? 'data/base/config/export' : 'data/config/export/main/asset';
+  if (![GameVersion.Anno5, GameVersion.Anno7, GameVersion.Anno8].includes(version)) { return undefined; }
+  const assets = version === GameVersion.Anno5 ? 'data/config/game' : version === GameVersion.Anno8 ? 'data/base/config/export' : 'data/config/export/main/asset';
   const texts = version === GameVersion.Anno8 ? 'data/base/config/gui' : 'data/config/gui';
   if (basename === 'assets.xml' && !matches(assets + '/assets.xml')) {
     return `Incorrect path for 'assets.xml'. Expected '${assets}/assets.xml' as the file path.`;

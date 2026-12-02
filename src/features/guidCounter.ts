@@ -1,3 +1,4 @@
+import { gameSettingsId } from '../anno/gameVersion';
 import * as path from 'path';
 import { inspectSetting } from '../editor/settings';
 import * as vscode from 'vscode';
@@ -37,7 +38,7 @@ export namespace GuidCounter {
   }
 
   function getSettingsKey() {
-    return (version_ ?? modContext.getVersion()) === anno.GameVersion.Anno8 ? '117.autoGuid' : '1800.autoGuid';
+    return `${gameSettingsId(version_ ?? modContext.getVersion())}.autoGuid`;
   }
 
   function isConfigured(): boolean {

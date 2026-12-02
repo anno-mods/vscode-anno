@@ -13,11 +13,40 @@ suite('annomod game selection', () => {
   setup(() => { root = fs.mkdtempSync(path.join(os.tmpdir(), 'anno-annomod-routing-')); });
   teardown(() => { fs.rmSync(root, { recursive: true, force: true }); });
 
+  test('reports timeouts alongside partial patch errors and suppresses cancelled analysis', async () => {
+    const filename = require.resolve('../../tools/annomod'), localRequire = createRequire(filename), exports: any = {};
+    let failure: any;
+    const overrides: Record<string, any> = {
+      './nativeGameData': { requireNativeGameData() {} },
+      './runtime': { runToolSync() { throw failure; }, async runTool() { throw failure; } },
+      '../anno': { GameVersion, ModInfo: { read: () => ({ game: GameVersion.Anno8, path: root }) } },
+      '../data/modRegistry': { ModRegistry: { use() {}, resolveDependencies: () => ({ mods: [] }) } },
+      '../utils/logger': { error(message: string) { assert.fail(message); } }
+    };
+    vm.runInNewContext(fs.readFileSync(filename, 'utf8'), { exports,
+      require: (name: string) => overrides[name] ?? localRequire(name) }, { filename });
+    exports.init((relative: string) => path.resolve(root, relative));
+    const args = ['original.xml', root, 'assets.xml', 'assets.xml', '<ModOps/>', undefined];
+    for (const reason of [{ killed: true }, { code: 'ETIMEDOUT' }]) {
+      failure = { ...reason, stdout: '[error] mod: Invalid patch (assets.xml:2)' };
+      for (const result of [exports.fetchIssues(...args), await exports.fetchIssuesAsync(...args)]) {
+        assert.ok(result.some((issue: any) => issue.error && issue.message === 'Invalid patch'));
+        const timeout = result.find((issue: any) => issue.code === 'modop-analysis-timeout');
+        assert.ok(timeout);
+        assert.strictEqual(timeout.error, false);
+        assert.strictEqual(timeout.line, 0);
+        assert.strictEqual(timeout.message, 'Live ModOp analysis timed out after 30 seconds.');
+      }
+    }
+    const cancelled = await exports.fetchIssuesAsync(...args, { isCancellationRequested: true });
+    assert.strictEqual(cancelled.length, 0);
+  });
+
   for (const platform of ['win32', 'darwin', 'linux']) {
-    for (const game of [GameVersion.Anno7, GameVersion.Anno8]) {
+    for (const game of [GameVersion.Anno5, GameVersion.Anno7, GameVersion.Anno8]) {
       test(`all commands select the correct game for game ${game} on ${platform}`, () => {
         const calls: { binary: string; args: string[] }[] = [];
-        const gameName = game === GameVersion.Anno8 ? '117' : '1800';
+        const gameName = game === GameVersion.Anno5 ? '2070' : game === GameVersion.Anno8 ? '117' : '1800';
         const modPath = path.join(root, 'mod');
         const tempPath = path.join(root, 'cache');
         const testPath = path.join(root, 'tests');
@@ -31,6 +60,9 @@ suite('annomod game selection', () => {
         const nativeRequire = createRequire(modulePath);
         const exports: any = {};
         const require = (name: string) => {
+          if (name === './nativeGameData') {
+            return { requireNativeGameData(_external: string, version: number) { assert.strictEqual(version, game); } };
+          }
           if (name === './runtime') {
             return { runToolSync(external: string, tool: string, args: string[]) {
               const binary = path.join(external, tool + (platform === 'win32' ? '.exe' : ''));

@@ -23,16 +23,23 @@ export interface AssetProblem {
 export function collectAssetProblems(document: vscode.TextDocument, metadata: AssetMetadata | undefined,
   tree: XmlTree = parseXml(document.getText()), unavailableReason?: string): AssetProblem[] {
   const problems: AssetProblem[] = tree.problems.map(problem => ({ ...problem, code: 'xml-syntax' }));
+  const source = document.getText();
+  const lineEnd = source.search(/[\r\n]/);
+  const documentRange = { start: 0, end: lineEnd < 0 ? source.length : lineEnd };
   if (!metadata) {
-    problems.push({ start: 0, end: Math.min(1, document.getText().length), code: 'asset-metadata-unavailable', warning: true,
+    problems.push({ ...documentRange, code: 'asset-metadata-unavailable', warning: true,
       message: `Template validation unavailable. ${unavailableReason ?? 'Game template metadata could not be loaded. Check the Anno game path and installed tools.'} XML syntax is still checked.` });
     return problems;
   }
-  if (metadata.templatesUncertain) {
-    problems.push({ start: 0, end: Math.min(1, document.getText().length), code: 'asset-template-context-uncertain', warning: true,
-      message: 'Mod template changes could not be fully evaluated. Save template files and check their includes, declared dependencies/load order, and game-data tools. Reference suggestions retain uncertain matches; Search all assets remains available.' });
+  if (metadata.unresolvedDependencies?.length) {
+    for (const dependency of metadata.unresolvedDependencies) {
+      problems.push({ ...documentRange, code: 'asset-unresolved-dependency', warning: true,
+        message: `Unresolved \`${dependency}\` dependency.` });
+    }
+  } else if (metadata.templatesUncertain) {
+    problems.push({ ...documentRange, code: 'asset-template-context-uncertain', warning: true,
+      message: 'Could not evaluate mod templates. Check saved files, includes and tools.' });
   }
-  const source = document.getText();
   const add = (node: XmlNode, message: string, code: string, warning = false, value = false) => {
     const start = value ? node.openEnd : node.nameStart;
     const end = value ? node.closeStart ?? node.end : node.nameStart + node.name.length;
@@ -143,7 +150,8 @@ export function collectAssetProblems(document: vscode.TextDocument, metadata: As
   };
   tree.roots.forEach(visit);
   // Parser recovery and semantic checks may point at the same node; never publish duplicate diagnostics.
-  return problems.filter((problem, index) => problems.findIndex(other => other.start === problem.start && other.code === problem.code) === index)
+  return problems.filter((problem, index) => problems.findIndex(other => other.start === problem.start && other.code === problem.code
+    && (problem.code !== 'asset-unresolved-dependency' || other.message === problem.message)) === index)
     .map(problem => ({ ...problem, start: Math.min(source.length, problem.start), end: Math.min(source.length, problem.end) }));
 }
 
@@ -231,7 +239,7 @@ export function activate(context: vscode.ExtensionContext) {
       if (/modinfo\.jsonc?$/.test(document.fileName)) { vscode.workspace.textDocuments.forEach(invalidate); }
     }),
     vscode.workspace.onDidChangeConfiguration(event => {
-      if (['anno.1800.gamePath', 'anno.1800.modsFolder', 'anno.rdaFolder', 'anno.117.gamePath', 'anno.modsFolder', 'anno.117.modsFolder'].some(setting => event.affectsConfiguration(setting))) {
+      if (['anno.2070.gamePath', 'anno.2070.modsFolder', 'anno.1800.gamePath', 'anno.1800.modsFolder', 'anno.rdaFolder', 'anno.117.gamePath', 'anno.modsFolder', 'anno.117.modsFolder'].some(setting => event.affectsConfiguration(setting))) {
         vscode.workspace.textDocuments.forEach(invalidate);
       }
     }),

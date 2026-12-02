@@ -103,7 +103,8 @@ export class ModInfo {
         game = anno.GameVersion.Anno8;
       }
       else {
-        game = (modInfo?.Anno === "8" || modInfo?.Anno === 8) ? anno.GameVersion.Anno8 : anno.GameVersion.Anno7;
+        game = Number(modInfo?.Anno) === 5 ? anno.GameVersion.Anno5
+          : Number(modInfo?.Anno) === 8 ? anno.GameVersion.Anno8 : anno.GameVersion.Anno7;
       }
     }
     catch {

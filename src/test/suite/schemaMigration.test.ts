@@ -1,12 +1,40 @@
 /* eslint-disable @typescript-eslint/naming-convention */
 import * as assert from 'assert';
 import * as jsonc from 'jsonc-parser';
-import { migrateSettings } from '../../languages/schemas';
+import { migrateSettings as migrate } from '../../languages/schemas';
+
+const bundledSchema = 'file:///extensions/jakobharder.anno-modding-tools-2.5.0/languages/modinfo-schema.json';
+const migrateSettings = (content: string, language: boolean, schema: boolean) => migrate(content, language, schema, bundledSchema);
 
 suite('custom XML workspace migration', () => {
   const oldPattern = 'data/config/{engine,export,game,gui}/**/*.xml';
   const base = '**/data/base/config/{engine,export,game,gui}/**/*.xml';
   const classic = '**/data/config/{engine,export,game,gui}/**/*.xml';
+
+  test('uses the installed schema for new associations', () => {
+    const result = jsonc.parse(migrateSettings('{}', false, true));
+    assert.deepStrictEqual(result['json.schemas'], [{ fileMatch: ['/modinfo.json', '/modinfo.jsonc'], url: bundledSchema }]);
+  });
+
+  test('migrates published and older installed schemas without changing custom schemas', () => {
+    for (const url of [
+      'https://raw.githubusercontent.com/anno-mods/vscode-anno/main/languages/modinfo-schema.json',
+      'https://raw.githubusercontent.com/anno-mods/vscode-anno-modding-tools/main/languages/modinfo-schema.json',
+      'file:///extensions/jakobharder.anno-modding-tools-2.4.6/languages/modinfo-schema.json'
+    ]) {
+      const original = JSON.stringify({ 'json.schemas': [
+        { fileMatch: ['/modinfo.json'], url },
+        { fileMatch: ['/other.json'], url: 'custom.json' }
+      ] });
+      const updated = migrateSettings(original, false, true), result = jsonc.parse(updated);
+      assert.deepStrictEqual(result['json.schemas'], [
+        { fileMatch: ['/modinfo.json', '/modinfo.jsonc'], url: bundledSchema },
+        { fileMatch: ['/other.json'], url: 'custom.json' }
+      ]);
+      assert.strictEqual(migrateSettings(updated, false, true), updated);
+      assert.strictEqual(migrateSettings(original, false, false), original);
+    }
+  });
 
   test('replaces both legacy XML schema URLs and preserves custom associations and JSON schemas', () => {
     const input = JSON.stringify({

@@ -36,12 +36,24 @@ export function toolAvailable(root: string, tool: Tool): boolean {
   try { resolveTool(root, tool); return true; } catch { return false; }
 }
 
-export function runToolSync(root: string, tool: Tool, args: string[], options: child.ExecFileSyncOptionsWithStringEncoding): string;
-export function runToolSync(root: string, tool: Tool, args: string[], options?: child.ExecFileSyncOptionsWithBufferEncoding): Buffer;
+export function runToolSync(root: string, tool: Tool, args: string[], options: child.ExecFileSyncOptionsWithStringEncoding & { includeStderr?: boolean }): string;
+export function runToolSync(root: string, tool: Tool, args: string[], options?: Omit<child.ExecFileSyncOptions, 'encoding'> & { encoding?: undefined }): Buffer;
 export function runToolSync(root: string, tool: Tool, args: string[], options?: child.ExecFileSyncOptions): string | Buffer;
-export function runToolSync(root: string, tool: Tool, args: string[], options?: child.ExecFileSyncOptions): string | Buffer {
+export function runToolSync(root: string, tool: Tool, args: string[], options?: child.ExecFileSyncOptions & { includeStderr?: boolean }): string | Buffer {
   const command = resolveTool(root, tool);
-  return child.execFileSync(command.file, [...command.args, ...args], options);
+  const { includeStderr, ...execOptions } = options ?? {};
+  if (!includeStderr) { return child.execFileSync(command.file, [...command.args, ...args], execOptions); }
+  const result = child.spawnSync(command.file, [...command.args, ...args], { ...execOptions, stdio: 'pipe' });
+  const output = diagnosticOutput(result.stdout, result.stderr);
+  if (result.error || result.status !== 0) {
+    throw Object.assign(result.error ?? new Error(`Command failed: ${command.file} ${args.join(' ')}\n${result.stderr ?? ''}`),
+      { stdout: output, stderr: String(result.stderr ?? ''), status: result.status, signal: result.signal });
+  }
+  return output;
+}
+
+function diagnosticOutput(stdout: string | Buffer | null, stderr: string | Buffer | null): string {
+  return [stdout, stderr].filter(value => value !== null && value.length > 0).map(String).join('\n');
 }
 
 export interface ToolCancellation {
@@ -51,16 +63,17 @@ export interface ToolCancellation {
 
 /** Native process execution that leaves the extension host event loop free. */
 export function runTool(root: string, tool: Tool, args: string[],
-  options: child.ExecFileOptions & { input?: string; encoding?: string } = {}, cancellation?: ToolCancellation): Promise<string> {
+  options: child.ExecFileOptions & { input?: string; encoding?: string; includeStderr?: boolean } = {}, cancellation?: ToolCancellation): Promise<string> {
   if (cancellation?.isCancellationRequested) { return Promise.reject(new Error('Native operation cancelled.')); }
   const command = resolveTool(root, tool);
-  const { input, ...execOptions } = options;
+  const { input, includeStderr, ...execOptions } = options;
   return new Promise((resolve, reject) => {
     let subscription: { dispose(): void } | undefined;
     const process = child.execFile(command.file, [...command.args, ...args], { ...execOptions, encoding: 'utf8' }, (error, stdout, stderr) => {
       subscription?.dispose();
-      if (error) { reject(Object.assign(error, { stdout: String(stdout), stderr: String(stderr) })); }
-      else { resolve(String(stdout)); }
+      const output = includeStderr ? diagnosticOutput(stdout, stderr) : String(stdout);
+      if (error) { reject(Object.assign(error, { stdout: output, stderr: String(stderr) })); }
+      else { resolve(output); }
     });
     const cancel = () => { process.kill('SIGKILL'); };
     subscription = cancellation?.onCancellationRequested(cancel);

@@ -8,7 +8,7 @@ import { createRequire } from 'module';
 import * as xmldoc from 'xmldoc';
 import { effectiveTemplateMetadata } from '../../data/modTemplateMetadata';
 import { toolAvailable } from '../../tools/runtime';
-import { archiveTargetsAvailable } from '../../tools/nativeGameData';
+import { nativeGameDataAvailable } from '../../tools/nativeGameData';
 import { writeRda } from '../rdaFixture';
 import type { AssetMetadata } from '../../data/assetMetadataModel';
 
@@ -20,16 +20,16 @@ suite('effective mod template snapshots', async () => {
   const base = (): AssetMetadata => ({ templates: new Map([['Product', { name: 'Product', properties: ['Standard', 'Product'] }]]), properties: new Map(), datasets: new Map() });
   function options(game: number) {
     const modRoot = path.join(root, 'mod'); fs.mkdirSync(modRoot);
-    fs.writeFileSync(path.join(modRoot, 'modinfo.json'), JSON.stringify({ ModID: 'templates-test', Anno: game }));
+    fs.writeFileSync(path.join(modRoot, 'modinfo.json'), JSON.stringify({ ModID: 'templates-test', Anno: game, Version: '1.0.0' }));
     const original = path.join(root, 'original.xml');
     fs.writeFileSync(original, '<Templates><Template><Name>Product</Name><Properties><Standard/><Product/></Properties></Template></Templates>');
-    const relativePath = game === 8 ? 'data/base/config/export/templates.xml' : 'data/config/export/main/asset/templates.xml';
+    const relativePath = game === 5 ? 'data/config/game/templates.xml' : game === 8 ? 'data/base/config/export/templates.xml' : 'data/config/export/main/asset/templates.xml';
     const filename = path.join(modRoot, relativePath); fs.mkdirSync(path.dirname(filename), { recursive: true });
     return { modRoot, dependencies: [] as string[], version: game, relativePath, original: () => original,
       external, storage: path.join(root, 'cache'), documents: [] as { fileName: string; version: number; isDirty: boolean; getText(): string }[], filename };
   }
-  for (const game of [7, 8]) {
-    (archiveTargetsAvailable(external, game) ? test : test.skip)(`game ${game} evaluates archive-backed templates and detects archive updates`, async () => {
+  for (const game of [5, 7, 8]) {
+    (nativeGameDataAvailable(external, game) ? test : test.skip)(`game ${game} evaluates archive-backed templates and detects archive updates`, async () => {
       const config = options(game), metadata = base();
       const source = path.join(root, 'game.rda');
       const template = fs.readFileSync(config.original(), 'utf8');
@@ -68,7 +68,7 @@ suite('effective mod template snapshots', async () => {
     assert.strictEqual(result.templates, metadata.templates);
     assert.strictEqual((await effectiveTemplateMetadata(metadata, config)), result);
   });
-  for (const game of [7, 8]) {
+  for (const game of [5, 7, 8]) {
     (toolAvailable(external, 'annomod') ? test : test.skip)(`game ${game} defers missing include handling to the native loader`, async () => {
       const config = options(game), metadata = base();
       fs.writeFileSync(config.filename, '<ModOps><Include File="missing.include.xml" Condition="/Missing"/></ModOps>');
@@ -93,6 +93,7 @@ suite('effective mod template snapshots', async () => {
       '../tools/runtime': { async runTool(_external: string, _tool: string, args: string[], _options: any) {
         counters.native++;
         assert.strictEqual(_options.timeout, 10000, 'native patch evaluation must be bounded');
+        assert.strictEqual(_options.includeStderr, true, 'successful commands can report template errors on stderr');
         if (fail) { throw new Error('tool unavailable'); }
         fs.writeFileSync(args[args.indexOf('-o') + 1], '<Templates><Template><Name>Product</Name><Properties><Standard/><Product/></Properties></Template><Template><Name>Custom</Name><Properties><Product/></Properties></Template></Templates>');
         return '';

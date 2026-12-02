@@ -15,14 +15,16 @@ function deferred<T>() {
 function harness(version = 7, configured = true, exists = true) {
   const filename = require.resolve('../../languages/xml/diagnostics/life');
   const localRequire = createRequire(filename), exports: any = {};
-  const published: any[][] = [], native: any[] = [];
+  const published: any[][] = [], native: any[] = [], mainRequests: unknown[][] = [];
   const target = deferred<string>(), issues = deferred<any[]>();
   const uri = { fsPath: '/mod/assets.xml', toString: () => '/mod/assets.xml' };
   const doc = { fileName: uri.fsPath, uri, version: 1, isClosed: false, lineCount: 1, getText: () => '<ModOps/>',
     lineAt: () => ({ text: '<ModOps/>', range: { start: { translate: () => ({}) }, end: { translate: () => ({}) } } }) };
   const overrides: Record<string, any> = {
     fs: { existsSync: () => exists },
-    '../../../anno': { GameVersion: { Anno8: 8 }, findModRoot: () => '/mod', getAssetsXmlPath: () => uri.fsPath, ModInfo: { readVersion: () => version } },
+    '../../../anno': { GameVersion: { Anno5: 5, Anno8: 8 }, findModRoot: () => '/mod',
+      getAssetsXmlPath: (...args: unknown[]) => { mainRequests.push(args); return args[1] === version ? uri.fsPath : undefined; },
+      ModInfo: { readVersion: (root: string) => root === '/mod' ? version : 7 } },
     '../../../editor': { getModsFolder: () => undefined, hasGamePath: () => configured,
       getGamePathSetting: () => version === 8 ? '117.gamePath' : '1800.gamePath' },
     '../../../editor/formats': { isAssetsXml: () => true },
@@ -34,14 +36,42 @@ function harness(version = 7, configured = true, exists = true) {
       workspace: { getConfiguration: () => ({ get: () => 80 }) },
       languages: { createDiagnosticCollection: () => ({ set: (_uri: unknown, items: any[]) => published.push(items), delete() {} }) },
       ThemeColor: class {}, Range: class {}, DiagnosticSeverity: { Error: 0, Warning: 1 },
-      Diagnostic: class { constructor(public range: unknown, public message: string) {} }
+      Diagnostic: class { constructor(public range: unknown, public message: string, public severity: number) {} }
     }
   };
   vm.runInNewContext(fs.readFileSync(filename, 'utf8'), { exports, require: (name: string) => overrides[name] ?? localRequire(name) }, { filename });
-  return { live: exports, doc, target, issues, published, native };
+  return { live: exports, doc, target, issues, published, native, mainRequests };
 }
 
 suite('asynchronous live validation', () => {
+  test('keeps the Anno 2070 mod root and version when resolving the main patch', async () => {
+    const h = harness(5);
+    h.doc.fileName = '/mod/data/config/game/assets.xml';
+    h.doc.uri.fsPath = h.doc.fileName;
+    h.target.resolve('/vanilla/data/config/game/assets.xml');
+    h.issues.resolve([]);
+    await h.live.refresh({}, h.doc);
+    assert.deepStrictEqual(h.mainRequests.map(args => Array.from(args)), [['/mod', 5]]);
+    assert.strictEqual(h.native[0][1], '/mod');
+    assert.strictEqual(h.native[0][2], '/mod/data/config/game/assets.xml');
+    assert.strictEqual(h.native[0][3], path.join('data', 'config', 'game', 'assets.xml'));
+    assert.strictEqual(h.published[0].length, 0);
+  });
+  test('publishes analysis timeouts as warnings across the full first line', async () => {
+    const h = harness();
+    const line = h.doc.lineAt();
+    h.doc.lineAt = () => line;
+    h.target.resolve('/vanilla/assets.xml');
+    h.issues.resolve([{ error: false, code: 'modop-analysis-timeout', line: 0,
+      message: 'Live ModOp analysis timed out after 30 seconds.' }]);
+    await h.live.refresh({}, h.doc);
+    const [diagnostic] = h.published[0];
+    assert.strictEqual(diagnostic.code, 'modop-analysis-timeout');
+    assert.strictEqual(diagnostic.severity, 1);
+    assert.strictEqual(diagnostic.range, line.range);
+    assert.strictEqual(diagnostic.message, 'Live ModOp analysis timed out after 30 seconds.');
+  });
+
   for (const [version, game] of [[7, '1800'], [8, '117']] as const) {
     for (const configured of [false, true]) {
       test(`${game} missing ${configured ? 'target' : 'setting'} links to its own game settings (#61)`, async () => {

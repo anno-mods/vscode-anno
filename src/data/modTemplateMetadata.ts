@@ -1,5 +1,5 @@
 import * as fs from 'fs';
-import { GameTarget, gameTargetArguments } from '../tools/gameTarget';
+import { GameTarget, gameTargetArguments, nativeGameArgument } from '../tools/gameTarget';
 import { anno1800Archives, archiveSignature } from './rdaIndex';
 import * as path from 'path';
 import * as xmldoc from 'xmldoc';
@@ -182,9 +182,9 @@ async function evaluateTemplateMetadata(metadata: AssetMetadata, options: Templa
     const output = path.join(staging, 'templates-patched.xml');
     const editing = edited[0];
     const log = await runTool(options.external, 'annomod', [
-      'patch', options.version === 8 ? '117' : '1800', '-o', output, '-m', options.modRoot, ...options.dependencies.flatMap(root => ['-p', root]),
+      'patch', nativeGameArgument(options.version), '-o', output, '-m', options.modRoot, ...options.dependencies.flatMap(root => ['-p', root]),
       ...(editing ? ['-i', path.relative(options.modRoot, editing).replace(/\\/g, '/')] : []), ...gameTargetArguments(original), main
-    ], { cwd: options.modRoot, encoding: 'utf8', timeout: 10000, maxBuffer: 10 * 1024 * 1024,
+    ], { cwd: options.modRoot, encoding: 'utf8', includeStderr: true, timeout: 10000, maxBuffer: 10 * 1024 * 1024,
       ...(editing ? { input: files.get(editing)!.text } : {}) });
     if (/\[error\]/i.test(log) || !fs.existsSync(output)) { throw new Error('Template patch could not be evaluated.'); }
     const templates = templateMap(fs.readFileSync(output, 'utf8'));

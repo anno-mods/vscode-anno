@@ -7,10 +7,10 @@
       "additionalProperties": false,
       "properties": {
         "Anno": {
-          "description": "8: for Anno 117.\n7: for Anno 1800.",
-          "markdownDescription": "`8`: for Anno 117.\n\n`7`: for Anno 1800.",
+          "description": "8: for Anno 117.\n7: for Anno 1800.\n5: for Anno 2070.",
+          "markdownDescription": "`8`: for Anno 117.\n\n`7`: for Anno 1800.\n\n`5`: for Anno 2070.",
           "type": "number",
-          "const": 7
+          "enum": [5, 7]
         },
         "ModID": {
           "description": "Unique identifier of the mod.\n\nUse dashes and append the creator, e.g. \"modname-creatorname\".",
@@ -67,8 +67,8 @@
       "additionalProperties": false,
       "properties": {
         "Anno": {
-          "description": "8: for Anno 117.\n7: for Anno 1800.",
-          "markdownDescription": "`8`: for Anno 117.\n\n`7`: for Anno 1800.",
+          "description": "8: for Anno 117.\n7: for Anno 1800.\n5: for Anno 2070.",
+          "markdownDescription": "`8`: for Anno 117.\n\n`7`: for Anno 1800.\n\n`5`: for Anno 2070.",
           "type": "number",
           "const": 8
         },

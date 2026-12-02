@@ -22,10 +22,10 @@ suite('game data routing', () => {
     let fail = false;
     const filename = require.resolve('../../data/rda'), localRequire = createRequire(filename);
     const exports = {} as typeof import('../../data/rda');
-    const read = (external: string, version: number, source: string, relative: string, storage: string) => {
+    const read = (external: string, version: number, source: string, relative: string) => {
       relative = relative.replace(/\\/g, '/'); calls.push({ external, version, source, relative });
       if (fail) { throw new Error('Cannot read game file'); }
-      const file = path.join(storage, 'mock-native-files', relative);
+      const file = path.join(root, 'mock-native-files', relative);
       fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, relative);
       return file;
     };
@@ -35,7 +35,7 @@ suite('game data routing', () => {
         '../editor': { getGamePath: () => root, isGamePathExtracted: () => extracted, getGamePathSetting: () => 'rdaFolder' },
         '../utils/logger': { error() {}, log(message: string) { logs.push(message); } },
         './gameDataWorkerClient': { runGameDataJob(job: any) { jobs.push(job); return Promise.resolve(database); } },
-        '../tools/nativeGameData': { readGameFileSync: read, resolveGameTarget: read }
+        '../tools/nativeGameData': { resolveGameTarget: read }
       } as Record<string, unknown>)[name] ?? localRequire(name)
     }, { filename });
     exports.init({ globalStorageUri: { fsPath: path.join(root, 'cache') }, asAbsolutePath: (p: string) => p } as any);
@@ -75,6 +75,35 @@ suite('game data routing', () => {
       assert.strictEqual(calls[calls.length - 1].version, version);
       assert.strictEqual(calls[calls.length - 1].external, './external');
     }
+  });
+
+  test('routes 2070 main, DLC, include and binary targets without the 1800 layout', () => {
+    const { rda, calls } = harness(), mod = path.join(root, 'mod');
+    for (const [file, expected] of [
+      ['modinfo.json', 'data/config/game/assets.xml'],
+      ['data/config/game/assets.xml', 'data/config/game/assets.xml'],
+      ['data/config/dlc_01/assets.xml', 'data/config/dlc_01/assets.xml'],
+      ['data/config/game/templates.xml', 'data/config/game/templates.xml'],
+      ['data/fragments/part.include.xml', 'data/config/game/assets.xml'],
+      ['data/graphics/test.cfg.xml', 'data/graphics/test.cfg']
+    ]) {
+      rda.getPatchTarget(path.join(mod, file), GameVersion.Anno5, mod);
+      assert.strictEqual(calls[calls.length - 1].relative, expected);
+      assert.strictEqual(calls[calls.length - 1].version, 5);
+    }
+  });
+
+  test('invalidates extracted 2070 data when linked exports or localization change', () => {
+    const { rda } = harness(true);
+    const asset = path.join(root, 'data/config/game/assets.xml');
+    const text = path.join(root, 'data/loca/eng/txt/interface.txt');
+    fs.mkdirSync(path.dirname(asset), { recursive: true }); fs.writeFileSync(asset, '<AssetList/>');
+    const first = rda.sourceRevision(GameVersion.Anno5);
+    fs.mkdirSync(path.dirname(text), { recursive: true }); fs.writeFileSync(text, '123=City');
+    const second = rda.sourceRevision(GameVersion.Anno5);
+    assert.notStrictEqual(first, second);
+    fs.writeFileSync(text, '123=Changed City');
+    assert.notStrictEqual(second, rda.sourceRevision(GameVersion.Anno5));
   });
 
   test('resolves generic XML and binary XML patches relative to the mod root (#60)', () => {

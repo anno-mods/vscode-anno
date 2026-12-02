@@ -1,19 +1,21 @@
 import { parentPort } from 'worker_threads';
+import { gameDataPaths } from '../anno/gameDataPaths';
 import * as fs from 'fs';
 import * as path from 'path';
 import { createHash } from 'crypto';
-import { readAssetSymbols, readEnglishNames, readInlineEnglishNames } from './symbolIndex';
+import { parseAssetSymbols, parseEnglishNames, parseInlineEnglishNames } from './symbolIndex';
 import { prepareEnglishNames } from './assetNames';
 import { deserializeMetadata, parseAssetMetadata, serializeMetadata } from './assetMetadataModel';
 import { validMetadata } from './assetMetadataCache';
 import { runToolSync } from '../tools/runtime';
-import { gameDataTool, nativeGameDataAvailable, requireNativeGameData, readGameFileSync, resolveGameTarget } from '../tools/nativeGameData';
+import { gameDataTool, requireNativeGameData, readGameFileSync, resolveGameTarget } from '../tools/nativeGameData';
 import { prepareVanillaAssets } from './vanillaTemplateBaseline';
+import { read2070Assets, parse2070Texts } from './anno2070';
 import type { IAsset } from '../anno/xml';
 
 function validAssets(assets: any): assets is IAsset[] {
   return Array.isArray(assets) && assets.every(asset => !!asset && typeof asset.guid === 'string'
-    && ['name', 'template', 'baseAsset', 'english'].every(key => asset[key] === undefined || typeof asset[key] === 'string')
+    && ['name', 'template', 'baseAsset', 'english', 'vanillaFile'].every(key => asset[key] === undefined || typeof asset[key] === 'string')
     && (asset.properties === undefined || Array.isArray(asset.properties) && asset.properties.every((value: unknown) => typeof value === 'string')));
 }
 function shareProperties(assets: IAsset[]) {
@@ -28,8 +30,8 @@ function shareProperties(assets: IAsset[]) {
 export type GameDataJob = { type: 'database'; version: number; gamePath: string; storage: string; external: string; revision: string; extracted: boolean }
   | { type: 'file' | 'target'; relative: string; version: number; gamePath: string; storage: string; external: string; extracted: boolean };
 async function execute(job: GameDataJob): Promise<unknown> {
+  requireNativeGameData(job.external, job.version);
   if (job.type === 'database') {
-    if (!job.extracted) { requireNativeGameData(job.external, job.version); }
     const started = Date.now();
     const cacheFile = path.join(job.storage, 'native-game-data', createHash('sha256').update(JSON.stringify([job.version, path.resolve(job.gamePath)])).digest('hex') + '.json');
     let database: any;
@@ -46,42 +48,60 @@ async function execute(job: GameDataJob): Promise<unknown> {
     } catch { /* Rebuild stale or corrupt snapshots. */ }
     const cacheHit = !!database;
     if (!database) {
-      const base = job.version === 8 ? 'data/base/config/export' : 'data/config/export/main/asset';
+      const paths = gameDataPaths(job.version);
       const file = (relative: string) => execute({ type: 'file', relative, version: job.version, gamePath: job.gamePath,
-        storage: job.storage, external: job.external, extracted: job.extracted }) as Promise<string>;
-      if (nativeGameDataAvailable(job.external, job.version)) {
-        try {
-          database = JSON.parse(runToolSync(job.external, gameDataTool(job.version), [
-            'index', job.version === 8 ? '117' : '1800', '--source', job.gamePath, '-o', '-'
-          ], { encoding: 'utf8', stdio: 'pipe', timeout: 120000, maxBuffer: 128 * 1024 * 1024 }));
-          if (database.formatVersion !== 2 || database.templatesResolved !== true || !validAssets(database.assets) || !validMetadata(database.metadata)) {
-            throw new Error('Unsupported native game database format');
-          }
-          prepareVanillaAssets(database.assets, true);
-          const hasEnglishExport = database.texts && Object.keys(database.texts).length > 0;
-          prepareEnglishNames(database.assets, database.texts);
-          delete database.texts;
-          if (!hasEnglishExport) {
-            // Partial extractions may omit the localization export entirely.
-            // Normal installations use that export without rescanning assets XML.
-            readInlineEnglishNames(await file(base + '/assets.xml'), database.assets);
-          }
-        } catch { database = undefined; /* Partial sources use the combined XML reader; archive reads still require annomod. */ }
-      }
+        storage: job.storage, external: job.external, extracted: job.extracted }) as Promise<Uint8Array>;
+      try {
+        // The native 2070 adapter does not expose metadata indexing yet.
+        if (job.version === 5) { throw new Error('Use the 2070 XML exports'); }
+        database = JSON.parse(runToolSync(job.external, gameDataTool(job.version), [
+          'index', job.version === 8 ? '117' : '1800', '--source', job.gamePath, '-o', '-'
+        ], { encoding: 'utf8', stdio: 'pipe', timeout: 120000, maxBuffer: 128 * 1024 * 1024 }));
+        if (database.formatVersion !== 2 || database.templatesResolved !== true || !validAssets(database.assets) || !validMetadata(database.metadata)) {
+          throw new Error('Unsupported native game database format');
+        }
+        prepareVanillaAssets(database.assets, true);
+        const hasEnglishExport = database.texts && Object.keys(database.texts).length > 0;
+        prepareEnglishNames(database.assets, database.texts);
+        delete database.texts;
+        if (!hasEnglishExport) {
+          // Partial extractions may omit the localization export entirely.
+          // Normal installations use that export without rescanning assets XML.
+          parseInlineEnglishNames(await file(paths.assets), database.assets);
+        }
+      } catch { database = undefined; /* Partial sources use the combined XML reader. */ }
       if (!database) {
-        const assets = readAssetSymbols(await file(base + '/assets.xml')).map(asset =>
+        const assets = (job.version === 5 ? await read2070Assets(file) : parseAssetSymbols(await file(paths.assets))).map(asset =>
           Object.fromEntries(Object.entries(asset).filter(([, value]) => value !== undefined)) as IAsset);
         prepareVanillaAssets(assets);
+        if (job.version === 5) {
+          const files: { path: string }[] = job.extracted
+            ? [] : JSON.parse(runToolSync(job.external, 'annomod', ['list', '--source', job.gamePath, '--filter', 'data/loca/eng/txt/**/*.txt', '--json'],
+              { encoding: 'utf8', timeout: 30000, maxBuffer: 10 * 1024 * 1024 }));
+          if (job.extracted) {
+            const visit = (folder: string) => {
+              if (!fs.existsSync(folder)) { return; }
+              for (const entry of fs.readdirSync(folder, { withFileTypes: true })) {
+                const filename = path.join(folder, entry.name);
+                if (entry.isDirectory()) { visit(filename); }
+                else if (entry.name.endsWith('.txt')) { files.push({ path: path.relative(job.gamePath, filename) }); }
+              }
+            };
+            visit(path.join(job.gamePath, 'data/loca/eng/txt'));
+          }
+          const texts: Record<string, string> = {};
+          for (const entry of files) { Object.assign(texts, parse2070Texts(await file(entry.path))); }
+          prepareEnglishNames(assets, texts);
+        }
         try {
-          readEnglishNames(await file(job.version === 8 ? 'data/base/config/gui/texts_english.xml' : 'data/config/gui/texts_english.xml'), assets);
+          if (job.version !== 5) { parseEnglishNames(await file(paths.texts), assets); }
         } catch { /* Optional localization export: inline labels and internal names remain available. */ }
         prepareEnglishNames(assets);
         database = { formatVersion: 2, assets };
         try {
-          const paths = { templates: base + '/templates.xml', properties: base + (job.version === 8 ? '/properties-meta.xml' : '/properties-toolone.xml'),
-            defaults: base + '/properties.xml', datasets: job.version === 8 ? 'data/base/config/game/datasets.xml' : base + '/datasets.xml' };
-          const sources = Object.fromEntries(await Promise.all(Object.entries(paths).map(async ([key, relative]) =>
-            [key, await fs.promises.readFile(await file(relative), 'utf8')]))) as { templates: string; properties: string; defaults: string; datasets: string };
+          const { templates, properties, defaults, datasets } = paths;
+          const sources = Object.fromEntries(await Promise.all(Object.entries({ templates, properties, defaults, datasets }).map(async ([key, relative]) =>
+            [key, Buffer.from(await file(relative)).toString('utf8')]))) as { templates: string; properties: string; defaults: string; datasets: string };
           database.metadata = JSON.parse(JSON.stringify(serializeMetadata(parseAssetMetadata(sources))));
         } catch (error: any) {
           // A partial extraction can still supply symbols. Do not retain transient metadata failures.
@@ -109,9 +129,9 @@ async function execute(job: GameDataJob): Promise<unknown> {
     if (!cacheHit) { shareProperties(database.assets); }
     return { assets: database.assets, metadata: deserializeMetadata(database.metadata), cacheHit, durationMs: Date.now() - started };
   }
-  if (job.extracted) { return path.join(job.gamePath, job.relative); }
-  return job.type === 'target' ? resolveGameTarget(job.external, job.version, job.gamePath, job.relative, job.storage)
-    : readGameFileSync(job.external, job.version, job.gamePath, job.relative, job.storage);
+  if (job.extracted) { return job.type === 'target' ? path.join(job.gamePath, job.relative) : fs.promises.readFile(path.join(job.gamePath, job.relative)); }
+  return job.type === 'target' ? resolveGameTarget(job.external, job.version, job.gamePath, job.relative)
+    : readGameFileSync(job.external, job.version, job.gamePath, job.relative);
 }
 parentPort?.on('message', async (job: GameDataJob) => {
   try { parentPort!.postMessage({ result: await execute(job) }); }

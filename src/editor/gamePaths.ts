@@ -30,7 +30,7 @@ function configuration(options?: GamePathOptions) {
 export class GamePaths {
   public static activate(context: vscode.ExtensionContext): vscode.Disposable[] {
     vscode.workspace.onDidChangeConfiguration((event) => {
-      if (event.affectsConfiguration('anno.117.gamePath') || event.affectsConfiguration('anno.rdaFolder') || event.affectsConfiguration('anno.1800.gamePath')) {
+      if (event.affectsConfiguration('anno.117.gamePath') || event.affectsConfiguration('anno.2070.gamePath') || event.affectsConfiguration('anno.rdaFolder') || event.affectsConfiguration('anno.1800.gamePath')) {
         for (let listener of GamePaths._onDidChangeGamePath) {
           listener();
         }
@@ -57,6 +57,9 @@ export class GamePaths {
 
     const version = options?.version ?? modContext.getVersion();
 
+    if (version === anno.GameVersion.Anno5) {
+      return config.get<string>('2070.modsFolder')?.trim() || undefined;
+    }
     if (version === anno.GameVersion.Anno8) {
       const gamePath = config.get<string>('117.gamePath');
       const modsFolder = config.get<string>('117.modsFolder')?.trim() || undefined;
@@ -74,8 +77,8 @@ export class GamePaths {
     const modsFolder = GamePaths.getModsFolder(options);
 
     const version = options?.version ?? modContext.getVersion();
-    const pathSetting = (version === anno.GameVersion.Anno8) ? 'anno.117.modsFolder' : 'anno.1800.modsFolder';
-    const settingsFocus = (version === anno.GameVersion.Anno8) ? 'anno.117.gamePath mods' : 'anno.1800.modsFolder';
+    const pathSetting = `anno.${anno.gameSettingsId(version)}.modsFolder`;
+    const settingsFocus = version === anno.GameVersion.Anno8 ? 'anno.117.gamePath mods' : pathSetting;
 
     const exists = modsFolder && fs.existsSync(modsFolder);
 
@@ -141,6 +144,7 @@ export class GamePaths {
 
     const version = options?.version ?? modContext.getVersion();
 
+    if (version === anno.GameVersion.Anno5) { return config.get<string>('2070.gamePath'); }
     if (version === anno.GameVersion.Anno8) {
       const gamePath = config.get<string>('117.gamePath');
       // TODO check if valid?
@@ -157,6 +161,14 @@ export class GamePaths {
 
     let valid = false;
 
+    if (version === anno.GameVersion.Anno5) {
+      const folder = config.get<string>('2070.gamePath');
+      valid = !!folder && (fs.existsSync(path.join(folder, anno.ANNO5_ASSETS_PATH, 'assets.xml')) || anno1800Archives(folder).length > 0);
+      if (!valid) {
+        void vscode.window.showErrorMessage('Configure `anno.2070.gamePath` with your Anno 2070 installation, archive folder, or extracted data.');
+      }
+      return valid;
+    }
     if (version === anno.GameVersion.Anno7) {
       const annoMods: string | undefined = getSetting<string>(config, '1800.gamePath');
 
@@ -205,6 +217,7 @@ export class GamePaths {
 
     const version = options?.version ?? modContext.getVersion();
 
+    if (version === anno.GameVersion.Anno5) { return !!config.get<string>('2070.gamePath')?.trim(); }
     if (version === anno.GameVersion.Anno8) {
       const gamePath = config.get<string>('117.gamePath');
       return gamePath !== undefined && gamePath !== "";
@@ -216,7 +229,7 @@ export class GamePaths {
   }
 
   public static getGamePathSetting(options?: GamePathOptions): string {
-    return (options?.version ?? modContext.getVersion()) === anno.GameVersion.Anno8 ? '117.gamePath' : '1800.gamePath';
+    return `${anno.gameSettingsId(options?.version ?? modContext.getVersion())}.gamePath`;
   }
 
   static async selectGamePath(fileUri: vscode.Uri) {
@@ -301,10 +314,10 @@ export class GamePaths {
 
   public static isGamePathExtracted(options?: GamePathOptions): boolean {
     const version = options?.version ?? modContext.getVersion();
-    if (version === anno.GameVersion.Anno7) {
+    if (version === anno.GameVersion.Anno5 || version === anno.GameVersion.Anno7) {
       const folder = GamePaths.getGamePath(options);
       // Preserve the extracted-folder layout, including partial extractions.
-      return !!folder && fs.existsSync(path.join(folder, anno.ANNO7_ASSETS_PATH));
+      return !!folder && fs.existsSync(path.join(folder, version === anno.GameVersion.Anno5 ? anno.ANNO5_ASSETS_PATH : anno.ANNO7_ASSETS_PATH));
     }
     if (version === anno.GameVersion.Anno8) {
       const gamePath = GamePaths.getGamePath(options);

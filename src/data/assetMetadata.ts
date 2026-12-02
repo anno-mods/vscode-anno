@@ -1,7 +1,9 @@
+import { gameSettingsId } from '../anno/gameVersion';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as vscode from 'vscode';
 import * as anno from '../anno';
+import { gameDataPaths } from '../anno/gameDataPaths';
 import * as editor from '../editor';
 import { getForDocument } from '../editor/modContext';
 import * as rda from './rda';
@@ -30,7 +32,7 @@ export let onDidChangeMetadata = changed.event;
 export function getAssetMetadataUnavailableReason(document: vscode.TextDocument): string | undefined {
   const version = getForDocument(document).version;
   const gamePath = editor.getGamePath({ version, filePath: document.uri.fsPath, uri: document.uri });
-  const setting = version === anno.GameVersion.Anno8 ? 'anno.117.gamePath' : 'anno.1800.gamePath';
+  const setting = `anno.${gameSettingsId(version)}.gamePath`;
   if (!gamePath?.trim()) { return `Configure ${setting} with your game installation, archive folder, or extracted game data.`; }
   const entry = entries.get(JSON.stringify([version, path.resolve(gamePath)]));
   if (entry && !entry.failure) { return undefined; }
@@ -39,13 +41,8 @@ export function getAssetMetadataUnavailableReason(document: vscode.TextDocument)
 }
 
 function sourcePaths(version: anno.GameVersion) {
-  const base = version === anno.GameVersion.Anno8 ? anno.ANNO8_ASSETS_PATH : anno.ANNO7_ASSETS_PATH;
-  return {
-    templates: `${base}/templates.xml`,
-    properties: `${base}/${version === anno.GameVersion.Anno8 ? 'properties-meta.xml' : 'properties-toolone.xml'}`,
-    datasets: version === anno.GameVersion.Anno8 ? 'data/base/config/game/datasets.xml' : `${base}/datasets.xml`,
-    defaults: `${base}/properties.xml`
-  };
+  const { templates, properties, datasets, defaults } = gameDataPaths(version);
+  return { templates, properties, datasets, defaults };
 }
 
 /** Cheap revision check: no content hashing, XML parsing or RDA extraction. */
@@ -59,7 +56,7 @@ export function metadataSourceSignature(gamePath: string, version: anno.GameVers
 
 async function getVanillaAssetMetadata(document: vscode.TextDocument): Promise<AssetMetadata | undefined> {
   const version = getForDocument(document).version;
-  if (version !== anno.GameVersion.Anno7 && version !== anno.GameVersion.Anno8) { return undefined; }
+  if (![anno.GameVersion.Anno5, anno.GameVersion.Anno7, anno.GameVersion.Anno8].includes(version)) { return undefined; }
   const options = { version, filePath: document.uri.fsPath, uri: document.uri };
   const gamePath = editor.getGamePath(options);
   if (!gamePath?.trim()) { return undefined; }
@@ -114,12 +111,13 @@ export async function getAssetMetadata(document: vscode.TextDocument): Promise<A
   const orderedPaths = new Set(dependencies.map(dependency => dependency.path));
   const unorderedTemplates = ModRegistry.resolveDependencies(mod).mods.some(dependency =>
     !orderedPaths.has(dependency.path) && fs.existsSync(path.join(dependency.path, relativePath)));
-  return effectiveTemplateMetadata(metadata, { modRoot: mod.path, dependencies: dependencies.map(dependency => dependency.path),
+  const effective = await effectiveTemplateMetadata(metadata, { modRoot: mod.path, dependencies: dependencies.map(dependency => dependency.path),
     dependenciesUncertain: unorderedTemplates || required.missing.length > 0, version: context.version, relativePath,
     sourceSignature: metadataSourceSignature(editor.getGamePath({ version: context.version, filePath: document.uri.fsPath }) ?? '',
       context.version, editor.isGamePathExtracted({ version: context.version, filePath: document.uri.fsPath })),
     original: () => rda.getTargetAsync(relativePath, context.version, document.uri.fsPath), external: externalFolder,
     storage: storageFolder, documents: vscode.workspace.textDocuments, changed: () => changed.fire(document) });
+  return required.missing.length ? { ...effective, unresolvedDependencies: required.missing } : effective;
 }
 
 export function activate(context: vscode.ExtensionContext): void {
@@ -134,7 +132,7 @@ export function activate(context: vscode.ExtensionContext): void {
   const checkSources = () => {
     const scopes = vscode.workspace.workspaceFolders?.map(folder => folder.uri) ?? [undefined];
     for (const uri of scopes) {
-      for (const version of [anno.GameVersion.Anno8, anno.GameVersion.Anno7]) {
+      for (const version of [anno.GameVersion.Anno8, anno.GameVersion.Anno7, anno.GameVersion.Anno5]) {
         const gamePath = editor.getGamePath({ uri, version });
         if (!gamePath) { continue; }
         try { metadataSourceSignature(gamePath, version, editor.isGamePathExtracted({ uri, version })); }
@@ -150,7 +148,7 @@ export function activate(context: vscode.ExtensionContext): void {
   };
   for (const document of vscode.workspace.textDocuments) { warm(document); }
   context.subscriptions.push(changed, vscode.workspace.onDidOpenTextDocument(warm), vscode.workspace.onDidChangeConfiguration(event => {
-    if (event.affectsConfiguration('anno.117.gamePath') || event.affectsConfiguration('anno.1800.gamePath') || event.affectsConfiguration('anno.rdaFolder')) {
+    if (event.affectsConfiguration('anno.2070.gamePath') || event.affectsConfiguration('anno.117.gamePath') || event.affectsConfiguration('anno.1800.gamePath') || event.affectsConfiguration('anno.rdaFolder')) {
       entries.clear();
       checkSources();
       for (const document of vscode.workspace.textDocuments) { warm(document); }

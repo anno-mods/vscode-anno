@@ -39,6 +39,31 @@ function problems(body: string, registry: AssetMetadata | undefined = metadata) 
 }
 
 suite('template validation negative cases', () => {
+  test('names unresolved dependencies instead of a generic template warning across the first line', () => {
+    for (const eol of ['\n', '\r\n']) {
+      const source = `<ModOps>${eol}</ModOps>`;
+      const document = { getText: () => source, fileName: '/mod/assets.xml' };
+      const result = validation.collectAssetProblems(document, { ...metadata, templatesUncertain: true,
+        unresolvedDependencies: ['columnskins', 'other-mod'] });
+      assert.deepStrictEqual(Array.from(result, (problem: any) => ({ ...problem })), [
+        { start: 0, end: 8, code: 'asset-unresolved-dependency', warning: true, message: 'Unresolved `columnskins` dependency.' },
+        { start: 0, end: 8, code: 'asset-unresolved-dependency', warning: true, message: 'Unresolved `other-mod` dependency.' }
+      ]);
+    }
+  });
+
+  test('spans the first line for template and metadata warnings', () => {
+    for (const source of ['<ModOps/>', '<ModOps>\n</ModOps>', '<ModOps>\r\n</ModOps>']) {
+      const document = { getText: () => source, fileName: '/mod/assets.xml' };
+      for (const registry of [undefined, { ...metadata, templatesUncertain: true }]) {
+        const [problem] = validation.collectAssetProblems(document, registry);
+        assert.strictEqual(problem.start, 0);
+        assert.strictEqual(problem.end, source.startsWith('<ModOps/>') ? 9 : 8);
+        if (registry) { assert.strictEqual(problem.message, 'Could not evaluate mod templates. Check saved files, includes and tools.'); }
+      }
+    }
+  });
+
   test('does not guess unknown-template errors when mod-template evaluation is unresolved', () => {
     const source = '<ModOps><Asset><Template>ModTemplate</Template><Values><Factory><Label>name</Label></Factory></Values></Asset></ModOps>';
     const document = { getText: () => source, fileName: '/mod/assets.xml' };

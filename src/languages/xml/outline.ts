@@ -27,6 +27,7 @@ export class OutlineSymbolProvider {
 			{ language: 'anno-xml', scheme: 'file' },
 			{ language: 'xml', scheme: 'file', pattern: xml.ASSETS_FILENAME_PATTERN },
       { scheme: 'annodiff' },
+      { scheme: 'annoasset5' },
       { scheme: 'annoasset7' },
       { scheme: 'annoasset8' }
 		];

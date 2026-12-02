@@ -46,6 +46,15 @@ suite('ModOp attribute validation', () => {
     return getInvalidAttributes(document.content.childNamed('ModOp')!, getTagInfos(game).ModOp.attributes, document.type);
   }
 
+  test('Anno 2070 shares the 117 attributes and accepts short selectors', () => {
+    assert.strictEqual(getTagInfos(GameVersion.Anno5), getTagInfos(GameVersion.Anno8));
+    for (const attribute of ['Replace', 'Merge', 'Add', 'Remove', 'Append', 'Prepend']) {
+      assert.deepStrictEqual(validate(GameVersion.Anno5, 'assets.xml', `${attribute}="@10035/Warehouse/Capacity"`), []);
+    }
+    assert.deepStrictEqual(validate(GameVersion.Anno7, 'assets.xml', 'Replace="@10035/Warehouse/Capacity"'),
+      [{ name: 'Replace', wrongType: false }]);
+  });
+
   test('Anno 117: accepts GUID in infotip patches', () => {
     assert.deepStrictEqual(validate(GameVersion.Anno8, path.join('data', 'infotips', 'export.bin.xml'), 'GUID="123"'), []);
   });

@@ -144,7 +144,7 @@ suite('asset metadata and persistent cache', () => {
           loads++;
           if (fail) { throw new Error('Native tool temporarily unavailable'); }
           return runGameDataJob({ type: 'database', version: 8, gamePath: root, storage: path.join(root, 'cache'),
-            external: path.join(root, 'missing-tools'), revision: String(revision), extracted: true });
+            external: path.resolve(__dirname, '../../../external'), revision: String(revision), extracted: true });
         } },
         './rdaIndex': { archiveSignature: (file: string) => { signatureChecks++; return file + revision; } },
         '../utils/logger': { warn(message: string) { warnings.push(message); } }

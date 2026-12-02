@@ -1,6 +1,6 @@
 Vendored unchanged from jakobharder/anno-mod-loader:
   tools/fetch_build_tools.py
-  intended release: v3.0.1
+  intended release: v3.1.1
 
 Keep this copy synchronized when updating the build-tools release pin.
 The installer uses Python's standard library and needs no npm dependencies.

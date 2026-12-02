@@ -1,4 +1,3 @@
-import { getSetting } from '../../../editor/settings';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as vscode from 'vscode';
@@ -19,7 +18,8 @@ import * as modops from '../modops';
 import { ModRegistry } from '../../../data/modRegistry';
 
 export function getIssues(version: anno.GameVersion): IIssueDescription[] {
-  return version === anno.GameVersion.Anno7 ? issues7 : version === anno.GameVersion.Anno8 ? issues8 : [];
+  return version === anno.GameVersion.Anno7 ? issues7
+    : version === anno.GameVersion.Anno5 || version === anno.GameVersion.Anno8 ? issues8 : [];
 }
 
 export interface IIssueDescription {
@@ -177,7 +177,7 @@ export async function refresh(context: vscode.ExtensionContext, parsed: StaticAn
   const version = parsed.gameVersion;
   const config = vscode.workspace.getConfiguration('anno', parsed.document.uri);
   const checkFileNames = config.get('checkFileNames');
-  const annoRda: string | undefined = getSetting<string>(config, '1800.gamePath'); // TODO
+  const annoRda = editor.getGamePath({ filePath: parsed.document.fileName, version });
   const modsFolder = editor.getModsFolder({ filePath: parsed.document.uri.fsPath, version });
   await ModRegistry.useAsync(modsFolder);
   if (parsed.document.isClosed || parsed.document.version !== parsed.version) { return; }

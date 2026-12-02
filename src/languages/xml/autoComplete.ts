@@ -21,7 +21,7 @@ function getModOpCompletion(gameVersion: anno.GameVersion, skipOpenBracket: bool
     return [];
   }
 
-  if (gameVersion === anno.GameVersion.Anno8) {
+  if (gameVersion === anno.GameVersion.Anno5 || gameVersion === anno.GameVersion.Anno8) {
     // TODO // getAutoComplete should know if it's tag, attribute, value, XPath, ...
     const add = new vscode.CompletionItem({
       label: `ModOp Add`,

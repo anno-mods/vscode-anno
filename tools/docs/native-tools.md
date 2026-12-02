@@ -1,6 +1,6 @@
 # Native tools
 
-Normal setup downloads the **annomod-tools v3.0.1** bundle containing
+Normal setup downloads the **annomod-tools v3.1.1** bundle containing
 `annomod`, `rdm4-bin` and `annotex`. Python 3 is required to install tools;
 Git, CMake, Rust and a C++ compiler are not required for this path.
 On Windows, run `npm run download` first for the separate texconv editor decoder.
@@ -23,6 +23,8 @@ selects an exact release; the checked-in default pins the compatible toolset.
 `tools/fetch_build_tools.py` is vendored unchanged from anno-mod-loader;
 see `tools/fetch_build_tools.UPSTREAM` when updating it.
 
+The bundle includes native Anno 2070 patching, diffs and asset lookup. Metadata indexing reads the 2070 XML exports.
+
 For local annomod development, explicitly build the adjacent checkout:
 
 ```sh
@@ -38,29 +40,34 @@ source hashes and license notices alongside the independent embedded engines.
 
 Tools install to `external/bin/<platform>-<arch>/`, or `external/*.exe` on Windows.
 Reload VS Code after updating tools. Set `anno.1800.gamePath` (1800) or
-`anno.117.gamePath` (117). `npm run package:native -- --target <platform>-<arch>`
+`anno.117.gamePath` (117), or `anno.2070.gamePath` (2070). `npm run package:native -- --target <platform>-<arch>`
 asserts the host target; it does not cross-compile.
 
 FC/CF7 and RDP conversion use annomod without .NET. Packaging requires
-`fcVersion: 1`, `rdpVersion: 1`, `gameDataVersion: 2`, and `buildVersion: 1`.
+`fcVersion: 1`, `rdpVersion: 1`, `gameDataVersion: 2`, `targetVersion: 1`, and `buildVersion: 1`.
 Deploy uses `annomod build`, streams diagnostics, and requests cooperative native
 cancellation so converters stop and staging is cleaned before the process exits. See [Deploy Mods](../../docs/tools/deploy.md).
 
-Completion and hover use a compact game-data index. With annomod's `targetVersion: 1`
-capability, validation, diffs, vanilla definitions and template patches read archive
-members directly via `--source`. Older tools and partial-data fallbacks use the
-file cache. Retired layouts are removed automatically; superseded extraction
-caches expire after one day without use, and other extractions after 30 days.
+Completion and hover use a compact game-data index. Game-data operations require
+current annomod with `gameDataVersion: 2` and `targetVersion: 1`, including when
+using extracted game data. Validation, diffs, vanilla definitions and template
+patches read archive members directly via `--source`. Partial-data fallback reads
+stay in memory. Only the compact index and template metadata are cached; raw game
+XML is never extracted to extension storage. Retired extraction caches are removed
+automatically.
 
 ## Platform releases
 
-`.github/workflows/main.yml` builds and tests `win32-x64`, `darwin-arm64` and
-`linux-x64` packages. All use the same extension ID and `package.json` version.
-A matching `vVERSION` tag creates a draft GitHub prerelease with the three VSIX
-files and the Windows command-line package. Branch/PR builds upload artifacts.
+`.github/workflows/main.yml` builds and tests Windows x64 on branch pushes and
+manual branch runs. Pull requests targeting `main` and `vVERSION` tags build
+`win32-x64`, `darwin-arm64` and `linux-x64`, then validate the complete package set.
+Manual runs can select Windows/Linux to combine CI builds with a locally tested macOS package.
+All use the same extension ID and `package.json` version. A matching `vVERSION`
+tag creates a draft GitHub prerelease with the three VSIX files and the Windows
+command-line package. Branch and PR builds upload artifacts.
 
 - **Stable:** publish a draft as a full GitHub release or promote a prerelease.
-  The workflow rebuilds, tests and validates all packages before Marketplace publishing.
+  Upload the three tested stable VSIX files before publishing. The workflow downloads and validates the complete release asset set, then publishes those exact packages without rebuilding.
 - **Prerelease:** manually run **Build & Release** on the matching tag with
   `publish_marketplace` enabled.
 

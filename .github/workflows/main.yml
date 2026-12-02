@@ -10,8 +10,18 @@ on:
     types: [released]
   workflow_dispatch:
     inputs:
+      platforms:
+        description: 'Platforms to build (Windows/Linux can be built separately from a local macOS package)'
+        type: choice
+        options: [windows, windows-linux, all]
+        default: windows
+      channel:
+        description: 'Package release channel'
+        type: choice
+        options: [prerelease, release]
+        default: prerelease
       publish_marketplace:
-        description: 'Publish all three pre-release VSIX packages (select a matching vVERSION tag)'
+        description: 'Publish all three VSIX packages (select a matching vVERSION tag)'
         type: boolean
         default: false
 
@@ -23,7 +33,7 @@ jobs:
     runs-on: ubuntu-22.04
     outputs:
       version: ${{ steps.version.outputs.version }}
-      channel: ${{ github.event_name == 'release' && 'release' || 'prerelease' }}
+      channel: ${{ github.event_name == 'release' && 'release' || inputs.channel || 'prerelease' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -46,17 +56,20 @@ jobs:
 
   packages:
     name: Package ${{ matrix.target }}
+    if: github.event_name != 'release'
     needs: metadata
     strategy:
       fail-fast: false
+      # Branch pushes/manual branch runs build Windows; PRs and version tags build all platforms.
       matrix:
-        include:
-          - os: windows-2022
-            target: win32-x64
-          - os: macos-15
-            target: darwin-arm64
-          - os: ubuntu-22.04
-            target: linux-x64
+        include: >-
+          ${{ fromJSON(
+            inputs.platforms == 'windows-linux' &&
+            '[{"os":"windows-2022","target":"win32-x64"},{"os":"ubuntu-22.04","target":"linux-x64"}]' ||
+            (github.event_name == 'pull_request' || startsWith(github.ref, 'refs/tags/v') || inputs.platforms == 'all') &&
+            '[{"os":"windows-2022","target":"win32-x64"},{"os":"macos-15","target":"darwin-arm64"},{"os":"ubuntu-22.04","target":"linux-x64"}]' ||
+            '[{"os":"windows-2022","target":"win32-x64"}]'
+          ) }}
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -121,6 +134,10 @@ jobs:
 
   collect:
     name: Validate release packages
+    if: >-
+      always() && needs.metadata.result == 'success' &&
+      (needs.packages.result == 'success' || github.event_name == 'release') &&
+      (github.event_name == 'pull_request' || startsWith(github.ref, 'refs/tags/v'))
     needs: [metadata, packages]
     runs-on: ubuntu-22.04
     permissions:
@@ -131,19 +148,20 @@ jobs:
         with:
           python-version: '3.x'
       - uses: actions/download-artifact@v4
+        if: github.event_name != 'release'
         with:
           pattern: vsix-*
           path: release-packages
           merge-multiple: true
-      - name: Check extension identity, version, targets and release channel
-        run: python tools/validate-vsix.py release-packages --channel "${{ needs.metadata.outputs.channel }}"
-      - name: Update stable GitHub release packages
-        if: github.event_name == 'release' && !github.event.release.draft && !github.event.release.prerelease
+      - name: Download prepared release packages
+        if: github.event_name == 'release'
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           RELEASE_TAG: ${{ github.ref_name }}
-        run: gh release upload "$RELEASE_TAG" release-packages/*.vsix --clobber
+        run: gh release download "$RELEASE_TAG" --pattern '*.vsix' --dir release-packages
+      - name: Check extension identity, version, targets and release channel
+        run: python tools/validate-vsix.py release-packages --channel "${{ needs.metadata.outputs.channel }}"
       - uses: actions/upload-artifact@v4
         with:
           name: marketplace-packages
@@ -199,6 +217,7 @@ jobs:
     needs: [metadata, collect]
     # Full releases publish automatically; prereleases retain their explicit manual action.
     if: >-
+      always() && needs.metadata.result == 'success' && needs.collect.result == 'success' &&
       startsWith(github.ref, 'refs/tags/v') &&
       ((github.event_name == 'release' && github.event.action == 'released' &&
         !github.event.release.draft && !github.event.release.prerelease) ||

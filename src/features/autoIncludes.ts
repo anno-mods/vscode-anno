@@ -189,7 +189,7 @@ export function activate(context: vscode.ExtensionContext) {
   const discoverable = (uri: vscode.Uri) => {
     const workspace = vscode.workspace.getWorkspaceFolder(uri)?.uri;
     if (workspace && path.relative(workspace.fsPath, uri.fsPath).split(path.sep).slice(0, -1).some(skipWorkspaceDirectory)) { return false; }
-    for (const version of [GameVersion.Anno7, GameVersion.Anno8]) {
+    for (const version of [GameVersion.Anno5, GameVersion.Anno7, GameVersion.Anno8]) {
       const options = { uri, version };
       if (!editor.isGamePathExtracted(options)) { continue; }
       const gamePath = editor.getGamePath(options);

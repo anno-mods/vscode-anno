@@ -1,6 +1,6 @@
 # Anno Modding Tools
 
-Tools to create mods for Anno 1800 and Anno 117: Pax Romana.
+Tools to create mods for Anno 2070, Anno 1800 and Anno 117: Pax Romana.
 
 - [Get Started](https://anno-mods.github.io/vscode-anno/get-started/)
 - [Documentation](https://anno-mods.github.io/vscode-anno)
@@ -20,8 +20,11 @@ Disable `anno.guidRanges.autoUpdate` in user settings to prevent these requests.
 ## Game settings
 
 Game settings use matching keys: `anno.117.gamePath`, `anno.117.modsFolder`, and
-`anno.117.autoGuid`, with `anno.1800.*` equivalents for Anno 1800. Both game paths
+`anno.117.autoGuid`, with `anno.1800.*` and `anno.2070.*` equivalents. Game paths
 accept installations, RDA archive folders, or extracted game data.
+
+Anno 2070 uses `"Anno": 5` in modinfo. Diffs use the native 2070 adapter and share the 117 ModOp syntax.
+Build the updated local annomod reader for 2070 archives; see [native tool development](tools/docs/native-tools.md).
 
 On activation, the extension moves `anno.rdaFolder`, `anno.modsFolder`, and
 `anno.autoGuid` to their new Anno 1800 keys at the same user, workspace, or folder
