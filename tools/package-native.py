@@ -41,9 +41,9 @@ def main():
         try:
             capabilities = json.loads(subprocess.check_output([str(tool), '--capabilities'], text=True, stderr=subprocess.PIPE))
         except (OSError, subprocess.CalledProcessError, ValueError):
-            parser.error(f'{tool.name} needs rebuilding with native build, archive, FC and RDP support')
-        if capabilities.get('tool') != 'annomod' or capabilities.get('fcVersion') != 1 or capabilities.get('rdpVersion') != 1 or capabilities.get('gameDataVersion') != 2 or capabilities.get('targetVersion', 0) < 1 or capabilities.get('buildVersion') != 1 or not {'1800', '117'} <= capabilities.get('games', {}).keys():
-            parser.error(f'{tool.name} needs rebuilding with native build, archive, FC and RDP support')
+            parser.error(f'{tool.name} needs rebuilding with Anno 2070, native build, archive, FC and RDP support')
+        if capabilities.get('tool') != 'annomod' or capabilities.get('fcVersion') != 1 or capabilities.get('rdpVersion') != 1 or capabilities.get('gameDataVersion') != 2 or capabilities.get('targetVersion', 0) < 1 or capabilities.get('buildVersion') != 1 or not {'1800', '117'} <= capabilities.get('games', {}).keys() or not {'patch', 'diff', 'show'} <= set(capabilities.get('games', {}).get('2070', {}).get('commands', [])):
+            parser.error(f'{tool.name} needs rebuilding with Anno 2070, native build, archive, FC and RDP support')
 
     rdm = ROOT / 'external/rdm4-bin.exe' if windows else ROOT / 'external/bin' / target / 'rdm4-bin'
     try:

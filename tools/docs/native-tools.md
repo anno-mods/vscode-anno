@@ -1,6 +1,6 @@
 # Native tools
 
-Normal setup downloads the **annomod-tools v3.0.1** bundle containing
+Normal setup downloads the **annomod-tools v3.1.0** bundle containing
 `annomod`, `rdm4-bin` and `annotex`. Python 3 is required to install tools;
 Git, CMake, Rust and a C++ compiler are not required for this path.
 On Windows, run `npm run download` first for the separate texconv editor decoder.
@@ -23,7 +23,7 @@ selects an exact release; the checked-in default pins the compatible toolset.
 `tools/fetch_build_tools.py` is vendored unchanged from anno-mod-loader;
 see `tools/fetch_build_tools.UPSTREAM` when updating it.
 
-Anno 2070 archive access requires the updated reader in the adjacent annomod checkout (empty legacy blocks and checksum-file handling). Build it locally until those changes are included in a release.
+The bundle includes native Anno 2070 patching, diffs and asset lookup. Metadata indexing reads the 2070 XML exports.
 
 For local annomod development, explicitly build the adjacent checkout:
 
@@ -40,7 +40,7 @@ source hashes and license notices alongside the independent embedded engines.
 
 Tools install to `external/bin/<platform>-<arch>/`, or `external/*.exe` on Windows.
 Reload VS Code after updating tools. Set `anno.1800.gamePath` (1800) or
-`anno.117.gamePath` (117). `npm run package:native -- --target <platform>-<arch>`
+`anno.117.gamePath` (117), or `anno.2070.gamePath` (2070). `npm run package:native -- --target <platform>-<arch>`
 asserts the host target; it does not cross-compile.
 
 FC/CF7 and RDP conversion use annomod without .NET. Packaging requires
