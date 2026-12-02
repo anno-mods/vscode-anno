@@ -70,6 +70,16 @@ suite('Anno 2070', () => {
       const invalid = body.replace('Replace="@10035/Warehouse/Capacity"', 'Type="invalid" Path="/"');
       const errors = await annomod.fetchIssuesAsync(target, mod, patch, paths.assets, invalid, undefined);
       assert.ok(errors.some(issue => issue.error && issue.line === 1 && issue.message.includes('Unknown ModOp invalid')));
+      assert.ok(errors.every(issue => !issue.message.includes('Command failed')));
+      const template = fs.readFileSync(path.resolve(external, '../templates/anno2070', paths.assets), 'utf8');
+      assert.ok(template.includes('<Group>'));
+      assert.ok(template.includes('https://jakobharder.github.io/anno-mod-loader/'));
+      assert.ok(template.includes('largely follows Anno 117 ModOp rules'));
+      for (const empty of ['<ModOps/>', template]) {
+        const issues = await annomod.fetchIssuesAsync(target, mod, patch, paths.assets, empty, undefined);
+        assert.strictEqual(issues.filter(issue => issue.time === undefined).length, 0);
+        assert.ok(issues.some(issue => issue.time !== undefined));
+      }
       assert.ok(annomod.show('10035', target, GameVersion.Anno5).includes('<Capacity>40</Capacity>'));
     } finally { fs.rmSync(root, { recursive: true, force: true }); }
   });

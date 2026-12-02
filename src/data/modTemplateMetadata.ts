@@ -184,7 +184,7 @@ async function evaluateTemplateMetadata(metadata: AssetMetadata, options: Templa
     const log = await runTool(options.external, 'annomod', [
       'patch', nativeGameArgument(options.version), '-o', output, '-m', options.modRoot, ...options.dependencies.flatMap(root => ['-p', root]),
       ...(editing ? ['-i', path.relative(options.modRoot, editing).replace(/\\/g, '/')] : []), ...gameTargetArguments(original), main
-    ], { cwd: options.modRoot, encoding: 'utf8', timeout: 10000, maxBuffer: 10 * 1024 * 1024,
+    ], { cwd: options.modRoot, encoding: 'utf8', includeStderr: true, timeout: 10000, maxBuffer: 10 * 1024 * 1024,
       ...(editing ? { input: files.get(editing)!.text } : {}) });
     if (/\[error\]/i.test(log) || !fs.existsSync(output)) { throw new Error('Template patch could not be evaluated.'); }
     const templates = templateMap(fs.readFileSync(output, 'utf8'));

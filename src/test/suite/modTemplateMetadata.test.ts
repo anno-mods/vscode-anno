@@ -93,6 +93,7 @@ suite('effective mod template snapshots', async () => {
       '../tools/runtime': { async runTool(_external: string, _tool: string, args: string[], _options: any) {
         counters.native++;
         assert.strictEqual(_options.timeout, 10000, 'native patch evaluation must be bounded');
+        assert.strictEqual(_options.includeStderr, true, 'successful commands can report template errors on stderr');
         if (fail) { throw new Error('tool unavailable'); }
         fs.writeFileSync(args[args.indexOf('-o') + 1], '<Templates><Template><Name>Product</Name><Properties><Standard/><Product/></Properties></Template><Template><Name>Custom</Name><Properties><Product/></Properties></Template></Templates>');
         return '';
