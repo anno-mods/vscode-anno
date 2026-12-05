@@ -24,6 +24,8 @@ export function scanExcludeGlobs(patterns: readonly string[]): string[] {
   return patterns.flatMap(pattern => [pattern, `${pattern}/**`]);
 }
 
+// Match literal ! and # prefixes, as glob does.
+const matchOptions = { dot: true, nonegate: true, nocomment: true };
 const matchers = new Map<string, IMinimatch>();
 const outside = (relative: string) => relative === '..' || relative.startsWith('../') || /^([a-z]:)?\//i.test(relative);
 
@@ -33,21 +35,35 @@ export function isScanExcluded(relativePath: string, patterns: readonly string[]
   if (!relative || outside(relative)) { return false; }
   return scanExcludeGlobs(patterns).some(glob => {
     let matcher = matchers.get(glob);
-    if (!matcher) { matcher = new Minimatch(glob, { dot: true }); matchers.set(glob, matcher); }
+    if (!matcher) { matcher = new Minimatch(glob, matchOptions); matchers.set(glob, matcher); }
     return matcher.match(relative);
   });
 }
 
 /** Ignore globs for a disk scan rooted at a workspace-relative folder.
  * A root inside an excluded folder is still scanned: open mods and their dependencies need their assets.
- * Patterns that start with `**` apply at any depth; others apply when they lie below the root.
+ * Match each glob prefix against the root; retain globstars that can also match deeper folders.
  */
 export function scanExcludeIgnores(rootRelativePath: string, patterns: readonly string[]): string[] {
   const root = rootRelativePath.replace(/\\/g, '/').replace(/\/+$/, '');
   if (outside(root)) { return []; }
-  const below = patterns.map(pattern => {
-    if (root === '' || root === '.' || pattern.startsWith('**/')) { return pattern; }
-    return pattern.startsWith(`${root}/`) ? pattern.slice(root.length + 1) : undefined;
-  }).filter((pattern): pattern is string => !!pattern);
-  return scanExcludeGlobs(below);
+  const below = new Set<string>();
+  for (const pattern of patterns) {
+    // Minimatch expands braces before splitting a pattern into path segments.
+    const expanded = (new Minimatch(pattern, matchOptions) as IMinimatch & { globSet: string[] }).globSet;
+    for (const glob of expanded) {
+      const parts = glob.split('/');
+      for (let i = 0; i < parts.length; i++) {
+        if (i > 0 && parts[i - 1] === '**') { continue; }
+        const prefix = parts.slice(0, i + (parts[i] === '**' ? 1 : 0)).join('/');
+        if ((root === '' || root === '.') ? prefix !== '' && prefix !== '**'
+          : !new Minimatch(prefix, matchOptions).match(root)) { continue; }
+        const suffix = parts.slice(i).join('/');
+        // An explicitly requested mod must not exclude itself or all its contents.
+        if (parts.slice(i).every(part => part === '**')) { continue; }
+        below.add(suffix);
+      }
+    }
+  }
+  return scanExcludeGlobs([...below]);
 }

@@ -25,6 +25,23 @@ suite('workspace scan excludes', () => {
     assert.ok(!isScanExcluded('D:\\data\\raw\\assets.xml', patterns));
   });
 
+  for (const folder of ['!archive', '#archive']) {
+    test(`treats ${folder} as a literal excluded folder`, () => {
+      assert.ok(isScanExcluded(folder, [folder]));
+      assert.ok(isScanExcluded(`${folder}/assets.xml`, [folder]));
+      assert.ok(!isScanExcluded('mod/data/assets.xml', [folder]));
+      assert.deepStrictEqual(scanExcludeIgnores('', [folder]), [folder, `${folder}/**`]);
+    });
+
+    test(`rebases patterns beneath the literal ${folder} prefix`, () => {
+      const patterns = [`${folder}/cache`];
+      const ignores = scanExcludeIgnores(folder, patterns);
+      assert.ok(isScanExcluded('cache/assets.xml', ignores));
+      assert.ok(!isScanExcluded('data/assets.xml', ignores));
+      assert.deepStrictEqual(scanExcludeIgnores('other', patterns), []);
+    });
+  }
+
   test('translates patterns to ignores below a scan root', () => {
     const patterns = ['data/raw', 'mods/big/cache', '**/renders'];
     assert.deepStrictEqual(scanExcludeIgnores('', patterns),
@@ -34,4 +51,16 @@ suite('workspace scan excludes', () => {
       'a root inside an excluded folder is still scanned');
     assert.deepStrictEqual(scanExcludeIgnores('../elsewhere', patterns), []);
   });
+  test('rebases wildcard and brace prefixes while retaining recursive matches', () => {
+    for (const pattern of ['mods/*/cache', '**/mods/*/cache', '{mods,addons}/*/cache', 'mods/**/cache']) {
+      const ignores = scanExcludeIgnores('mods/example', [pattern]);
+      assert.ok(isScanExcluded('cache/assets.xml', ignores), pattern);
+      assert.ok(!isScanExcluded('data/assets.xml', ignores), pattern);
+    }
+    const recursive = scanExcludeIgnores('mods/example', ['**/mods/*/cache']);
+    assert.ok(isScanExcluded('nested/mods/other/cache/assets.xml', recursive));
+    assert.deepStrictEqual(scanExcludeIgnores('mods/example', ['mods/*']), []);
+    assert.deepStrictEqual(scanExcludeIgnores('mods/example', ['mods/**']), []);
+  });
+
 });
