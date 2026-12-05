@@ -5,7 +5,7 @@ import * as vm from 'vm';
 import { createRequire } from 'module';
 
 suite('symbol document lifecycle', () => {
-  function harness(gate: Promise<void> = Promise.resolve(), workspace?: string, scanExclude: Record<string, boolean> = {}) {
+  function harness(gate: Promise<void> = Promise.resolve(), workspace?: string, scanExclude = '') {
     const filename = require.resolve('../../features/guidUtilsProvider'), localRequire = createRequire(filename);
     const callbacks = new Map<string, (event: any) => unknown>(), watchers = new Map<string, Map<string, (uri: any) => void>>();
     const calls: any[] = [];
@@ -76,7 +76,7 @@ suite('symbol document lifecycle', () => {
   });
 
   test('passes anno.scanExclude folders below each mod root to its asset scan', async () => {
-    const h = harness(Promise.resolve(), '/mods', { 'dependency/cache': true, 'own': true });
+    const h = harness(Promise.resolve(), '/mods', 'dependency/cache; own');
     h.emit('change', { document: h.doc });
     await h.flush();
     const ignores = (mod: unknown) => h.calls.find(call => call[0] === 'scanFolderAsync' && call[1] === mod)?.[4];

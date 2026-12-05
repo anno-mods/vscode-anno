@@ -3,10 +3,11 @@ import * as assert from 'assert';
 import { isScanExcluded, scanExcludeGlobs, scanExcludeIgnores, scanExcludePatterns } from '../../data/workspaceScan';
 
 suite('workspace scan excludes', () => {
-  test('reads enabled entries and normalizes separators', () => {
-    assert.deepStrictEqual(scanExcludePatterns({ 'data\\raw\\': true, './perfumy': true, 'off': false, '  ': true, 'when': { when: 'x' } }),
-      ['data/raw', 'perfumy']);
-    for (const setting of [undefined, null, 'data/raw', ['data/raw']]) {
+  test('splits semicolon-separated globs, trims entries and normalizes separators', () => {
+    assert.deepStrictEqual(scanExcludePatterns(' data\\raw\\ ; ./perfumy; ; **/*.{png,dds}; folder with spaces; '),
+      ['data/raw', 'perfumy', '**/*.{png,dds}', 'folder with spaces']);
+    assert.deepStrictEqual(scanExcludePatterns('**/renders'), ['**/renders']);
+    for (const setting of [undefined, null, '', ' ; ; ', ['data/raw'], { 'data/raw': true }]) {
       assert.deepStrictEqual(scanExcludePatterns(setting), [], JSON.stringify(setting));
     }
   });

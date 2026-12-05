@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- Added `anno.scanExclude` to leave large folders, such as extracted game data, out of workspace scans
+- Added `anno.scanExclude` for non-mod content
 
 ## 2.6.0 Anno 2070 support
 

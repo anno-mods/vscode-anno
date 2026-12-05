@@ -47,20 +47,17 @@ To disable automatic workspace configuration, use `anno.workspaceSchemas` for JS
 
 See [Auto Complete](editing/auto-complete.md) and [Syntax and Error Checking](editing/analysis.md) for usage.
 
+For command results and errors, open the **Anno Modding Tools** output channel.
+
 ## Large Workspaces
 
-Path checks, auto include discovery and asset indexing scan the workspace. Folders with extracted game data or many other files make these scans slow.
-List such folders in `anno.scanExclude`, relative to the workspace folder:
+To speed up scans, exclude non-mod content with `anno.scanExclude`. Separate workspace-relative globs with semicolons:
 
 ```json
-"anno.scanExclude": {
-  "data/raw": true,
-  "**/renders": true
-}
+"anno.scanExclude": "data/raw; **/renders"
 ```
 
-Excluded files stay visible in the Explorer. A mod inside an excluded folder is still indexed when it is open or a dependency. Reload the window after changing the setting.
-For command results and errors, open the **Anno Modding Tools** output channel.
+Reload the window after changes.
 
 ## Model Preview
 

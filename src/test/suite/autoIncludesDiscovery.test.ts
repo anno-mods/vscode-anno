@@ -5,7 +5,7 @@ import * as vm from 'vm';
 import { createRequire } from 'module';
 
 suite('workspace auto-include discovery', () => {
-  async function discover(open = false, scanExclude: Record<string, boolean> = {}) {
+  async function discover(open = false, scanExclude = '') {
     const filename = require.resolve('../../features/autoIncludes'), localRequire = createRequire(filename);
     const probed: string[] = [], read: string[] = [], logs: string[] = [];
     const uri = (fsPath: string) => ({ fsPath, path: fsPath, scheme: 'file', toString: () => fsPath });
@@ -110,7 +110,7 @@ suite('workspace auto-include discovery', () => {
   });
 
   test('skips anno.scanExclude folders in searches, probes and new directories', async () => {
-    const h = await discover(false, { 'mod': true });
+    const h = await discover(false, 'mod');
     assert.deepStrictEqual(h.excludes, ['{**/.git,mod,mod/**}']);
     assert.deepStrictEqual(h.probed, [], 'results are filtered even if the search ignores the exclude');
     h.create('/workspace/mod/new');

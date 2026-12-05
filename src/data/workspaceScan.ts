@@ -10,12 +10,11 @@ export const WORKSPACE_SCAN_IGNORES = [
 export const WORKSPACE_SCAN_GLOB = `**/{${WORKSPACE_SCAN_IGNORES.join(',')}}/**`;
 export const skipWorkspaceDirectory = (name: string) => WORKSPACE_SCAN_IGNORES.includes(name.toLowerCase());
 
-/** Enabled `anno.scanExclude` entries: workspace-relative globs, shaped like `files.exclude`. */
+/** Workspace-relative glob patterns from `anno.scanExclude`. */
 export function scanExcludePatterns(setting: unknown): string[] {
-  if (!setting || typeof setting !== 'object' || Array.isArray(setting)) { return []; }
-  return Object.entries(setting as Record<string, unknown>)
-    .filter(([, enabled]) => enabled === true)
-    .map(([pattern]) => pattern.trim().replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, ''))
+  if (typeof setting !== 'string') { return []; }
+  return setting.split(';')
+    .map(pattern => pattern.trim().replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, ''))
     .filter(pattern => pattern !== '');
 }
 

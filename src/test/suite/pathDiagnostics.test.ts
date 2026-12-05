@@ -39,7 +39,7 @@ suite('Lua namespace path diagnostics', () => {
     for (let i = 0; i < 100 && !done(); i++) { await new Promise<void>(resolve => setImmediate(resolve)); }
   };
 
-  async function scan(files: string[], modId = 'example-jakob', scanExclude: Record<string, boolean> = {}, options: ScanOptions = {}) {
+  async function scan(files: string[], modId = 'example-jakob', scanExclude = '', options: ScanOptions = {}) {
     fs.writeFileSync(path.join(root, 'modinfo.json'), JSON.stringify({ ModID: modId, Anno: 8 }));
     const searches = [createFiles(files), createFiles(options.laterFiles ?? files)];
     let searchCount = 0;
@@ -109,7 +109,7 @@ suite('Lua namespace path diagnostics', () => {
   test('checks the workspace in slices and publishes each slice', async () => {
     const files = ['data/One.xml', 'data/Two.xml', 'data/Three.xml'];
     let yields = 0;
-    const diagnostics = await scan(files, 'example-jakob', {}, { sliceEveryFile: true, onYield: () => yields++ });
+    const diagnostics = await scan(files, 'example-jakob', '', { sliceEveryFile: true, onYield: () => yields++ });
     assert.strictEqual(yields, files.length);
     assert.strictEqual(updates, files.length);
     for (const file of files) {
@@ -119,7 +119,7 @@ suite('Lua namespace path diagnostics', () => {
 
   test('a newer workspace scan stops the one still running', async () => {
     let yields = 0;
-    const diagnostics = await scan(['data/First.xml', 'data/Second.xml'], 'example-jakob', {}, {
+    const diagnostics = await scan(['data/First.xml', 'data/Second.xml'], 'example-jakob', '', {
       sliceEveryFile: true,
       laterFiles: ['data/Later.xml'],
       onYield: () => { if (yields++ === 0) { rescan(); } }
@@ -141,7 +141,7 @@ suite('Lua namespace path diagnostics', () => {
   });
 
   test('leaves anno.scanExclude folders out of the workspace search', async () => {
-    await scan(['data/example.xml'], 'example-jakob', { 'data/raw': true, 'off': false });
+    await scan(['data/example.xml'], 'example-jakob', 'data/raw');
     assert.strictEqual(searchExclude, '{data/raw,data/raw/**,**/node_modules,**/.git,**/.*}');
     await scan(['data/example.xml']);
     assert.strictEqual(searchExclude, '{**/node_modules,**/.git,**/.*}');
