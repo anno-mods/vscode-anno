@@ -2,6 +2,7 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 
 import * as anno from '../anno';
+import * as workspaceMods from '../data/workspaceMods';
 import { isScanExcluded, scanExcludeGlobs, scanExcludePatterns } from '../data/workspaceScan';
 
 let pathDiag: vscode.DiagnosticCollection;
@@ -16,6 +17,7 @@ export function activate(context: vscode.ExtensionContext): Promise<void> {
   context.subscriptions.push(pathDiag);
 
   const firstScan = scanEntireWorkspace();
+  context.subscriptions.push(workspaceMods.onDidChange(() => { void scanEntireWorkspace(); }));
 
   context.subscriptions.push(
     vscode.workspace.onDidChangeWorkspaceFolders(() => {
@@ -70,10 +72,14 @@ export function activate(context: vscode.ExtensionContext): Promise<void> {
 async function scanEntireWorkspace() {
   const scan = ++workspaceScans;
   const excludeGlobs = await getFilesExcludeGlob();
-  const uris = await vscode.workspace.findFiles('**/*', excludeGlobs);
+  const roots = await workspaceMods.roots();
+  const uris = (await Promise.all(roots.map(root => vscode.workspace.findFiles(new vscode.RelativePattern(root, '**/*'), excludeGlobs)))).flat();
   if (scan !== workspaceScans) {
     return;
   }
+  // Remove warnings for mods that have moved or lost their manifest.
+  const active = new Set(uris.map(uri => uri.toString()));
+  pathDiag.forEach(uri => { if (!active.has(uri.toString())) { pathDiag.delete(uri); } });
   await scanUris(uris, () => scan === workspaceScans);
 }
 
@@ -181,8 +187,8 @@ async function getFilesExcludeGlob(): Promise<string | undefined> {
 /** Drop files under `anno.scanExclude`. Whole-workspace scans already leave them out of the search. */
 function included(uris: readonly vscode.Uri[]): readonly vscode.Uri[] {
   const patterns = scanExcludePatterns(vscode.workspace.getConfiguration('anno').get('scanExclude'));
-  if (!patterns.length) { return uris; }
   return uris.filter(uri => {
+    if (!workspaceMods.contains(uri)) { return false; }
     const folder = vscode.workspace.getWorkspaceFolder(uri);
     return !folder || !isScanExcluded(path.relative(folder.uri.fsPath, uri.fsPath), patterns);
   });

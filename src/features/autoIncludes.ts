@@ -5,6 +5,7 @@ import * as vscode from 'vscode';
 
 import { findModRoot, GameVersion } from '../anno';
 import * as editor from '../editor';
+import * as workspaceMods from '../data/workspaceMods';
 import * as logger from '../utils/logger';
 import { isScanExcluded, scanExcludeGlobs, scanExcludePatterns, skipWorkspaceDirectory } from '../data/workspaceScan';
 import { mayHaveAutoInclude } from '../data/autoIncludeProbe';
@@ -223,7 +224,7 @@ export function activate(context: vscode.ExtensionContext) {
       remember(uri, open.getText());
       return;
     }
-    if (!discoverable(uri)) { return; }
+    if (!workspaceMods.contains(uri) || !discoverable(uri)) { return; }
     try {
       if (!await mayHaveAutoInclude(uri.fsPath)) { indexes.delete(uri.toString()); return; }
       remember(uri, Buffer.from(await vscode.workspace.fs.readFile(uri)).toString('utf8'));
@@ -291,7 +292,8 @@ export function activate(context: vscode.ExtensionContext) {
 
   const discover = async (folder?: vscode.Uri) => {
     if (disposed) { return; }
-    const files = await vscode.workspace.findFiles(folder ? new vscode.RelativePattern(folder, '**/*.xml') : '**/*.xml', discoveryExclude());
+    const roots = folder ? [folder] : await workspaceMods.roots();
+    const files = (await Promise.all(roots.map(root => vscode.workspace.findFiles(new vscode.RelativePattern(root, '**/*.xml'), discoveryExclude())))).flat();
     for (const uri of files) {
       if (disposed) {
         return;
@@ -333,8 +335,14 @@ export function activate(context: vscode.ExtensionContext) {
   };
   context.subscriptions.push(
     watcher,
+    workspaceMods.onDidChange(() => {
+      for (const [id, uri] of indexes) {
+        if (!vscode.workspace.textDocuments.some(document => document.uri.toString() === id)) { indexes.delete(id); }
+      }
+      void discover().catch(error => logger.error(`Finding auto includes failed: ${error}`));
+    }),
     watcher.onDidCreate(uri => {
-      if (disposed || !discoverable(uri)) { return; }
+      if (disposed || !workspaceMods.contains(uri) || !discoverable(uri)) { return; }
       void Promise.resolve(vscode.workspace.fs.stat(uri)).then(async stat => {
         if (stat.type & vscode.FileType.Directory) {
           scheduleDiscovery(uri);

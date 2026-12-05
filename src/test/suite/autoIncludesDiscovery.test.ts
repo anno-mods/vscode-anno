@@ -26,7 +26,7 @@ suite('workspace auto-include discovery', () => {
         findFiles: async (pattern: { baseUri?: { fsPath: string } } | string, exclude?: string) => {
           searches.push(typeof pattern === 'string' ? pattern : pattern.baseUri!.fsPath);
           excludes.push(exclude);
-          return typeof pattern === 'string' ? files : [];
+          return typeof pattern === 'string' || pattern.baseUri!.fsPath === '/workspace/mod' ? files : [];
         },
         getConfiguration: (section: string) => ({ get: (key: string) =>
           section === 'anno' && key === 'scanExclude' ? scanExclude : section === 'files' && key === 'exclude' ? { '**/.git': true } : undefined }),
@@ -42,6 +42,7 @@ suite('workspace auto-include discovery', () => {
         onDidOpenTextDocument: subscribe, onDidChangeTextDocument: subscribe, onDidChangeWorkspaceFolders: subscribe
       }, FileType: { Directory: 2 }, RelativePattern: class { constructor(public baseUri: unknown, public pattern: string) {} },
       languages: { registerCompletionItemProvider: subscribe } },
+      '../data/workspaceMods': { roots: async () => [uri('/workspace/mod')], contains: (file: { fsPath: string }) => file.fsPath.startsWith('/workspace/mod/'), onDidChange: subscribe },
       '../editor': { isGamePathExtracted: ({ version }: { version: number }) => version === 7, getGamePath: () => '/workspace/game' },
       '../anno': { GameVersion: { Anno7: 7, Anno8: 8 }, findModRoot: () => '/workspace/mod' },
       '../languages/xml/assetContext': {},
@@ -98,7 +99,7 @@ suite('workspace auto-include discovery', () => {
     h.create('/workspace/mod/new/other');
     h.create('/workspace/mod/other');
     await h.flush();
-    assert.deepStrictEqual(h.searches, ['**/*.xml', '/workspace/mod/new', '/workspace/mod/other']);
+    assert.deepStrictEqual(h.searches, ['/workspace/mod', '/workspace/mod/new', '/workspace/mod/other']);
     assert.ok(!h.stats.includes('/workspace/build/native/source'));
     assert.ok(!h.stats.includes('/workspace/game/data'));
     assert.deepStrictEqual(h.logs, []);
@@ -115,7 +116,7 @@ suite('workspace auto-include discovery', () => {
     assert.deepStrictEqual(h.probed, [], 'results are filtered even if the search ignores the exclude');
     h.create('/workspace/mod/new');
     await h.flush();
-    assert.deepStrictEqual(h.searches, ['**/*.xml']);
+    assert.deepStrictEqual(h.searches, ['/workspace/mod']);
     assert.ok(!h.stats.includes('/workspace/mod/new'));
   });
 
@@ -125,6 +126,6 @@ suite('workspace auto-include discovery', () => {
     await new Promise<void>(resolve => setImmediate(resolve));
     h.dispose();
     await h.flush();
-    assert.deepStrictEqual(h.searches, ['**/*.xml']);
+    assert.deepStrictEqual(h.searches, ['/workspace/mod']);
   });
 });

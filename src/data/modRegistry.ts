@@ -3,7 +3,10 @@ import * as path from 'path';
 
 import { GameVersion, ModInfo, searchModPath } from '../anno';
 import * as logger from '../utils/logger';
-import { skipWorkspaceDirectory } from './workspaceScan';
+import { isScanExcluded, scanExcludeIgnores, skipWorkspaceDirectory } from './workspaceScan';
+
+const isManifest = (name: string) => name === 'modinfo.json' || name === 'modinfo.jsonc';
+const compareEntries = (a: fs.Dirent, b: fs.Dirent) => Number(isManifest(b.name)) - Number(isManifest(a.name)) || a.name.localeCompare(b.name);
 
 export namespace ModRegistry {
   const mods_ = new Map<string, ModInfo>();
@@ -17,12 +20,15 @@ export namespace ModRegistry {
   const refreshed_ = new Map<string, number>();
   const manifests_ = new Map<string, string>();
   const workspaces_ = new Set<string>();
+  const dirty_ = new Set<string>();
+  const discoveredRoots_ = new Map<string, Set<string>>();
+  const workspaceExcludes_ = new Map<string, readonly string[]>();
 
   function workspaceMod(root: string) {
     return [...workspaces_].some(workspace => {
       const relative = path.relative(workspace, root);
       const parts = relative ? relative.split(path.sep) : [];
-      return !path.isAbsolute(relative) && parts.length <= 3
+      return !path.isAbsolute(relative)
         && parts.every(part => part !== '..' && !skipWorkspaceDirectory(part));
     });
   }
@@ -36,6 +42,26 @@ export namespace ModRegistry {
 
   function rootOf(folder: string) {
     try { return fs.realpathSync(folder); } catch { return path.resolve(folder); }
+  }
+
+  /** Apply workspace exclusions to every discovery consumer, including separately opened mods. */
+  export function setWorkspaceScanExcludes(folder: string, patterns: readonly string[] | undefined) {
+    const root = rootOf(folder), previous = workspaceExcludes_.get(root);
+    if (JSON.stringify(previous) === JSON.stringify(patterns)) { return; }
+    if (patterns) { workspaceExcludes_.set(root, [...patterns]); } else { workspaceExcludes_.delete(root); }
+    invalidateDiscovery(root);
+  }
+
+  function discoveryIgnores(folder: string): string[] {
+    // The most specific workspace owns patterns for nested workspace folders.
+    const workspaces = [...workspaceExcludes_].sort(([a], [b]) => b.length - a.length);
+    for (const [workspace, patterns] of workspaces) {
+      const relative = path.relative(workspace, folder);
+      if (relative === '' || !path.isAbsolute(relative) && relative !== '..' && !relative.startsWith('..' + path.sep)) {
+        return relative === '' ? [...patterns] : scanExcludeIgnores(relative, patterns);
+      }
+    }
+    return [];
   }
 
   function select(id: string, game?: GameVersion) {
@@ -57,6 +83,33 @@ export namespace ModRegistry {
     candidates_.set(root, { mod, priority: prioritize ? ++priority_ : previous?.priority ?? 0 });
     if (previous && (previous.mod.id !== mod.id || previous.mod.game !== mod.game)) { select(previous.mod.id, previous.mod.game); }
     select(mod.id, mod.game);
+  }
+
+  /** Only a successful, current scan can retire roots; absence must be confirmed on disk. */
+  function finishDiscovery(folder: string, discovered: Set<string>, complete: boolean, revision: number) {
+    if (!complete || dirty_.has(folder)) {
+      discoveredRoots_.set(folder, new Set([...(discoveredRoots_.get(folder) ?? []), ...discovered]));
+      return;
+    }
+    for (const [root, candidate] of candidates_) {
+      const relative = path.relative(folder, root);
+      if (discovered.has(root) || (refreshed_.get(root) ?? 0) > revision
+        || path.isAbsolute(relative) || relative === '..' || relative.startsWith('..' + path.sep)) { continue; }
+      let missing = true;
+      for (const name of ['modinfo.json', 'modinfo.jsonc']) {
+        try { fs.statSync(path.join(root, name)); missing = false; break; }
+        catch (error: any) {
+          if (error.code !== 'ENOENT' && error.code !== 'ENOTDIR') { missing = false; break; }
+        }
+      }
+      if (!missing) { continue; }
+      candidates_.delete(root);
+      manifests_.delete(root);
+      refreshed_.set(root, ++revision_);
+      for (const roots of discoveredRoots_.values()) { roots.delete(root); }
+      select(candidate.mod.id, candidate.mod.game);
+    }
+    discoveredRoots_.set(folder, discovered);
   }
 
   /** Refresh one physical manifest without replacing a higher-priority copy elsewhere. */
@@ -129,69 +182,86 @@ export namespace ModRegistry {
     if (folders_.has(folder)) { return; }
     const key = folder;
     const previous = pending_.get(key);
-    if (previous) { return previous; }
+    if (previous) {
+      await previous;
+      if (dirty_.has(key)) { return useAsync(key, prioritize); }
+      return;
+    }
+    dirty_.delete(key);
     const revision = revision_;
+    const ignore = discoveryIgnores(key);
     const scan = (async () => {
       let complete = true;
+      const discovered = new Set<string>();
       const visited = new Set<string>();
-      const visit = async (directory: string, depth: number): Promise<void> => {
+      const visit = async (directory: string, depth: number, insideMod = false): Promise<void> => {
         try {
           const real = await fs.promises.realpath(directory);
           if (real === path.parse(real).root || visited.has(real)) { return; }
           visited.add(real);
-          const entries = (await fs.promises.readdir(directory, { withFileTypes: true })).sort((a, b) => a.name.localeCompare(b.name));
+          const entries = (await fs.promises.readdir(directory, { withFileTypes: true })).sort(compareEntries);
           for (const entry of entries) {
             const filename = path.join(directory, entry.name);
+            if (isScanExcluded(path.relative(key, filename), ignore)) { continue; }
             try {
-              if (entry.name === 'modinfo.json' || entry.name === 'modinfo.jsonc') {
+              if (isManifest(entry.name)) {
                 if (entry.isFile() || entry.isSymbolicLink() && (await fs.promises.stat(filename)).isFile()) {
+                  insideMod = true;
                   // Manifest files are small; yield between parsing them, too.
                   await new Promise<void>(resolve => setImmediate(resolve));
                   const mod = ModInfo.read(filename);
                   const root = rootOf(path.dirname(filename));
+                  discovered.add(root);
+                  if (!mod || mod.isValid === false) { complete = false; continue; }
                   // A manifest event may have updated/deleted this candidate while
                   // directory discovery was yielding. Never resurrect its old state.
-                  if (mod && (refreshed_.get(root) ?? 0) <= revision) {
+                  if ((refreshed_.get(root) ?? 0) <= revision) {
                     register(mod, prioritize);
                   }
                 }
               }
-              else if (depth < 3 && !(prioritize && skipWorkspaceDirectory(entry.name))
+              else if ((insideMod || depth < 3) && !(prioritize && skipWorkspaceDirectory(entry.name))
                 && (entry.isDirectory() || entry.isSymbolicLink() && (await fs.promises.stat(filename)).isDirectory())) {
-                await visit(filename, depth + 1);
+                await visit(filename, depth + 1, insideMod);
               }
             } catch (error) { complete = false; scanWarning(filename, error); }
           }
         } catch (error) { complete = false; scanWarning(directory, error); }
       };
       await visit(key, 0);
-      if (complete) { folders_.add(key); warnedFolders_.delete(key); }
+      finishDiscovery(key, discovered, complete, revision);
+      if (complete && !dirty_.has(key)) { folders_.add(key); warnedFolders_.delete(key); }
     })();
     pending_.set(key, scan);
     try { await scan; } finally { if (pending_.get(key) === scan) { pending_.delete(key); } }
+    if (dirty_.has(key)) { await useAsync(key, prioritize); }
   }
 
   function scan(folder: string, prioritize: boolean) {
-    // Match the former glob's root + three directory levels, isolating unreadable
-    // subfolders so one optional dependency cannot abort extension activation.
+    // Stop unrelated branches after three levels; once a mod is found, discover
+    // nested mods at any depth. Isolate unreadable subfolders for optional dependencies.
+    dirty_.delete(folder);
+    const revision = revision_;
     const modinfos: string[] = [];
+    const ignore = discoveryIgnores(folder);
     const visited = new Set<string>();
     let complete = true;
-    const visit = (directory: string, depth: number) => {
+    const visit = (directory: string, depth: number, insideMod = false) => {
       try {
         const real = fs.realpathSync(directory);
         if (real === path.parse(real).root || visited.has(real)) { return; }
         visited.add(real);
-        const entries = fs.readdirSync(directory, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name));
+        const entries = fs.readdirSync(directory, { withFileTypes: true }).sort(compareEntries);
         for (const entry of entries) {
           const filename = path.join(directory, entry.name);
+          if (isScanExcluded(path.relative(folder, filename), ignore)) { continue; }
           try {
-            if (entry.name === 'modinfo.json' || entry.name === 'modinfo.jsonc') {
-              if (entry.isFile() || entry.isSymbolicLink() && fs.statSync(filename).isFile()) { modinfos.push(filename); }
+            if (isManifest(entry.name)) {
+              if (entry.isFile() || entry.isSymbolicLink() && fs.statSync(filename).isFile()) { insideMod = true; modinfos.push(filename); }
             }
-            else if (depth < 3 && !(prioritize && skipWorkspaceDirectory(entry.name))
+            else if ((insideMod || depth < 3) && !(prioritize && skipWorkspaceDirectory(entry.name))
               && (entry.isDirectory() || entry.isSymbolicLink() && fs.statSync(filename).isDirectory())) {
-              visit(filename, depth + 1);
+              visit(filename, depth + 1, insideMod);
             }
           } catch (error) {
             complete = false;
@@ -205,13 +275,34 @@ export namespace ModRegistry {
     };
     visit(folder, 0);
 
+    const discovered = new Set(modinfos.map(filename => rootOf(path.dirname(filename))));
     for (const modinfoPath of modinfos) {
-      const metaInfo = ModInfo.read(modinfoPath);
-      if (metaInfo) {
-        register(metaInfo, prioritize);
+      try {
+        const metaInfo = ModInfo.read(modinfoPath);
+        if (!metaInfo || metaInfo.isValid === false) { complete = false; continue; }
+        if ((refreshed_.get(rootOf(metaInfo.path)) ?? 0) <= revision) { register(metaInfo, prioritize); }
+      } catch (error) { complete = false; scanWarning(modinfoPath, error); }
+    }
+    finishDiscovery(folder, discovered, complete, revision);
+    return complete && !dirty_.has(folder);
+  }
+
+  /** Physical mod roots, including nested mods and duplicate IDs, below one workspace. */
+  export function roots(folder: string): string[] {
+    return [...(discoveredRoots_.get(rootOf(folder)) ?? [])];
+  }
+
+  /** A manifest or directory event makes the next discovery share a fresh traversal. */
+  export function invalidateDiscovery(folder: string) {
+    const root = rootOf(folder);
+    const scanned = new Set([root, ...folders_, ...pending_.keys(), ...discoveredRoots_.keys()]);
+    for (const folder of scanned) {
+      const relative = path.relative(root, folder);
+      if (relative === '' || !path.isAbsolute(relative) && relative !== '..' && !relative.startsWith('..' + path.sep)) {
+        folders_.delete(folder);
+        dirty_.add(folder);
       }
     }
-    return complete;
   }
 
   /** Resolve dependencies before their dependents, once each, within one game. */

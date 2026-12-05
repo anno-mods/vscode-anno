@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Limited background file scans to mod folders, including nested mods
 - Added `anno.scanExclude` for non-mod content
 
 ## 2.6.0 Anno 2070 support

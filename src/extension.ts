@@ -15,6 +15,7 @@ import * as xml from './languages/xml';
 import * as statusBar from './features/statusBar';
 import * as rda from './data/rda';
 import * as editor from './editor';
+import * as workspaceMods from './data/workspaceMods';
 import * as annomod from './tools/annomod';
 
 import * as logger from './utils/logger';
@@ -33,6 +34,7 @@ export async function activate(context: vscode.ExtensionContext) {
 	assetMetadata.activate(context);
 
 	annoContext.activate(context);
+	workspaceMods.activate(context);
 
 	rdp.init(context.asAbsolutePath('./external/'));
 	dds.init(context.asAbsolutePath('./external/'));

@@ -26,6 +26,7 @@ suite('Lua namespace path diagnostics', () => {
     laterFiles?: string[];
     /** Called when the scan yields to the event loop. */
     onYield?: () => void;
+    noMods?: boolean;
   }
 
   const createFiles = (files: string[]) => files.map(file => {
@@ -49,6 +50,7 @@ suite('Lua namespace path diagnostics', () => {
     rescan = () => folderListeners.forEach(listener => listener());
     const subscribe = () => ({ dispose() {} });
     const vscode = {
+      RelativePattern: class { constructor(public base: unknown, public pattern: string) {} },
       Position: class { constructor(public line: number, public character: number) {} },
       Range: class { constructor(public start: unknown, public end: unknown) {} },
       Diagnostic: class {
@@ -65,6 +67,7 @@ suite('Lua namespace path diagnostics', () => {
               if (list?.length) { published.set(uri.toString(), list); } else { published.delete(uri.toString()); }
             }
           },
+          forEach: (callback: (uri: any) => void) => [...published.keys()].forEach(file => callback({ toString: () => file })),
           has: (uri: any) => published.has(uri.toString()),
           delete(uri: any) { updates++; published.delete(uri.toString()); },
           dispose() {}
@@ -87,7 +90,10 @@ suite('Lua namespace path diagnostics', () => {
     let now = 0;
     const context: Record<string, unknown> = {
       exports,
-      require: (name: string) => name === 'vscode' ? vscode : localRequire(name),
+      require: (name: string) => name === 'vscode' ? vscode : name === '../data/workspaceMods' ? {
+        roots: async () => options.noMods ? [] : [{ fsPath: root, scheme: 'file' }],
+        contains: (uri: { fsPath: string }) => uri.fsPath.startsWith(root + path.sep), onDidChange: subscribe
+      } : localRequire(name),
       setImmediate: (callback: () => void) => { options.onYield?.(); return setImmediate(callback); }
     };
     if (options.sliceEveryFile) {
@@ -100,6 +106,12 @@ suite('Lua namespace path diagnostics', () => {
 
   const isLuaWarning = (diagnostic: { message: string }) => diagnostic.message.startsWith('`ubi/` for scripts');
   const isUppercase = (diagnostic: { message: string }) => diagnostic.message.startsWith('Avoid uppercase');
+
+  test('does not check unrelated workspace files when no mod root is discovered', async () => {
+    const diagnostics = await scan(['data/Unrelated.xml'], 'example-jakob', '', { noMods: true });
+    assert.deepStrictEqual(diagnostics('data/Unrelated.xml'), []);
+    assert.strictEqual(updates, 0);
+  });
 
   test('sends no update for files without issues', async () => {
     await scan(['data/example.xml', 'data/other/example.dds']);

@@ -8,7 +8,7 @@ export const WORKSPACE_SCAN_IGNORES = [
   '__pycache__', '.pytest_cache', 'coverage', 'dist', 'out', 'build', 'release', 'tmp', 'temp'
 ];
 export const WORKSPACE_SCAN_GLOB = `**/{${WORKSPACE_SCAN_IGNORES.join(',')}}/**`;
-export const skipWorkspaceDirectory = (name: string) => WORKSPACE_SCAN_IGNORES.includes(name.toLowerCase());
+export const skipWorkspaceDirectory = (name: string) => name.startsWith('.') || WORKSPACE_SCAN_IGNORES.includes(name.toLowerCase());
 
 /** Workspace-relative glob patterns from `anno.scanExclude`. */
 export function scanExcludePatterns(setting: unknown): string[] {
