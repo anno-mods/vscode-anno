@@ -456,6 +456,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#large-workspaces" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Large Workspaces
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#model-preview" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1044,6 +1055,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#large-workspaces" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Large Workspaces
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#model-preview" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1096,12 +1118,18 @@
 <td><code>anno.1800.gamePath</code></td>
 <td><code>anno.1800.modsFolder</code></td>
 </tr>
+<tr>
+<td>Anno 2070</td>
+<td><code>anno.2070.gamePath</code></td>
+<td><code>anno.2070.modsFolder</code></td>
+</tr>
 </tbody>
 </table>
 <p><strong>Game Path</strong> can point to your game installation, an RDA archive folder, or extracted game data.</p>
 <ul>
 <li><strong>Anno 117:</strong> an installation or archive root contains <code>maindata/config.rda</code> and any <code>maindata/zz_patchfiles_*.rda</code> files.</li>
 <li><strong>Anno 1800:</strong> use the installation containing <code>maindata/data*.rda</code>, or a folder of selected <code>.rda</code> files.</li>
+<li><strong>Anno 2070:</strong> use the installation or an archive folder containing <code>Data1.rda</code>, the latest configuration patch (<code>patch8.rda</code>), expansion archives, and English language archives.</li>
 </ul>
 <p>For example: <code>C:\Program Files (x86)\Ubisoft\Ubisoft Game Launcher\games\Anno 1800</code>.</p>
 <p>For extracted data, select the folder containing <code>data/</code>, with assets at:</p>
@@ -1121,22 +1149,32 @@
 <td>Anno 1800</td>
 <td><code>data/config/export/main/asset/assets.xml</code></td>
 </tr>
+<tr>
+<td>Anno 2070</td>
+<td><code>data/config/game/assets.xml</code></td>
+</tr>
 </tbody>
 </table>
 <p>Keep extracted data separate from archives: when both are present, extracted data takes precedence.</p>
 <p><strong>Mods Folder</strong> is used for deployment and dependency lookup.
 Anno 117 defaults to <code>&lt;Game Path&gt;/mods/</code> for installations and archive roots.
-Set it explicitly for Anno 1800 or extracted data.</p>
+Set it explicitly for Anno 1800, Anno 2070, or extracted data.</p>
+<p>For Anno 2070, set <code>"Anno": 5</code> in <code>modinfo.json</code>. GUID and template suggestions use the 2070 exports; diffs and live ModOp analysis use the native 2070 adapter with the same ModOp syntax as Anno 117. Deploy copies the mod files to the configured folder; it does not create or install 2070 RDA replacements.</p>
 <h2 id="completion-and-validation">Completion and Validation<a class="headerlink" href="#completion-and-validation" title="Permanent link">&para;</a></h2>
 <p>Opening a mod workspace configures these features automatically:</p>
 <ul>
 <li>JSON completion and validation for <code>modinfo.json</code> and <code>modinfo.jsonc</code>.</li>
-<li><strong>Anno ModOps XML</strong> mode for both games' configuration paths and <code>*.include.xml</code> files.</li>
+<li><strong>Anno ModOps XML</strong> mode for the supported games' configuration paths and <code>*.include.xml</code> files.</li>
 </ul>
 <p>The game path is required for template and GUID suggestions. Red Hat XML and XSD files are not required.</p>
 <p>To disable automatic workspace configuration, use <code>anno.workspaceSchemas</code> for JSON schemas and <code>anno.workspaceCustomXmlLanguage</code> for XML language assignments. Existing language overrides are preserved.</p>
-<p>See <a href="../editing/auto-complete/">Auto Complete</a> and <a href="../editing/analysis/">Syntax and Error Checking</a> for usage.
-For command results and errors, open the <strong>Anno Modding Tools</strong> output channel.</p>
+<p>See <a href="../editing/auto-complete/">Auto Complete</a> and <a href="../editing/analysis/">Syntax and Error Checking</a> for usage.</p>
+<p>For command results and errors, open the <strong>Anno Modding Tools</strong> output channel.</p>
+<h2 id="large-workspaces">Large Workspaces<a class="headerlink" href="#large-workspaces" title="Permanent link">&para;</a></h2>
+<p>To speed up scans, exclude non-mod content with <code>anno.scanExclude</code>. Separate workspace-relative globs with semicolons:</p>
+<div class="highlight"><pre><span></span><code><span class="nt">"anno.scanExclude"</span><span class="p">:</span><span class="w"> </span><span class="s2">"data/raw; **/renders"</span>
+</code></pre></div>
+<p>Reload the window after changes.</p>
 <h2 id="model-preview">Model Preview<a class="headerlink" href="#model-preview" title="Permanent link">&para;</a></h2>
 <p><a href="https://marketplace.visualstudio.com/items?itemName=cesium.gltf-vscode">glTF Tools</a> can preview exported glTF models in VS Code.</p>
 
