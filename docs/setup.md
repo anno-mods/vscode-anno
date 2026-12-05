@@ -34,6 +34,16 @@ Set it explicitly for Anno 1800, Anno 2070, or extracted data.
 
 For Anno 2070, set `"Anno": 5` in `modinfo.json`. GUID and template suggestions use the 2070 exports; diffs and live ModOp analysis use the native 2070 adapter with the same ModOp syntax as Anno 117. Deploy copies the mod files to the configured folder; it does not create or install 2070 RDA replacements.
 
+## Legacy Settings
+
+On activation, the extension migrates `anno.rdaFolder`, `anno.modsFolder` and
+`anno.autoGuid` to `anno.1800.gamePath`, `anno.1800.modsFolder` and
+`anno.1800.autoGuid` at the same user, workspace or folder scope.
+Explicit new values are preserved. Old keys are removed only after the new value
+is saved, and remain fallbacks if settings cannot be written.
+Within each scope, the new key takes precedence; normal folder/workspace/user
+precedence still applies.
+
 ## Completion and Validation
 
 Opening a mod workspace configures these features automatically:
