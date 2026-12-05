@@ -5,7 +5,7 @@ import * as vm from 'vm';
 import { createRequire } from 'module';
 
 suite('workspace auto-include discovery', () => {
-  async function discover(open = false) {
+  async function discover(open = false, scanExclude = '') {
     const filename = require.resolve('../../features/autoIncludes'), localRequire = createRequire(filename);
     const probed: string[] = [], read: string[] = [], logs: string[] = [];
     const uri = (fsPath: string) => ({ fsPath, path: fsPath, scheme: 'file', toString: () => fsPath });
@@ -14,7 +14,7 @@ suite('workspace auto-include discovery', () => {
     const text = '<ModOps><!-- auto include: assets_*.xml --><!-- /auto include --></ModOps>';
     const subscribe = () => ({ dispose() {} });
     let created!: (file: ReturnType<typeof uri>) => void;
-    const searches: string[] = [], stats: string[] = [], opened: string[] = [];
+    const searches: string[] = [], excludes: (string | undefined)[] = [], stats: string[] = [], opened: string[] = [];
     const timers = new Map<number, () => void>();
     let nextTimer = 0;
     let complete!: () => void;
@@ -23,10 +23,13 @@ suite('workspace auto-include discovery', () => {
       vscode: { workspace: {
         textDocuments: open ? [{ uri: files[0], getText: () => text }] : [],
         getWorkspaceFolder: () => ({ uri: uri('/workspace') }),
-        findFiles: async (pattern: { baseUri?: { fsPath: string } } | string) => {
+        findFiles: async (pattern: { baseUri?: { fsPath: string } } | string, exclude?: string) => {
           searches.push(typeof pattern === 'string' ? pattern : pattern.baseUri!.fsPath);
-          return typeof pattern === 'string' ? files : [];
+          excludes.push(exclude);
+          return typeof pattern === 'string' || pattern.baseUri!.fsPath === '/workspace/mod' ? files : [];
         },
+        getConfiguration: (section: string) => ({ get: (key: string) =>
+          section === 'anno' && key === 'scanExclude' ? scanExclude : section === 'files' && key === 'exclude' ? { '**/.git': true } : undefined }),
         fs: {
           readFile: async (file: { fsPath: string }) => { read.push(file.fsPath); return Buffer.from(text); },
           stat: async (file: { fsPath: string }) => { stats.push(file.fsPath); return { type: 2 }; }
@@ -39,6 +42,7 @@ suite('workspace auto-include discovery', () => {
         onDidOpenTextDocument: subscribe, onDidChangeTextDocument: subscribe, onDidChangeWorkspaceFolders: subscribe
       }, FileType: { Directory: 2 }, RelativePattern: class { constructor(public baseUri: unknown, public pattern: string) {} },
       languages: { registerCompletionItemProvider: subscribe } },
+      '../data/workspaceMods': { roots: async () => [uri('/workspace/mod')], contains: (file: { fsPath: string }) => file.fsPath.startsWith('/workspace/mod/'), onDidChange: subscribe },
       '../editor': { isGamePathExtracted: ({ version }: { version: number }) => version === 7, getGamePath: () => '/workspace/game' },
       '../anno': { GameVersion: { Anno7: 7, Anno8: 8 }, findModRoot: () => '/workspace/mod' },
       '../languages/xml/assetContext': {},
@@ -57,7 +61,7 @@ suite('workspace auto-include discovery', () => {
     await done;
     const settle = () => new Promise<void>(resolve => setImmediate(resolve));
     await settle();
-    return { probed, read, logs, searches, stats, opened, create: (file: string) => created(uri(file)),
+    return { probed, read, logs, searches, excludes, stats, opened, create: (file: string) => created(uri(file)),
       async flush() {
         await settle();
         const callbacks = [...timers.values()];
@@ -95,10 +99,25 @@ suite('workspace auto-include discovery', () => {
     h.create('/workspace/mod/new/other');
     h.create('/workspace/mod/other');
     await h.flush();
-    assert.deepStrictEqual(h.searches, ['**/*.xml', '/workspace/mod/new', '/workspace/mod/other']);
+    assert.deepStrictEqual(h.searches, ['/workspace/mod', '/workspace/mod/new', '/workspace/mod/other']);
     assert.ok(!h.stats.includes('/workspace/build/native/source'));
     assert.ok(!h.stats.includes('/workspace/game/data'));
     assert.deepStrictEqual(h.logs, []);
+  });
+
+  test('keeps the default files.exclude search without anno.scanExclude', async () => {
+    const h = await discover();
+    assert.deepStrictEqual(h.excludes, [undefined]);
+  });
+
+  test('skips anno.scanExclude folders in searches, probes and new directories', async () => {
+    const h = await discover(false, 'mod');
+    assert.deepStrictEqual(h.excludes, ['{**/.git,mod,mod/**}']);
+    assert.deepStrictEqual(h.probed, [], 'results are filtered even if the search ignores the exclude');
+    h.create('/workspace/mod/new');
+    await h.flush();
+    assert.deepStrictEqual(h.searches, ['/workspace/mod']);
+    assert.ok(!h.stats.includes('/workspace/mod/new'));
   });
 
   test('disposal cancels queued directory discovery', async () => {
@@ -107,6 +126,6 @@ suite('workspace auto-include discovery', () => {
     await new Promise<void>(resolve => setImmediate(resolve));
     h.dispose();
     await h.flush();
-    assert.deepStrictEqual(h.searches, ['**/*.xml']);
+    assert.deepStrictEqual(h.searches, ['/workspace/mod']);
   });
 });

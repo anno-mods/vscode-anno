@@ -1,5 +1,10 @@
 # Change Log
 
+## Unreleased
+
+- Limited background file scans to mod folders, including nested mods
+- Added `anno.scanExclude` for non-mod content
+
 ## 2.6.0 Anno 2070 support
 
 - Added Anno 2070 game paths, asset and template lookup, completion, validation and diffs (`"Anno": 5`)

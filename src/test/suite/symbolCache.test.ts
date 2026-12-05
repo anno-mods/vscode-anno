@@ -7,6 +7,7 @@ import * as vm from 'vm';
 import { createRequire } from 'module';
 import { writeGameData } from '../rdaFixture';
 import { runGameDataJob } from '../../data/gameDataWorkerClient';
+import { scanExcludeIgnores } from '../../data/workspaceScan';
 import { GameVersion } from '../../anno/gameVersion';
 import { parseAssetPatchTargets, parseAssetSymbols, readAssetSymbols } from '../../data/symbolIndex';
 
@@ -137,6 +138,26 @@ suite('persistent document-scoped symbols', async () => {
     assert.strictEqual(h.registry.resolve('2', GameVersion.Anno7, 'doc.xml').name, 'Unsaved');
     h.registry.closeFile(file);
     assert.strictEqual(h.registry.resolve('2', GameVersion.Anno7, 'doc.xml').name, 'Saved');
+  });
+
+  test('excluded wildcard folders stay excluded after disk updates and renames, but open buffers work', async () => {
+    const h = harness({});
+    const own = mod('mods/example', GameVersion.Anno8);
+    const file = data('mods/example/cache', [{ guid: '77', name: 'Excluded' }]);
+    const ignores = scanExcludeIgnores('mods/example', ['mods/*/cache']);
+    await h.registry.scanFolderAsync(own, undefined, 'doc.xml', ignores);
+    h.registry.setModContext(own, [], 'doc.xml');
+    assert.strictEqual(h.registry.resolve('77', GameVersion.Anno8, 'doc.xml'), undefined);
+    h.registry.refreshFile(file);
+    assert.strictEqual(h.registry.resolve('77', GameVersion.Anno8, 'doc.xml'), undefined);
+    const renamed = data('mods/example/cache/renamed', [{ guid: '78', name: 'Renamed' }]);
+    h.registry.refreshFile(renamed);
+    assert.strictEqual(h.registry.resolve('78', GameVersion.Anno8, 'doc.xml'), undefined);
+    h.registry.scanText(own, xml([{ guid: '77', name: 'Open' }]), file, 'doc.xml');
+    h.registry.refreshFile(file);
+    assert.strictEqual(h.registry.resolve('77', GameVersion.Anno8, 'doc.xml').name, 'Open');
+    h.registry.closeFile(file);
+    assert.strictEqual(h.registry.resolve('77', GameVersion.Anno8, 'doc.xml'), undefined);
   });
 
   test('a changed export revision rebuilds the persistent index at startup', async () => {

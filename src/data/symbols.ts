@@ -8,7 +8,7 @@ import * as modContext from '../editor/modContext';
 import { AssetsDocument, ASSETS_FILENAME_PATTERN_STRICT, IAsset } from '../anno/xml';
 import { parseAssetPatchTargets, parseAssetSymbols } from './symbolIndex';
 import * as logger from '../utils/logger';
-import { WORKSPACE_SCAN_GLOB } from './workspaceScan';
+import { isScanExcluded, WORKSPACE_SCAN_GLOB } from './workspaceScan';
 
 type GuidCache = Map<string, IAsset>;
 interface Contribution {
@@ -32,6 +32,7 @@ interface Registry {
   files: Map<string, Contribution>;
   folders: Map<string, anno.ModInfo>;
   scanned: Set<string>;
+  ignores: Map<string, readonly string[]>;
   scans: Map<string, Promise<void>>;
   contexts: Map<string, string[]>;
   /** At most three recently used scopes; ordinary files in one mod share a scope. */
@@ -64,7 +65,7 @@ export namespace SymbolRegistry {
     let result = registries.get(key);
     if (!result) {
       result = { version, source, sourceFilePath, vanilla: new Map(), loaded: false,
-        files: new Map(), folders: new Map(), scanned: new Set(), scans: new Map(), contexts: new Map(), views: new Map() };
+        files: new Map(), folders: new Map(), scanned: new Set(), ignores: new Map(), scans: new Map(), contexts: new Map(), views: new Map() };
       registries.set(key, result);
     }
     if (sourceFilePath) { result.sourceFilePath = sourceFilePath; }
@@ -196,6 +197,11 @@ export namespace SymbolRegistry {
 
   function readDisk(result: Registry, mod: anno.ModInfo, filename: string) {
     const previous = result.files.get(filename);
+    const ignore = result.ignores.get(normalized(mod.path)) ?? [];
+    if (!previous?.overlay && isScanExcluded(path.relative(mod.path, filename), ignore)) {
+      if (previous) { result.files.delete(filename); invalidate(result); }
+      return;
+    }
     let revision: string;
     try { revision = signature(filename); }
     catch {
@@ -225,18 +231,21 @@ export namespace SymbolRegistry {
     } catch (error) { result.folders.delete(root); logger.warn(`Cannot scan asset symbols in ${root}: ${error}`); }
   }
 
-  /** Discover files asynchronously and yield between parsing individual patches. */
-  export async function scanFolderAsync(mod: anno.ModInfo, _exceptFilePath?: string, sourceFilePath?: string): Promise<void> {
+  /** Discover files asynchronously and yield between parsing individual patches.
+   * `ignore` holds extra globs relative to the mod root, such as `anno.scanExclude` entries below it. */
+  export async function scanFolderAsync(mod: anno.ModInfo, _exceptFilePath?: string, sourceFilePath?: string,
+    ignore: readonly string[] = []): Promise<void> {
     const result = registry(mod.game, sourceFilePath ?? _exceptFilePath), root = normalized(mod.path);
     if (result.scanned.has(root)) { return; }
     const previous = result.scans.get(root);
     if (previous) { return previous; }
     result.folders.set(root, mod);
+    result.ignores.set(root, ignore);
     let scan!: Promise<void>;
     scan = (async () => {
       try {
         const files = await new Promise<string[]>((resolve, reject) => glob(ASSETS_FILENAME_PATTERN_STRICT,
-          { cwd: root, nodir: true, absolute: false, strict: false, ignore: WORKSPACE_SCAN_GLOB },
+          { cwd: root, nodir: true, absolute: false, strict: false, ignore: [WORKSPACE_SCAN_GLOB, ...ignore] },
           (error, files) => error ? reject(error) : resolve(files)));
         for (const filename of files) {
           await new Promise<void>(resolve => setImmediate(resolve));
@@ -292,7 +301,7 @@ export namespace SymbolRegistry {
     for (const result of registries.values()) {
       for (const filename of [...result.files.keys()]) { if (within(filename, root)) { result.files.delete(filename); } }
       for (const folder of [...result.folders.keys()]) {
-        if (within(folder, root)) { result.folders.delete(folder); result.scanned.delete(folder); result.scans.delete(folder); result.contexts.delete(folder); }
+        if (within(folder, root)) { result.folders.delete(folder); result.ignores.delete(folder); result.scanned.delete(folder); result.scans.delete(folder); result.contexts.delete(folder); }
       }
       invalidate(result);
     }

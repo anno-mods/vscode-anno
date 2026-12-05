@@ -459,6 +459,12 @@
 						"markdownDescription": "Check file paths set in `Filename`, `FileName` and `IconFilename`.",
 						"scope": "resource"
 					},
+					"anno.scanExclude": {
+						"type": "string",
+						"default": "",
+						"markdownDescription": "Skip workspace-relative globs separated by `;`, e.g. `data/raw; **/renders`. Reload to apply.",
+						"scope": "window"
+					},
 					"anno.liveModopAnalysis.validate": {
 						"type": "boolean",
 						"default": true,
@@ -632,6 +638,7 @@
 	},
 	"devDependencies": {
 		"@types/glob": "^7.1.4",
+		"@types/minimatch": "^3.0.5",
 		"@types/mocha": "^9.0.0",
 		"@types/node": "14.x",
 		"@types/sax": "^1.2.7",
@@ -656,6 +663,7 @@
 		"jimp": "^0.16.1",
 		"js-yaml": "^4.1.0",
 		"jsonc-parser": "^3.3.1",
+		"minimatch": "^3.1.5",
 		"sax": "^1.4.1",
 		"vsce": "^2.3.0",
 		"xml2js": "^0.4.23",

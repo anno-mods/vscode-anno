@@ -14,10 +14,13 @@ suite('mod registry activation safety', () => {
   function harness() {
     const filename = require.resolve('../../data/modRegistry');
     const localRequire = createRequire(filename);
-    const blocked = new Set<string>();
+    const blocked = new Set<string>(), unreadable = new Set<string>(), blockedStats = new Set<string>();
     let onAsyncRead: ((directory: string) => void) | undefined;
     const reads: string[] = [], asyncReads: string[] = [], warnings: string[] = [];
-    const filesystem = { ...fs, readdirSync(directory: string, options: any) {
+    const filesystem = { ...fs, statSync(filename: fs.PathLike) {
+      if (blockedStats.has(String(filename))) { const error: any = new Error('permission denied'); error.code = 'EACCES'; throw error; }
+      return fs.statSync(filename);
+    }, readdirSync(directory: string, options: any) {
       reads.push(directory);
       if (blocked.has(directory)) { const error: any = new Error('permission denied'); error.code = 'EPERM'; throw error; }
       return fs.readdirSync(directory, options);
@@ -38,16 +41,17 @@ suite('mod registry activation safety', () => {
         try {
           if (fs.statSync(filename).isDirectory()) { filename = path.join(filename, 'modinfo.json'); }
         } catch { return undefined; }
+        if (unreadable.has(filename)) { const error: any = new Error('permission denied'); error.code = 'EPERM'; throw error; }
         if (!fs.existsSync(filename)) { return undefined; }
         const value = JSON.parse(fs.readFileSync(filename, 'utf8'));
-        return { id: value.id, game: value.game, path: path.dirname(filename), version: { value: value.version,
+        return { id: value.id, game: value.game, isValid: value.isValid, path: path.dirname(filename), version: { value: value.version,
           isGreaterThan: (other: any) => value.version > other.value,
           isEqualTo: (other: any) => value.version === other.value }, getAllDependencies: () => value.dependencies ?? [], getRequiredLoadAfter: () => value.ordered ?? value.dependencies ?? [] };
       } }, searchModPath: (filename: string) => filename }
     };
     const exports: any = {};
     vm.runInNewContext(fs.readFileSync(filename, 'utf8'), { exports, setImmediate, require: (name: string) => name in mocks ? mocks[name as keyof typeof mocks] : localRequire(name) });
-    return { registry: exports.ModRegistry, blocked, reads, asyncReads, warnings,
+    return { registry: exports.ModRegistry, blocked, unreadable, blockedStats, reads, asyncReads, warnings,
       onAsyncRead: (callback: (directory: string) => void) => { onAsyncRead = callback; } };
   }
 
@@ -162,7 +166,7 @@ suite('mod registry activation safety', () => {
     assert.ok(h.registry.get('available'));
   });
 
-  test('preserves scan depth and dependency version/priority selection', () => {
+  test('continues below discovered mods and preserves dependency version/priority selection', () => {
     const h = harness();
     const first = mod('first/dependency', 'dependency', 1);
     const same = mod('second/dependency', 'dependency', 1);
@@ -172,11 +176,194 @@ suite('mod registry activation safety', () => {
     h.registry.use(path.join(root, 'first'));
     assert.strictEqual(h.registry.getPath('dependency'), first);
     assert.ok(h.registry.get('depth-three'));
-    assert.strictEqual(h.registry.get('too-deep'), undefined);
+    assert.ok(h.registry.get('too-deep'), 'a nested mod is not constrained by the initial depth limit');
     h.registry.use(path.join(root, 'second'), true);
     assert.strictEqual(h.registry.getPath('dependency'), same);
     h.registry.use(path.join(root, 'third'));
     assert.strictEqual(h.registry.getPath('dependency'), newer);
+  });
+
+  for (const asynchronous of [false, true]) {
+    test(`bounds unrelated discovery but finds deep nested mods (${asynchronous ? 'async' : 'sync'})`, async () => {
+      const h = harness();
+      const parent = mod('repo/mod', 'parent');
+      const child = mod('repo/mod/sub/a/b/c/d/child', 'child');
+      mod('unrelated/a/b/c/d/hidden', 'unrelated');
+      mod('.archive/old', 'archived');
+      if (asynchronous) { await h.registry.useAsync(root, true); } else { h.registry.use(root, true); }
+      assert.strictEqual(h.registry.getPath('child'), child);
+      assert.strictEqual(h.registry.get('unrelated'), undefined);
+      assert.strictEqual(h.registry.get('archived'), undefined);
+      assert.deepStrictEqual([...h.registry.roots(root)].sort(), [parent, child].sort());
+      const reads = asynchronous ? h.asyncReads : h.reads;
+      assert.ok(!reads.some(directory => directory.includes('.archive')));
+      assert.ok(!reads.includes(path.join(root, 'unrelated/a/b/c')));
+    });
+  }
+
+  for (const asynchronous of [false, true]) {
+    test(`workspace exclusions prune manifest traversal for all consumers (${asynchronous ? 'async' : 'sync'})`, async () => {
+      const h = harness();
+      const own = mod('mod', 'own');
+      mod('mod/data/raw/a/b/c/d', 'raw-copy');
+      const child = mod('mod/sub/child', 'child');
+      mod('mods/another/cache/deep', 'cached-copy');
+      const explicit = mod('excluded/deep', 'explicit');
+      mod('excluded/deep/cache/nested', 'explicit-cache');
+      h.registry.setWorkspaceScanExcludes(root, ['mod/data/raw', 'mods/*/cache', 'excluded', 'excluded/deep/cache']);
+      const scan = (folder: string) => asynchronous ? h.registry.useAsync(folder, true) : h.registry.use(folder, true);
+      await scan(root);
+      assert.strictEqual(h.registry.getPath('own'), own);
+      assert.strictEqual(h.registry.getPath('child'), child);
+      assert.strictEqual(h.registry.get('raw-copy'), undefined);
+      assert.strictEqual(h.registry.get('cached-copy'), undefined);
+      assert.strictEqual(h.registry.get('explicit'), undefined);
+      const reads = asynchronous ? h.asyncReads : h.reads;
+      assert.ok(!reads.some(directory => directory.startsWith(path.join(own, 'data/raw'))));
+      assert.ok(!reads.includes(path.join(root, 'mods/another/cache')));
+      await scan(explicit);
+      assert.strictEqual(h.registry.getPath('explicit'), explicit, 'explicit roots inside exclusions remain usable');
+      assert.strictEqual(h.registry.get('explicit-cache'), undefined);
+      assert.ok(!reads.includes(path.join(explicit, 'cache')));
+    });
+  }
+
+  test('a workspace-wide glob prunes discovery while explicit mod scans remain available', async () => {
+    const h = harness(), explicit = mod('mod', 'explicit');
+    h.registry.setWorkspaceScanExcludes(root, ['**']);
+    await h.registry.useAsync(root, true);
+    assert.deepStrictEqual([...h.registry.roots(root)], []);
+    await h.registry.useAsync(explicit, true);
+    assert.strictEqual(h.registry.getPath('explicit'), explicit);
+  });
+
+  test('an invalidation during shared discovery retries before returning roots', async () => {
+    const h = harness();
+    let changed = false;
+    h.onAsyncRead(directory => {
+      if (directory === root && !changed) {
+        changed = true; mod('late/child', 'late'); h.registry.invalidateDiscovery(root);
+      }
+    });
+    await Promise.all([h.registry.useAsync(root, true), h.registry.useAsync(root, true)]);
+    assert.ok(h.registry.get('late'));
+    assert.strictEqual(h.asyncReads.filter(directory => directory === root).length, 2);
+  });
+
+  test('workspace invalidation refreshes separately cached deep mods and their new sub-mods', async () => {
+    const h = harness();
+    const deep = mod('a/b/c/d/deep', 'deep');
+    await h.registry.useAsync(root, true);
+    await h.registry.useAsync(deep, true);
+    const child = mod('a/b/c/d/deep/sub/new', 'new-child');
+    h.registry.invalidateDiscovery(root);
+    await h.registry.useAsync(root, true);
+    await h.registry.useAsync(deep, true);
+    assert.strictEqual(h.registry.getPath('new-child'), child);
+    assert.ok(h.registry.roots(deep).includes(child));
+    assert.strictEqual(h.asyncReads.filter(directory => directory === deep).length, 2);
+  });
+
+  test('invalidated discovery updates roots after a parent manifest is removed', async () => {
+    const h = harness();
+    const parent = mod('repo/mod', 'parent');
+    mod('repo/mod/a/b/c/child', 'child');
+    await h.registry.useAsync(root, true);
+    assert.strictEqual(h.registry.roots(root).length, 2);
+    fs.unlinkSync(path.join(parent, 'modinfo.json'));
+    h.registry.invalidateDiscovery(root);
+    await h.registry.useAsync(root, true);
+    assert.deepStrictEqual([...h.registry.roots(root)], []);
+  });
+
+  for (const asynchronous of [false, true]) {
+    const mode = asynchronous ? 'async' : 'sync';
+    const scan = (h: ReturnType<typeof harness>, folder: string, prioritize = false) =>
+      asynchronous ? h.registry.useAsync(folder, prioritize) : h.registry.use(folder, prioritize);
+
+    test(`retiring deleted repository mods restores an installed dependency (${mode})`, async () => {
+      const h = harness();
+      const installed = mod('installed/shared', 'shared', 1);
+      const workspace = path.join(root, 'workspace'), selected = mod('workspace/repo/shared', 'shared', 2);
+      await scan(h, path.dirname(installed)); await scan(h, workspace, true);
+      assert.strictEqual(h.registry.getPath('shared'), selected);
+      fs.rmSync(path.dirname(selected), { recursive: true });
+      h.registry.invalidateDiscovery(workspace); await scan(h, workspace, true);
+      assert.strictEqual(h.registry.getPath('shared'), installed);
+      assert.deepStrictEqual([...h.registry.roots(workspace)], []);
+    });
+
+    test(`directory moves retire the old path rather than keeping a hidden stale candidate (${mode})`, async () => {
+      const h = harness(), installed = mod('installed/shared', 'shared', 1);
+      const workspace = path.join(root, 'workspace'), selected = mod('workspace/original', 'shared', 2);
+      await scan(h, path.dirname(installed)); await scan(h, workspace, true);
+      const moved = path.join(workspace, 'moved'); fs.renameSync(selected, moved);
+      h.registry.invalidateDiscovery(workspace); await scan(h, workspace, true);
+      assert.strictEqual(h.registry.getPath('shared'), moved);
+      fs.rmSync(moved, { recursive: true });
+      h.registry.invalidateDiscovery(workspace); await scan(h, workspace, true);
+      assert.strictEqual(h.registry.getPath('shared'), installed);
+    });
+
+    for (const blockRoot of [false, true]) {
+      test(`failed ${blockRoot ? 'root' : 'subfolder'} scans preserve candidates and retry cleanup (${mode})`, async () => {
+        const h = harness(), workspace = path.join(root, 'workspace');
+        const valid = mod('workspace/protected/valid', 'valid'), stale = mod('workspace/stale', 'stale');
+        await scan(h, workspace, true);
+        fs.rmSync(stale, { recursive: true });
+        h.blocked.add(blockRoot ? workspace : path.dirname(valid));
+        h.registry.invalidateDiscovery(workspace); await scan(h, workspace, true);
+        assert.strictEqual(h.registry.getPath('valid'), valid);
+        assert.strictEqual(h.registry.getPath('stale'), stale, 'an incomplete scan cannot establish which roots disappeared');
+        assert.ok(h.registry.roots(workspace).includes(valid), 'keep the previous roots for retry');
+        h.blocked.clear(); await scan(h, workspace, true);
+        assert.strictEqual(h.registry.getPath('valid'), valid);
+        assert.strictEqual(h.registry.get('stale'), undefined, 'successful retry still remembers the stale entry');
+      });
+    }
+
+    for (const unreadable of [false, true]) {
+      test(`${unreadable ? 'unreadable' : 'invalid'} manifests do not replace valid candidates (${mode})`, async () => {
+        const h = harness(), workspace = path.join(root, 'workspace'), valid = mod('workspace/mod', 'valid');
+        const manifest = path.join(valid, 'modinfo.json');
+        await scan(h, workspace, true);
+        if (unreadable) { h.unreadable.add(manifest); }
+        else { fs.writeFileSync(manifest, JSON.stringify({ id: 'broken', version: 1, isValid: false })); }
+        h.registry.invalidateDiscovery(workspace); await scan(h, workspace, true);
+        assert.strictEqual(h.registry.getPath('valid'), valid);
+        assert.strictEqual(h.registry.get('broken'), undefined);
+        h.unreadable.clear(); fs.writeFileSync(manifest, JSON.stringify({ id: 'renamed', version: 2 }));
+        await scan(h, workspace, true);
+        assert.strictEqual(h.registry.get('valid'), undefined);
+        assert.strictEqual(h.registry.getPath('renamed'), valid);
+      });
+    }
+  }
+
+  test('a superseded scan cannot retire entries before its replacement fails', async () => {
+    const h = harness(), stale = mod('mod', 'stale');
+    await h.registry.useAsync(root, true);
+    fs.rmSync(stale, { recursive: true });
+    h.registry.invalidateDiscovery(root);
+    let invalidated = false;
+    h.onAsyncRead(directory => {
+      if (directory === root && !invalidated) {
+        invalidated = true; h.registry.invalidateDiscovery(root); h.blocked.add(root);
+      }
+    });
+    await h.registry.useAsync(root, true);
+    assert.strictEqual(h.registry.getPath('stale'), stale);
+    h.blocked.clear(); await h.registry.useAsync(root, true);
+    assert.strictEqual(h.registry.get('stale'), undefined);
+  });
+
+  test('an unreadable manifest during absence verification cannot retire its candidate', async () => {
+    const h = harness(), valid = mod('mod', 'valid');
+    await h.registry.useAsync(root, true);
+    h.registry.setWorkspaceScanExcludes(root, ['mod']);
+    h.blockedStats.add(path.join(valid, 'modinfo.json'));
+    await h.registry.useAsync(root, true);
+    assert.strictEqual(h.registry.getPath('valid'), valid);
   });
 
   test('normalizes aliases and refuses aliases of the filesystem root', () => {

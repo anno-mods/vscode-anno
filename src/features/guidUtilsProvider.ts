@@ -17,6 +17,7 @@ import { provideModOpCompletionItems } from '../languages/xml/autoComplete';
 import * as logger from '../utils/logger';
 import { GameVersion } from '../anno/gameVersion';
 import { GuidRangeStore, GUID_RANGE_REFRESH_INTERVAL, GuidRangeGame } from '../data/guidRanges';
+import { scanExcludeIgnores, scanExcludePatterns } from '../data/workspaceScan';
 
 function resolveGuidRange(guid: string, game: GuidRangeGame) {
   const vanilla = _guidRanges!.get(game);
@@ -188,10 +189,18 @@ export async function refreshCustomAssets(document: vscode.TextDocument | undefi
     const dependencyMods = ModRegistry.resolveDependencies(mod).mods;
     SymbolRegistry.setModContext(mod, dependencyMods, document.uri.fsPath);
     for (const dependency of dependencyMods) { watchModFolder(dependency.path); }
-    await Promise.all([...dependencyMods, mod].map(dependency => SymbolRegistry.scanFolderAsync(dependency, undefined, document.uri.fsPath)));
+    await Promise.all([...dependencyMods, mod].map(dependency =>
+      SymbolRegistry.scanFolderAsync(dependency, undefined, document.uri.fsPath, scanIgnores(dependency.path))));
   } catch (error) {
     logger.warn(`Cannot refresh mod symbols for ${document.fileName}: ${error}`);
   }
+}
+
+/** `anno.scanExclude` globs below a mod root, for its asset scan. */
+function scanIgnores(root: string | undefined): string[] {
+  const patterns = scanExcludePatterns(vscode.workspace.getConfiguration('anno').get('scanExclude'));
+  const folder = root && patterns.length ? vscode.workspace.getWorkspaceFolder(vscode.Uri.file(root)) : undefined;
+  return root && folder ? scanExcludeIgnores(path.relative(folder.uri.fsPath, root), patterns) : [];
 }
 
 let watchModFolder: (folder: string) => void = () => {};

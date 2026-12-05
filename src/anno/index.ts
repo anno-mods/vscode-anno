@@ -68,26 +68,62 @@ export function searchModPath(patchFilePath: string) {
 }
 
 // finds root path using modinfo.json, data/config/export folder and other indicators
-export function findModRoot(modFilePath: string) {
-  if (!fs.existsSync(modFilePath)) {
+// Pass `cache` when looking up many files: files in one folder then share a single search.
+export function findModRoot(modFilePath: string, cache?: ModRootCache) {
+  let stat: fs.Stats;
+  try {
+    stat = fs.statSync(modFilePath);
+  }
+  catch {
     return modFilePath;
   }
-  const isFile = fs.statSync(modFilePath).isFile();
-  let searchPath = isFile ? path.dirname(modFilePath) : modFilePath;
+  const start = stat.isFile() ? path.dirname(modFilePath) : modFilePath;
+  return searchModRoot(start, cache) ?? start;
+}
 
-  for (let i = 0; i < 30 && searchPath && searchPath !== '/'; i++) {
-    if (fs.existsSync(path.join(searchPath, "modinfo.json"))
-      || fs.existsSync(path.join(searchPath, "modinfo.jsonc"))
-      || fs.existsSync(path.join(searchPath, ANNO7_ASSETS_PATH))
-      || fs.existsSync(path.join(searchPath, ANNO8_ASSETS_PATH))
-      || fs.existsSync(path.join(searchPath, "data/config/gui"))) {
-      return searchPath;
+/** Mod roots by folder, `undefined` for none. Drop it after a scan, since folders change. */
+export type ModRootCache = Map<string, string | undefined>;
+
+function isModRoot(folder: string) {
+  return fs.existsSync(path.join(folder, "modinfo.json"))
+    || fs.existsSync(path.join(folder, "modinfo.jsonc"))
+    || fs.existsSync(path.join(folder, ANNO7_ASSETS_PATH))
+    || fs.existsSync(path.join(folder, ANNO8_ASSETS_PATH))
+    || fs.existsSync(path.join(folder, "data/config/gui"));
+}
+
+function searchModRoot(start: string, cache?: ModRootCache) {
+  const visited: string[] = [];
+  let searchPath = start;
+  let root: string | undefined;
+  let depth = 0;
+
+  for (; depth < 30 && searchPath && searchPath !== '/'; depth++) {
+    if (cache?.has(searchPath)) {
+      root = cache.get(searchPath);
+      break;
+    }
+    visited.push(searchPath);
+    if (isModRoot(searchPath)) {
+      root = searchPath;
+      break;
     }
 
-    searchPath = path.dirname(searchPath);
+    const parent = path.dirname(searchPath);
+    if (parent === searchPath) {
+      // A drive root such as `C:\` is its own parent.
+      break;
+    }
+    searchPath = parent;
   }
 
-  return isFile ? path.dirname(modFilePath) : modFilePath;
+  // Every visited folder has the same root, unless the search stopped at the depth limit before reaching it.
+  if (cache && depth < 30) {
+    for (const folder of visited) {
+      cache.set(folder, root);
+    }
+  }
+  return root;
 }
 
 export function isAssetsXml(path: string) {

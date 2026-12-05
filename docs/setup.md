@@ -46,7 +46,18 @@ The game path is required for template and GUID suggestions. Red Hat XML and XSD
 To disable automatic workspace configuration, use `anno.workspaceSchemas` for JSON schemas and `anno.workspaceCustomXmlLanguage` for XML language assignments. Existing language overrides are preserved.
 
 See [Auto Complete](editing/auto-complete.md) and [Syntax and Error Checking](editing/analysis.md) for usage.
+
 For command results and errors, open the **Anno Modding Tools** output channel.
+
+## Large Workspaces
+
+To speed up scans, exclude non-mod content with `anno.scanExclude`. Separate workspace-relative globs with semicolons:
+
+```json
+"anno.scanExclude": "data/raw; **/renders"
+```
+
+Reload the window after changes.
 
 ## Model Preview
 
