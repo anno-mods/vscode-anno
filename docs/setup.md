@@ -46,6 +46,20 @@ The game path is required for template and GUID suggestions. Red Hat XML and XSD
 To disable automatic workspace configuration, use `anno.workspaceSchemas` for JSON schemas and `anno.workspaceCustomXmlLanguage` for XML language assignments. Existing language overrides are preserved.
 
 See [Auto Complete](editing/auto-complete.md) and [Syntax and Error Checking](editing/analysis.md) for usage.
+
+## Large Workspaces
+
+Path checks, auto include discovery and asset indexing scan the workspace. Folders with extracted game data or many other files make these scans slow.
+List such folders in `anno.scanExclude`, relative to the workspace folder:
+
+```json
+"anno.scanExclude": {
+  "data/raw": true,
+  "**/renders": true
+}
+```
+
+Excluded files stay visible in the Explorer. A mod inside an excluded folder is still indexed when it is open or a dependency. Reload the window after changing the setting.
 For command results and errors, open the **Anno Modding Tools** output channel.
 
 ## Model Preview

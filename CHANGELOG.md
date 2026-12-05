@@ -1,5 +1,9 @@
 # Change Log
 
+## Unreleased
+
+- Added `anno.scanExclude` to leave large folders, such as extracted game data, out of workspace scans
+
 ## 2.6.0 Anno 2070 support
 
 - Added Anno 2070 game paths, asset and template lookup, completion, validation and diffs (`"Anno": 5`)

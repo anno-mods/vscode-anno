@@ -2,14 +2,20 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 
 import * as anno from '../anno';
+import { isScanExcluded, scanExcludeGlobs, scanExcludePatterns } from '../data/workspaceScan';
 
 let pathDiag: vscode.DiagnosticCollection;
+/** Counts whole-workspace scans, so a scan still running stops when a newer one starts. */
+let workspaceScans = 0;
+/** How long a scan may hold the extension host before it lets other work run. */
+const SCAN_SLICE_MS = 25;
 
-export function activate(context: vscode.ExtensionContext) {
+/** Resolves when the first workspace scan is done. */
+export function activate(context: vscode.ExtensionContext): Promise<void> {
   pathDiag = vscode.languages.createDiagnosticCollection('path-rules');
   context.subscriptions.push(pathDiag);
 
-  scanEntireWorkspace();
+  const firstScan = scanEntireWorkspace();
 
   context.subscriptions.push(
     vscode.workspace.onDidChangeWorkspaceFolders(() => {
@@ -19,7 +25,7 @@ export function activate(context: vscode.ExtensionContext) {
 
   context.subscriptions.push(
     vscode.workspace.onDidCreateFiles(async (e) => {
-      await scanUris(e.files);
+      await scanUris(included(e.files));
     })
   );
 
@@ -34,7 +40,7 @@ export function activate(context: vscode.ExtensionContext) {
       }
       if (count === e.files.length) {
         const newUris = e.files.map(f => f.newUri);
-        await scanUris(newUris);
+        await scanUris(included(newUris));
       }
       else {
         await scanEntireWorkspace();
@@ -57,40 +63,76 @@ export function activate(context: vscode.ExtensionContext) {
       scanEntireWorkspace();
     }
   });
+
+  return firstScan;
 }
 
 async function scanEntireWorkspace() {
+  const scan = ++workspaceScans;
   const excludeGlobs = await getFilesExcludeGlob();
   const uris = await vscode.workspace.findFiles('**/*', excludeGlobs);
-  await scanUris(uris);
+  if (scan !== workspaceScans) {
+    return;
+  }
+  await scanUris(uris, () => scan === workspaceScans);
 }
 
-async function scanUris(uris: readonly vscode.Uri[]) {
+/** Checks the files in slices, so a large workspace does not block the extension host,
+ * and publishes each slice's changes in one update.
+ */
+async function scanUris(uris: readonly vscode.Uri[], isCurrent: () => boolean = () => true) {
   anno.ModInfoCache.clear();
+  const scan: ScanCache = { roots: new Map(), modInfos: new Map() };
+  let changes: [vscode.Uri, vscode.Diagnostic[] | undefined][] = [];
+  let sliceStart = Date.now();
 
   for (const uri of uris) {
     if (uri.scheme !== 'file') {
       continue;
     }
 
-    const diags = await computePathDiagnostics(uri);
-    if (diags.length > 0) {
-      pathDiag.set(uri, diags);
+    if (Date.now() - sliceStart > SCAN_SLICE_MS) {
+      if (changes.length) {
+        pathDiag.set(changes);
+        changes = [];
+      }
+      await new Promise(resolve => setImmediate(resolve));
+      if (!isCurrent()) {
+        return;
+      }
+      sliceStart = Date.now();
     }
-    else {
-      pathDiag.delete(uri);
+
+    const diags = computePathDiagnostics(uri, scan);
+    if (diags.length > 0) {
+      changes.push([uri, diags]);
+    }
+    else if (pathDiag.has(uri)) {
+      changes.push([uri, undefined]);
     }
   }
 
+  if (changes.length) {
+    pathDiag.set(changes);
+  }
   anno.ModInfoCache.clear();
 }
 
-async function computePathDiagnostics(uri: vscode.Uri): Promise<vscode.Diagnostic[]> {
+/** Lookups shared by the files of one scan. */
+interface ScanCache {
+  roots: anno.ModRootCache;
+  modInfos: Map<string, anno.ModInfo | undefined>;
+}
+
+function computePathDiagnostics(uri: vscode.Uri, scan: ScanCache): vscode.Diagnostic[] {
   const issues: vscode.Diagnostic[] = [];
 
-  const modRoot = anno.findModRoot(uri.fsPath);
+  const modRoot = anno.findModRoot(uri.fsPath, scan.roots);
   const relativePath = path.relative(modRoot, uri.fsPath).replace(/\\/g, '/');
-  const modInfo = anno.ModInfoCache.read(modRoot);
+  if (!scan.modInfos.has(modRoot)) {
+    scan.modInfos.set(modRoot, anno.ModInfo.read(modRoot));
+  }
+  const modInfo = scan.modInfos.get(modRoot);
 
   if (relativePath.startsWith('data/')) {
     if (/\s/.test(relativePath)) {
@@ -131,8 +173,19 @@ async function getFilesExcludeGlob(): Promise<string | undefined> {
   const cfg = vscode.workspace.getConfiguration('files');
   const excludes = cfg.get<Record<string, boolean>>('exclude') ?? {};
   const on = Object.entries(excludes).filter(([, v]) => v).map(([k]) => k);
+  on.push(...scanExcludeGlobs(scanExcludePatterns(vscode.workspace.getConfiguration('anno').get('scanExclude'))));
   on.push("**/node_modules,**/.git,**/.*");
   return "{" + on.join(',') + "}";
+}
+
+/** Drop files under `anno.scanExclude`. Whole-workspace scans already leave them out of the search. */
+function included(uris: readonly vscode.Uri[]): readonly vscode.Uri[] {
+  const patterns = scanExcludePatterns(vscode.workspace.getConfiguration('anno').get('scanExclude'));
+  if (!patterns.length) { return uris; }
+  return uris.filter(uri => {
+    const folder = vscode.workspace.getWorkspaceFolder(uri);
+    return !folder || !isScanExcluded(path.relative(folder.uri.fsPath, uri.fsPath), patterns);
+  });
 }
 
 function removeFiles(uri: vscode.Uri, diag: vscode.DiagnosticCollection) {

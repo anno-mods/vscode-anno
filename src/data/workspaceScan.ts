@@ -1,3 +1,5 @@
+import { IMinimatch, Minimatch } from 'minimatch';
+
 /** Broad workspace discovery should not index tools, generated copies or caches.
  * Explicit mod roots are still scanned, even when their own name is in this list.
  */
@@ -7,3 +9,45 @@ export const WORKSPACE_SCAN_IGNORES = [
 ];
 export const WORKSPACE_SCAN_GLOB = `**/{${WORKSPACE_SCAN_IGNORES.join(',')}}/**`;
 export const skipWorkspaceDirectory = (name: string) => WORKSPACE_SCAN_IGNORES.includes(name.toLowerCase());
+
+/** Enabled `anno.scanExclude` entries: workspace-relative globs, shaped like `files.exclude`. */
+export function scanExcludePatterns(setting: unknown): string[] {
+  if (!setting || typeof setting !== 'object' || Array.isArray(setting)) { return []; }
+  return Object.entries(setting as Record<string, unknown>)
+    .filter(([, enabled]) => enabled === true)
+    .map(([pattern]) => pattern.trim().replace(/\\/g, '/').replace(/^\.\//, '').replace(/\/+$/, ''))
+    .filter(pattern => pattern !== '');
+}
+
+/** Each pattern and, when it names a folder, everything below it. */
+export function scanExcludeGlobs(patterns: readonly string[]): string[] {
+  return patterns.flatMap(pattern => [pattern, `${pattern}/**`]);
+}
+
+const matchers = new Map<string, IMinimatch>();
+const outside = (relative: string) => relative === '..' || relative.startsWith('../') || /^([a-z]:)?\//i.test(relative);
+
+/** Whether a workspace-relative path is excluded, directly or through a folder above it. */
+export function isScanExcluded(relativePath: string, patterns: readonly string[]): boolean {
+  const relative = relativePath.replace(/\\/g, '/');
+  if (!relative || outside(relative)) { return false; }
+  return scanExcludeGlobs(patterns).some(glob => {
+    let matcher = matchers.get(glob);
+    if (!matcher) { matcher = new Minimatch(glob, { dot: true }); matchers.set(glob, matcher); }
+    return matcher.match(relative);
+  });
+}
+
+/** Ignore globs for a disk scan rooted at a workspace-relative folder.
+ * A root inside an excluded folder is still scanned: open mods and their dependencies need their assets.
+ * Patterns that start with `**` apply at any depth; others apply when they lie below the root.
+ */
+export function scanExcludeIgnores(rootRelativePath: string, patterns: readonly string[]): string[] {
+  const root = rootRelativePath.replace(/\\/g, '/').replace(/\/+$/, '');
+  if (outside(root)) { return []; }
+  const below = patterns.map(pattern => {
+    if (root === '' || root === '.' || pattern.startsWith('**/')) { return pattern; }
+    return pattern.startsWith(`${root}/`) ? pattern.slice(root.length + 1) : undefined;
+  }).filter((pattern): pattern is string => !!pattern);
+  return scanExcludeGlobs(below);
+}

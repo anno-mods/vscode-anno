@@ -5,7 +5,7 @@ import * as vm from 'vm';
 import { createRequire } from 'module';
 
 suite('symbol document lifecycle', () => {
-  function harness(gate: Promise<void> = Promise.resolve(), workspace?: string) {
+  function harness(gate: Promise<void> = Promise.resolve(), workspace?: string, scanExclude: Record<string, boolean> = {}) {
     const filename = require.resolve('../../features/guidUtilsProvider'), localRequire = createRequire(filename);
     const callbacks = new Map<string, (event: any) => unknown>(), watchers = new Map<string, Map<string, (uri: any) => void>>();
     const calls: any[] = [];
@@ -21,8 +21,11 @@ suite('symbol document lifecycle', () => {
     const overrides: any = {
       fs: { realpathSync: (folder: string) => folder, statSync: () => ({ isDirectory: () => true }) },
       vscode: { RelativePattern: class { constructor(public base: string, public pattern: string) {} },
+        Uri: { file: (fsPath: string) => ({ fsPath }) },
         window: { activeTextEditor: undefined, onDidChangeActiveTextEditor: subscribe('active') },
         workspace: { textDocuments: [doc], getWorkspaceFolder: () => workspace ? { uri: { fsPath: workspace } } : undefined,
+          getConfiguration: (section: string) => ({ get: (key: string, fallback?: unknown) =>
+            section === 'anno' && key === 'scanExclude' ? scanExclude : fallback }),
           createFileSystemWatcher(pattern: any) {
             const events = new Map<string, (uri: any) => void>(); watchers.set(pattern.base, events);
             const on = (name: string) => (callback: (uri: any) => void) => { events.set(name, callback); return { dispose() {} }; };
@@ -35,7 +38,8 @@ suite('symbol document lifecycle', () => {
         calls.push(['resolveDependencies', mod]); return { mods: [dependency], missing: [] };
       },
         refreshMod: (root: string) => { calls.push(['refreshMod', root]); return manifestChanged; } } },
-      '../data/symbols': { SymbolRegistry: registry }, '../editor': { getModsFolder: () => undefined,
+      '../data/symbols': { SymbolRegistry: registry }, '../data/workspaceScan': localRequire('../data/workspaceScan'),
+      '../editor': { getModsFolder: () => undefined,
         getGamePath: () => '/fixture/install', ModContext: { getForDocument: () => ({ version: 7 }) } },
       '../editor/formats': { isAnnoXml: (value: any) => value.languageId === 'anno-xml' },
       '../features/guidCompletionItems': {}, './guidCompletionItems': { GuidCompletionItems: class {} },
@@ -61,13 +65,23 @@ suite('symbol document lifecycle', () => {
   test('scopes dependency scans to the current source and watches disk changes', async () => {
     const h = harness(); h.emit('change', { document: h.doc });
     await h.flush();
-    assert.ok(h.calls.some(call => call[0] === 'scanFolderAsync' && call[1] === h.dependency && call[3] === h.doc.uri.fsPath));
+    assert.ok(h.calls.some(call => call[0] === 'scanFolderAsync' && call[1] === h.dependency && call[3] === h.doc.uri.fsPath
+      && Array.isArray(call[4]) && call[4].length === 0));
     assert.ok(h.calls.some(call => call[0] === 'setModContext' && call[1] === h.own));
     const uri = { fsPath: '/mods/dependency/assets_extra.xml' };
     h.watchers.get('/mods/dependency')!.get('change')!(uri);
     assert.deepStrictEqual(h.calls[h.calls.length - 1], ['refreshFile', uri.fsPath]);
     h.watchers.get('/mods/dependency')!.get('delete')!(uri);
     assert.deepStrictEqual(h.calls[h.calls.length - 1], ['removeFile', uri.fsPath]);
+  });
+
+  test('passes anno.scanExclude folders below each mod root to its asset scan', async () => {
+    const h = harness(Promise.resolve(), '/mods', { 'dependency/cache': true, 'own': true });
+    h.emit('change', { document: h.doc });
+    await h.flush();
+    const ignores = (mod: unknown) => h.calls.find(call => call[0] === 'scanFolderAsync' && call[1] === mod)?.[4];
+    assert.deepStrictEqual(ignores(h.dependency), ['cache', 'cache/**']);
+    assert.deepStrictEqual(ignores(h.own), [], 'an open mod inside an excluded folder is still scanned');
   });
 
   test('buffer symbols are immediate while discovery is pending, and closed documents cannot publish old scopes', async () => {

@@ -6,7 +6,7 @@ import * as vscode from 'vscode';
 import { findModRoot, GameVersion } from '../anno';
 import * as editor from '../editor';
 import * as logger from '../utils/logger';
-import { skipWorkspaceDirectory } from '../data/workspaceScan';
+import { isScanExcluded, scanExcludeGlobs, scanExcludePatterns, skipWorkspaceDirectory } from '../data/workspaceScan';
 import { mayHaveAutoInclude } from '../data/autoIncludeProbe';
 import { parseXml, XmlNode } from '../languages/xml/assetContext';
 
@@ -186,9 +186,14 @@ export function activate(context: vscode.ExtensionContext) {
   let pending = Promise.resolve();
   let disposed = false;
 
+  const excludes = () => scanExcludePatterns(vscode.workspace.getConfiguration('anno').get('scanExclude'));
+
   const discoverable = (uri: vscode.Uri) => {
     const workspace = vscode.workspace.getWorkspaceFolder(uri)?.uri;
-    if (workspace && path.relative(workspace.fsPath, uri.fsPath).split(path.sep).slice(0, -1).some(skipWorkspaceDirectory)) { return false; }
+    if (workspace) {
+      const relative = path.relative(workspace.fsPath, uri.fsPath);
+      if (relative.split(path.sep).slice(0, -1).some(skipWorkspaceDirectory) || isScanExcluded(relative, excludes())) { return false; }
+    }
     for (const version of [GameVersion.Anno5, GameVersion.Anno7, GameVersion.Anno8]) {
       const options = { uri, version };
       if (!editor.isGamePathExtracted(options)) { continue; }
@@ -275,9 +280,18 @@ export function activate(context: vscode.ExtensionContext) {
     }, 200);
   };
 
+  // An explicit exclude replaces the default `files.exclude`, so pass both. Without scan excludes, keep the default.
+  const discoveryExclude = () => {
+    const patterns = excludes();
+    if (!patterns.length) { return undefined; }
+    const files = vscode.workspace.getConfiguration('files').get<Record<string, unknown>>('exclude') ?? {};
+    const globs = Object.entries(files).filter(([, enabled]) => enabled === true).map(([glob]) => glob);
+    return `{${[...globs, ...scanExcludeGlobs(patterns)].join(',')}}`;
+  };
+
   const discover = async (folder?: vscode.Uri) => {
     if (disposed) { return; }
-    const files = await vscode.workspace.findFiles(folder ? new vscode.RelativePattern(folder, '**/*.xml') : '**/*.xml');
+    const files = await vscode.workspace.findFiles(folder ? new vscode.RelativePattern(folder, '**/*.xml') : '**/*.xml', discoveryExclude());
     for (const uri of files) {
       if (disposed) {
         return;

@@ -12,16 +12,41 @@ suite('Lua namespace path diagnostics', () => {
   setup(() => { root = fs.mkdtempSync(path.join(os.tmpdir(), 'anno-path-diagnostics-')); });
   teardown(() => { fs.rmSync(root, { recursive: true, force: true }); });
 
-  async function scan(files: string[], modId = 'example-jakob') {
+  type Published = { message: string; severity: number; source?: string };
+  let searchExclude: string | undefined;
+  /** Diagnostic collection changes made by the scans of the last harness. */
+  let updates = 0;
+  /** Starts another workspace scan, as a workspace folder change does. */
+  let rescan: () => void = () => {};
+
+  interface ScanOptions {
+    /** Move the clock a whole slice on every reading, so the scan yields before each file. */
+    sliceEveryFile?: boolean;
+    /** Files that later workspace searches return. */
+    laterFiles?: string[];
+    /** Called when the scan yields to the event loop. */
+    onYield?: () => void;
+  }
+
+  const createFiles = (files: string[]) => files.map(file => {
+    const fsPath = path.join(root, file);
+    fs.mkdirSync(path.dirname(fsPath), { recursive: true });
+    fs.writeFileSync(fsPath, '');
+    return { fsPath, scheme: 'file', toString: () => fsPath };
+  });
+
+  const settle = async (done: () => boolean) => {
+    for (let i = 0; i < 100 && !done(); i++) { await new Promise<void>(resolve => setImmediate(resolve)); }
+  };
+
+  async function scan(files: string[], modId = 'example-jakob', scanExclude: Record<string, boolean> = {}, options: ScanOptions = {}) {
     fs.writeFileSync(path.join(root, 'modinfo.json'), JSON.stringify({ ModID: modId, Anno: 8 }));
-    const uris = files.map(file => {
-      const fsPath = path.join(root, file);
-      fs.mkdirSync(path.dirname(fsPath), { recursive: true });
-      fs.writeFileSync(fsPath, '');
-      return { fsPath, scheme: 'file', toString: () => fsPath };
-    });
-    const published = new Map<string, { message: string; severity: number; source?: string }[]>();
-    let processed = 0;
+    const searches = [createFiles(files), createFiles(options.laterFiles ?? files)];
+    let searchCount = 0;
+    const published = new Map<string, Published[]>();
+    updates = 0;
+    const folderListeners: (() => void)[] = [];
+    rescan = () => folderListeners.forEach(listener => listener());
     const subscribe = () => ({ dispose() {} });
     const vscode = {
       Position: class { constructor(public line: number, public character: number) {} },
@@ -33,15 +58,22 @@ suite('Lua namespace path diagnostics', () => {
       DiagnosticSeverity: { Warning: 1, Information: 2 },
       languages: {
         createDiagnosticCollection: () => ({
-          set(uri: any, diagnostics: any[]) { published.set(uri.toString(), diagnostics); processed++; },
-          delete(uri: any) { published.delete(uri.toString()); processed++; },
+          set(target: any, diagnostics?: Published[]) {
+            updates++;
+            const entries: [any, Published[] | undefined][] = Array.isArray(target) ? target : [[target, diagnostics]];
+            for (const [uri, list] of entries) {
+              if (list?.length) { published.set(uri.toString(), list); } else { published.delete(uri.toString()); }
+            }
+          },
+          has: (uri: any) => published.has(uri.toString()),
+          delete(uri: any) { updates++; published.delete(uri.toString()); },
           dispose() {}
         })
       },
       workspace: {
-        findFiles: async () => uris,
-        getConfiguration: () => ({ get: () => ({}) }),
-        onDidChangeWorkspaceFolders: subscribe,
+        findFiles: async (_include: string, exclude: string) => { searchExclude = exclude; return searches[Math.min(searchCount++, 1)]; },
+        getConfiguration: (section: string) => ({ get: (key: string) => section === 'anno' && key === 'scanExclude' ? scanExclude : {} }),
+        onDidChangeWorkspaceFolders: (listener: () => void) => { folderListeners.push(listener); return { dispose() {} }; },
         onDidCreateFiles: subscribe,
         onDidRenameFiles: subscribe,
         onDidDeleteFiles: subscribe,
@@ -52,17 +84,68 @@ suite('Lua namespace path diagnostics', () => {
     const filename = require.resolve('../../editor/pathDiagnostics');
     const localRequire = createRequire(filename);
     const exports = {} as typeof import('../../editor/pathDiagnostics');
-    vm.runInNewContext(fs.readFileSync(filename, 'utf8'), {
+    let now = 0;
+    const context: Record<string, unknown> = {
       exports,
-      require: (name: string) => name === 'vscode' ? vscode : localRequire(name)
-    }, { filename });
-    exports.activate({ subscriptions: [] } as any);
-    await new Promise<void>(resolve => setImmediate(resolve));
-    assert.strictEqual(processed, files.length);
+      require: (name: string) => name === 'vscode' ? vscode : localRequire(name),
+      setImmediate: (callback: () => void) => { options.onYield?.(); return setImmediate(callback); }
+    };
+    if (options.sliceEveryFile) {
+      context.Date = { now: () => now += 30 };
+    }
+    vm.runInNewContext(fs.readFileSync(filename, 'utf8'), context, { filename });
+    await exports.activate({ subscriptions: [] } as any);
     return (file: string) => published.get(path.join(root, file)) ?? [];
   }
 
   const isLuaWarning = (diagnostic: { message: string }) => diagnostic.message.startsWith('`ubi/` for scripts');
+  const isUppercase = (diagnostic: { message: string }) => diagnostic.message.startsWith('Avoid uppercase');
+
+  test('sends no update for files without issues', async () => {
+    await scan(['data/example.xml', 'data/other/example.dds']);
+    assert.strictEqual(updates, 0);
+  });
+
+  test('checks the workspace in slices and publishes each slice', async () => {
+    const files = ['data/One.xml', 'data/Two.xml', 'data/Three.xml'];
+    let yields = 0;
+    const diagnostics = await scan(files, 'example-jakob', {}, { sliceEveryFile: true, onYield: () => yields++ });
+    assert.strictEqual(yields, files.length);
+    assert.strictEqual(updates, files.length);
+    for (const file of files) {
+      assert.ok(diagnostics(file).some(isUppercase), file);
+    }
+  });
+
+  test('a newer workspace scan stops the one still running', async () => {
+    let yields = 0;
+    const diagnostics = await scan(['data/First.xml', 'data/Second.xml'], 'example-jakob', {}, {
+      sliceEveryFile: true,
+      laterFiles: ['data/Later.xml'],
+      onYield: () => { if (yields++ === 0) { rescan(); } }
+    });
+    await settle(() => diagnostics('data/Later.xml').length > 0);
+    assert.ok(diagnostics('data/Later.xml').some(isUppercase));
+    assert.deepStrictEqual(diagnostics('data/First.xml'), []);
+    assert.deepStrictEqual(diagnostics('data/Second.xml'), []);
+  });
+
+  test('clears diagnostics a rescan no longer finds', async () => {
+    const file = 'ubi/example.lua';
+    const diagnostics = await scan([file]);
+    assert.strictEqual(diagnostics(file).filter(isLuaWarning).length, 1);
+    fs.writeFileSync(path.join(root, 'modinfo.json'), JSON.stringify({ ModID: 'example-ubi', Anno: 8 }));
+    rescan();
+    await settle(() => diagnostics(file).length === 0);
+    assert.deepStrictEqual(diagnostics(file), []);
+  });
+
+  test('leaves anno.scanExclude folders out of the workspace search', async () => {
+    await scan(['data/example.xml'], 'example-jakob', { 'data/raw': true, 'off': false });
+    assert.strictEqual(searchExclude, '{data/raw,data/raw/**,**/node_modules,**/.git,**/.*}');
+    await scan(['data/example.xml']);
+    assert.strictEqual(searchExclude, '{**/node_modules,**/.git,**/.*}');
+  });
 
   for (const file of ['ubi/example.lua', 'ubi/helpers/example.lua']) {
     test(`warns about ${file}`, async () => {

@@ -225,8 +225,10 @@ export namespace SymbolRegistry {
     } catch (error) { result.folders.delete(root); logger.warn(`Cannot scan asset symbols in ${root}: ${error}`); }
   }
 
-  /** Discover files asynchronously and yield between parsing individual patches. */
-  export async function scanFolderAsync(mod: anno.ModInfo, _exceptFilePath?: string, sourceFilePath?: string): Promise<void> {
+  /** Discover files asynchronously and yield between parsing individual patches.
+   * `ignore` holds extra globs relative to the mod root, such as `anno.scanExclude` entries below it. */
+  export async function scanFolderAsync(mod: anno.ModInfo, _exceptFilePath?: string, sourceFilePath?: string,
+    ignore: readonly string[] = []): Promise<void> {
     const result = registry(mod.game, sourceFilePath ?? _exceptFilePath), root = normalized(mod.path);
     if (result.scanned.has(root)) { return; }
     const previous = result.scans.get(root);
@@ -236,7 +238,7 @@ export namespace SymbolRegistry {
     scan = (async () => {
       try {
         const files = await new Promise<string[]>((resolve, reject) => glob(ASSETS_FILENAME_PATTERN_STRICT,
-          { cwd: root, nodir: true, absolute: false, strict: false, ignore: WORKSPACE_SCAN_GLOB },
+          { cwd: root, nodir: true, absolute: false, strict: false, ignore: [WORKSPACE_SCAN_GLOB, ...ignore] },
           (error, files) => error ? reject(error) : resolve(files)));
         for (const filename of files) {
           await new Promise<void>(resolve => setImmediate(resolve));
