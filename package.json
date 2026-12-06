@@ -154,6 +154,10 @@
 				"title": "Anno: Deploy Mod"
 			},
 			{
+				"command": "anno-modding-tools.checkMod",
+				"title": "Anno: Check Mod"
+			},
+			{
 				"command": "anno-modding-tools.importProps",
 				"title": "Anno: Import PROPs from glTF"
 			},
@@ -398,6 +402,11 @@
 					"group": "anno@3"
 				},
 				{
+					"when": "resourceFilename =~ /^modinfo.jsonc?$/",
+					"command": "anno-modding-tools.checkMod",
+					"group": "anno@4"
+				},
+				{
 					"when": "resourceFilename =~ /texts_.+xml$/",
 					"command": "anno-modding-tools.checkLoca",
 					"group": "anno@1"
@@ -414,6 +423,11 @@
 				}
 			],
 			"editor/context": [
+				{
+					"when": "resourceFilename =~ /^modinfo.jsonc?$/",
+					"command": "anno-modding-tools.checkMod",
+					"group": "anno@4"
+				},
 				{
 					"when": "resourceFilename =~ /.+\\.xml$/ && anno-modding-tools.openPatchFile",
 					"command": "anno-modding-tools.openModloaderReference",

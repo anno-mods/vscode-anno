@@ -11,6 +11,7 @@ import { FcImporter } from './fcImporter';
 import { CfgYamlCommands } from './cfgyaml';
 import { ShowDiffCommand } from './showDiff';
 import { CheckLoca } from './checkLoca';
+import { CheckModCommand } from './checkMod';
 import { ImportLoca } from './importLoca';
 import { GuidCounter } from '../guidCounter';
 import { GamePaths } from '../../editor/gamePaths';
@@ -30,6 +31,7 @@ export function registerCommands(context: vscode.ExtensionContext) {
 		...CfgYamlCommands.register(context),
 		...ShowDiffCommand.register(context),
 		...CheckLoca.register(context),
+		...CheckModCommand.register(context),
 		...ImportLoca.register(context),
 		...GuidCounter.register(context),
 		...AddTemplateCommands.register(context)

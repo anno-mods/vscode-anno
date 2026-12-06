@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Added `Anno: Check Mod` with metadata, XML and GUID findings in Problems
 - Updated bundled Annomod CLI to 3.2.1, including build metadata and GUID checks
 - Limited background file scans to mod folders, including nested mods
 - Added `anno.scanExclude` for non-mod content
