@@ -53,6 +53,7 @@
             }
           }
         },
+        "GuidRanges": { "$ref": "#/definitions/GuidRanges" },
         "CreatorName": { "$ref": "#/definitions/CreatorName" },
         "CreatorContact": { "$ref": "#/definitions/CreatorContact" },
         "Image": {
@@ -241,6 +242,7 @@
         },
 
         "Description": { "$ref": "#/definitions/Description" },
+        "GuidRanges": { "$ref": "#/definitions/GuidRanges" },
         "CreatorName": { "$ref": "#/definitions/CreatorName" },
         "CreatorContact": { "$ref": "#/definitions/CreatorContact" },
         "Custom": {
@@ -288,6 +290,26 @@
       },
       "required": [ "English" ],
       "additionalProperties": false
+    },
+    "GuidRanges": {
+      "description": "GUID reservation names, or objects mapping GUIDs and GUID ranges to reservation names.",
+      "type": "array",
+      "items": {
+        "oneOf": [
+          { "type": "string", "minLength": 1 },
+          {
+            "type": "object",
+            "minProperties": 1,
+            "patternProperties": {
+              "^[0-9]+(-[0-9]+)?$": { "type": "string", "minLength": 1 }
+            },
+            "additionalProperties": false
+          }
+        ]
+      },
+      "examples": [
+        [ "Taludas", { "1440224": "NewHorizons" }, { "1440000-1440224": "Lordys" } ]
+      ]
     },
     "CreatorName": {
       "description": "Your name\nOptional",
