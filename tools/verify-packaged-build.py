@@ -52,12 +52,12 @@ def main():
                 path.chmod(0o755)
         executable = tools / ('annomod.exe' if sys.platform == 'win32' else 'annomod')
         capabilities = json.loads(subprocess.check_output([str(executable), '--capabilities'], text=True))
-        if capabilities.get('buildVersion') != 1:
-            parser.error('Packaged annomod does not support native builds')
+        if capabilities.get('buildVersion') != 1 or capabilities.get('checkVersion') != 1:
+            parser.error('Packaged annomod does not support native builds and mod checks')
         source = root / 'source mod'
         models = source / 'data/models'
         models.mkdir(parents=True)
-        (source / 'modinfo.json').write_text(json.dumps({'ModID': 'packaged-build-test', 'Category': {'English': 'Test'},
+        (source / 'modinfo.json').write_text(json.dumps({'ModID': 'packaged-build-test', 'Version': '1.0.0', 'Category': {'English': 'Test'},
             'ModName': {'English': 'Packaged build'}}), encoding='utf-8')
         (models / 'sample_tree.gltf').write_bytes((ROOT / 'src/test/suite/data/models/plant-colors.gltf').read_bytes())
         (models / 'sample_diff.png').write_bytes(png())

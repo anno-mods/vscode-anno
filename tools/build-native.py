@@ -14,10 +14,10 @@ CACHE = ROOT / 'build/native-tools'
 SOURCES = {
     'rdm4': ('https://github.com/jakobharder/rdm4.git', '7bf3fe772f6a9f3ace091e24666b58094bd5045d'),
     'annotex': ('https://github.com/jakobharder/annotex.git', '0b9798dde50a1c9bd3a7dc430eec451fb63c2b1b'),
-    'annomod': ('https://github.com/jakobharder/anno-mod-loader.git', 'd6b0e01c5875c34c1948494851c52521acf75028'),
+    'annomod': ('https://github.com/jakobharder/anno-mod-loader.git', 'd27a858218e39c4cc9a9b902f45e64e3c8f59270'),
 }
 
-BUNDLE_VERSION = 'v3.1.1'
+BUNDLE_VERSION = 'v3.2.1'
 
 FLOAT_SOURCE = ('https://github.com/fastfloat/fast_float.git', '00c8c7b0d5c722d2212568d915a39ea73b08b973')
 
@@ -73,6 +73,8 @@ def validate_annomod(destination):
     capabilities = json.loads(subprocess.check_output([str(destination), '--capabilities'], text=True))
     if capabilities.get('tool') != 'annomod' or capabilities.get('fcVersion') != 1 or capabilities.get('rdpVersion') != 1 or capabilities.get('gameDataVersion') != 2 or capabilities.get('targetVersion', 0) < 1 or capabilities.get('buildVersion') != 1 or not {'1800', '117'} <= capabilities.get('games', {}).keys() or not {'patch', 'diff', 'show'} <= set(capabilities.get('games', {}).get('2070', {}).get('commands', [])):
         raise RuntimeError('annomod does not support the required native build, archive/database and FC/RDP protocols, including Anno 2070; install the current build-tools bundle or use --annomod-source ../anno-mod-loader')
+    if capabilities.get('checkVersion') != 1 or 'check' not in capabilities.get('commands', []):
+        raise RuntimeError('annomod does not support mod checks; install the current build-tools bundle')
 
 
 def windows_native(name, source, destination):
