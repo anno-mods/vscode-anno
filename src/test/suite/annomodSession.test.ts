@@ -2,7 +2,7 @@ import * as assert from 'assert';
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
-import { AnnomodSession, disposeAnnomodSessions, readSessionFile } from '../../tools/annomodSession';
+import { AnnomodSession, disposeAnnomodSessions, readSessionFile, supportsArchiveBrowsing } from '../../tools/annomodSession';
 import { runToolSync, toolAvailable } from '../../tools/runtime';
 import { writeRda } from '../rdaFixture';
 
@@ -21,6 +21,11 @@ suite('persistent annomod archive client', () => {
   function session(options = {}) {
     const client = new AnnomodSession(external, root, options); sessions.push(client); return client;
   }
+  nativeTest('checks directory support without loading a source', async () => {
+    const missing = path.join(root, 'does-not-exist');
+    assert.strictEqual(await supportsArchiveBrowsing(external, missing), true);
+    assert.strictEqual(fs.existsSync(missing), false);
+  });
   nativeTest('frames concurrent large binary reads, empty files, and recoverable errors', async () => {
     const bytes = Buffer.alloc(2 * 1024 * 1024 + 19); for (let i = 0; i < bytes.length; i++) { bytes[i] = i % 256; }
     // Dynamic entries avoid special XML/text assumptions in the protocol.
@@ -75,6 +80,7 @@ if [ "$1" = "--capabilities" ]; then echo '{"tool":"annomod"}'; exit 0; fi
 if [ "$1" = "serve" ]; then exit 99; fi
 exec '${binary}' "$@"
 `, { mode: 0o755 });
+    assert.strictEqual(await supportsArchiveBrowsing(tools, root), false);
     fs.mkdirSync(path.join(root, 'data')); fs.writeFileSync(path.join(root, 'data/a'), 'legacy');
     assert.strictEqual((await readSessionFile(tools, root, 'data/a'))!.toString(), 'legacy');
     assert.strictEqual(await readSessionFile(tools, root, 'data/missing'), undefined);

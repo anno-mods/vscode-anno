@@ -24,12 +24,15 @@ export class AddTemplateCommands {
     let version: anno.GameVersion;
     let modid: string | undefined;
 
+    if (uri && uri.scheme !== 'file') {
+      vscode.window.showErrorMessage('Choose a local folder to create a mod.'); return;
+    }
     if (uri) {
       const isFile = fs.statSync(uri.fsPath).isFile();
       root = isFile ? path.dirname(uri.fsPath) : uri.fsPath;
     }
     else {
-      const folders = vscode.workspace.workspaceFolders;
+      const folders = vscode.workspace.workspaceFolders?.filter(folder => folder.uri.scheme === 'file');
 
       if (!folders || folders.length === 0) {
         vscode.window.showErrorMessage(`Please open a folder or workspace before creating a project.`);

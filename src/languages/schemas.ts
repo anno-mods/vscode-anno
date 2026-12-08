@@ -91,7 +91,7 @@ export function refreshSchemas() {
 
 export async function refreshFolderSchemas(scopeUri: vscode.Uri): Promise<void> {
   const folder = vscode.workspace.getWorkspaceFolder(scopeUri);
-  if (!folder) { return; }
+  if (!folder || folder.uri.scheme !== 'file') { return; }
   const key = folder.uri.toString();
   const previous = pending.get(key) ?? Promise.resolve();
   const update = previous.then(async () => {

@@ -25,8 +25,8 @@ export class ImportLoca {
         };
 
         vscode.window.showOpenDialog(options).then(fileUri => {
-          if (fileUri && fileUri[0]) {
-            ImportLoca.importLocaFromFolder(language, fileUri[0].fsPath, vscode.workspace.workspaceFolders?.map(e => e.uri.fsPath));
+          if (fileUri?.[0]?.scheme === 'file') {
+            ImportLoca.importLocaFromFolder(language, fileUri[0].fsPath, vscode.workspace.workspaceFolders?.filter(folder => folder.uri.scheme === 'file').map(folder => folder.uri.fsPath));
           }
         });
       })

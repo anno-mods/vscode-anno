@@ -13,6 +13,7 @@ Expand folders and open files as needed. DDS images and Anno 1800 CFG models
 can be previewed directly from the game-data folder.
 Disable **Anno: Show Game Files** to hide these folders.
 Workspace search does not search the virtual game-data folders.
+These folders stay hidden if the installed tools do not support game-data browsing.
 
 Adding game data to a single-folder window creates a multi-root workspace.
 VS Code restarts extensions once during this transition. Save the workspace

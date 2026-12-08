@@ -48,6 +48,11 @@ export class AnnomodSession {
 
   get closed(): boolean { return this.stopped; }
 
+  async supports(...methods: string[]): Promise<boolean> {
+    await this.ready;
+    return methods.every(method => this.methods.includes(method));
+  }
+
   async read(relative: string, timing?: (value: ArchiveReadTiming) => void): Promise<Buffer | undefined> {
     const started = Date.now();
     await this.ready;
@@ -152,8 +157,7 @@ function binaryKey(external: string): string {
   return JSON.stringify([file, stat.size, stat.mtimeMs, stat.ctimeMs]);
 }
 
-/** Old tool bundles retain the one-shot read path until they acquire serve support. */
-export async function readSessionFile(external: string, source: string, relative: string, timing?: (value: ArchiveReadTiming) => void): Promise<Buffer | undefined> {
+async function supportsSessions(external: string): Promise<boolean> {
   const binary = binaryKey(external);
   let supported = capabilities.get(binary);
   if (!supported) {
@@ -161,7 +165,18 @@ export async function readSessionFile(external: string, source: string, relative
     capabilities.set(binary, supported);
     void supported.catch(() => { capabilities.delete(binary); });
   }
-  if (!(await supported)) {
+  return supported;
+}
+
+/** Probe the shared process without opening archives or changing the tool pin. */
+export async function supportsArchiveBrowsing(external: string, source: string): Promise<boolean> {
+  if (!(await supportsSessions(external))) { return false; }
+  return archiveSession(external, source).supports('stat', 'readDirectory');
+}
+
+/** Old tool bundles retain the one-shot read path until they acquire serve support. */
+export async function readSessionFile(external: string, source: string, relative: string, timing?: (value: ArchiveReadTiming) => void): Promise<Buffer | undefined> {
+  if (!(await supportsSessions(external))) {
     const command = resolveTool(external, 'annomod');
     return new Promise((resolve, reject) => {
       child.execFile(command.file, [...command.args, 'read', '--source', source, relative],
