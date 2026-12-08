@@ -86,7 +86,13 @@ export class CfgPreviewCommand {
         const started = Date.now(), id = ++loadId;
         await panel.webview.postMessage({ type: 'loading', loadId: id });
         try {
+          const mod = mounted ? undefined : anno.ModInfo.read(root);
+          if (mod && mod.game !== anno.GameVersion.Anno7) { throw new Error('CFG preview currently supports Anno 1800.'); }
           dependencies = new Set([fileKey(filename)]); dependency(filename);
+          if (!mounted) {
+            dependency(path.join(root, 'modinfo.json'));
+            dependency(path.join(root, 'modinfo.jsonc'));
+          }
           const gamePath = mounted?.source ?? GamePaths.getGamePath(options);
           gameDirectories = new Set(gamePath ? [gamePath, path.join(gamePath, 'maindata'), path.join(gamePath, 'addondata')].map(fileKey) : []);
           if (gamePath) {
