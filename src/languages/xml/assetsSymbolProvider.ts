@@ -155,14 +155,14 @@ export function activate(context: vscode.ExtensionContext) {
   vscode.workspace.registerTextDocumentContentProvider("annoinfotip8", infotipContentProvider);
 
   modContext.onCheckDocumentContext(document => {
-    if (document.uri.scheme.startsWith('annoasset')) {
-      const version = document.uri.scheme === 'annoasset5' ? anno.GameVersion.Anno5 : document.uri.scheme === 'annoasset8' ? anno.GameVersion.Anno8 : anno.GameVersion.Anno7;
+    if (document.uri.scheme.startsWith('annoasset') || document.uri.scheme.startsWith('annoinfotip')) {
+      const version = document.uri.scheme === 'annoasset5' ? anno.GameVersion.Anno5 : /8$/.test(document.uri.scheme) ? anno.GameVersion.Anno8 : anno.GameVersion.Anno7;
       return new modContext.ModContext(document, version);
     }
   });
   modContext.onDidChangeActiveTextEditor(context => {
     const document = context.document;
-    if (document?.uri.scheme.startsWith('annoasset') && document.languageId !== 'anno-xml') {
+    if ((document?.uri.scheme.startsWith('annoasset') || document?.uri.scheme.startsWith('annoinfotip')) && document.languageId !== 'anno-xml') {
       void vscode.languages.setTextDocumentLanguage(document, 'anno-xml');
     }
   });

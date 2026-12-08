@@ -33,6 +33,23 @@ Dependencies can be in the workspace or the game's `mods/` folder.
 
 !!! tip "Press ++ctrl++ + ++t++ to search and quickly jump to an asset."
 
+## InfoTip Type Annotations
+
+Anno 1800 InfoTip XML shows descriptive labels beside known numeric
+`ElementType`, `OperatorType`, `CompareOperator` and `ResultType` values,
+including their nested wrappers.
+For example, `InfoElement` type `8` shows `Container`, and operator `1` shows `Or`.
+Empty operator elements show their default, `And`.
+Empty comparisons show `Equal`, and empty result types show `Bool`.
+
+Files beneath an `infotips/` folder are recognised at any depth, including
+`infotips/**/*.include.xml`. Files named `export.bin.xml`, read-only InfoTip
+documents, and XML with `InfoTipData` structures or InfoTip XPath targets are
+also recognised.
+
+The numeric XML stays unchanged. Labels use the documented Anno 1800 meanings;
+unknown values remain unlabelled. Anno 117 keeps its named enum format.
+
 ## Outline
 
 ![](./images/outline.png){ width="300" align="right" }

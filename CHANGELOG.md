@@ -7,6 +7,7 @@
 - Reused persistent Annomod CLI sessions for fast archive lookups, retaining indexes and decoded blocks between reads
 - Added automatic read-only game-data folders for detected workspace mods, with on-demand RDA and extracted-file browsing and model/image previews
 - Added a default DDS image viewer with transparency, zoom, full-size decoding and picture icons
+- Added descriptive Anno 1800 InfoTip labels for ElementType, OperatorType, CompareOperator and ResultType, including nested infotips include files
 
 - Added `Anno: Check Mod` with metadata, XML and GUID findings in Problems
 - Updated bundled Annomod CLI to 3.2.2, including build metadata and GUID checks

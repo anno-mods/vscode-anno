@@ -29,7 +29,7 @@ function harness(game = 7) {
   });
   const references = load('../../languages/xml/referenceFields', {});
   const annotations = load('../../languages/xml/decorations', {
-    vscode: {}, '../../anno': { GameVersion: { Auto: 0 } }, '../../anno/xml/assets': {}, '../../data/symbols': {},
+    vscode: {}, '../../anno': { GameVersion: { Auto: 0, Anno7: 7 } }, '../../anno/xml/assets': {}, '../../data/symbols': {},
     '../../data/assetMetadata': {}, '../../editor/modContext': {}, '../../editor/formats': {}, '../../editor': {}, '../../utils/logger': {},
     './assetContext': context, './referenceFields': references
   });
@@ -125,7 +125,7 @@ suite('GUID annotation lifecycle', () => {
       workspace: { onDidChangeConfiguration: subscribe('config') }
     };
     const annotations = load('../../languages/xml/decorations', {
-      vscode, '../../anno': { GameVersion: { Auto: 0 } }, '../../anno/xml/assets': { englishWithTemplate: (symbol: any) => symbol.name },
+      vscode, '../../anno': { GameVersion: { Auto: 0, Anno7: 7 } }, '../../anno/xml/assets': { englishWithTemplate: (symbol: any) => symbol.name },
       '../../data/symbols': { SymbolRegistry: { ensureLoaded: async () => {}, onDidChangeSymbols: subscribe('symbols'), resolve(...args: unknown[]) { calls.push(args); return { guid: args[0], name: 'Target' }; } } },
       '../../data/assetMetadata': { getAssetMetadata: () => metadataLoader(), onDidChangeMetadata: subscribe('metadata') },
       '../../editor/modContext': { getForDocument: () => ({ version: game, modinfo: { id: 'own-mod' } }) },
@@ -136,6 +136,7 @@ suite('GUID annotation lifecycle', () => {
     return { annotations, editor, document, calls, published, listeners, visibleEditors: vscode.window.visibleTextEditors,
       source(value: string) { gameSource = value; },
       change(body: string) { source = asset(body); document.version++; },
+      text(value: string) { source = value; document.version++; },
       loader(callback: () => Promise<AssetMetadata | undefined>) { metadataLoader = callback; },
       dispose() { subscriptions.forEach(item => item.dispose()); } };
   }
@@ -145,6 +146,16 @@ suite('GUID annotation lifecycle', () => {
     });
   }
   const settle = () => new Promise(resolve => setTimeout(resolve, 0));
+
+  test('publishes InfoTip labels only for 1800, even without asset metadata', async () => {
+    for (const game of [5, 7, 8]) {
+      const h = lifecycle(game);
+      h.text('<InfoTipData><InfoElement><ElementType>8</ElementType><VisibilityElement><OperatorType/><CompareOperator/><ResultType><ResultType>1</ResultType></ResultType></VisibilityElement></InfoElement></InfoTipData>');
+      h.loader(async () => undefined); h.annotations.refresh(h.editor); await settle();
+      assert.deepStrictEqual(Array.from(h.published[0][1], (item: any) => item.renderOptions.after.contentText), game === 7 ? ['Container', 'And', 'Equal', 'Int'] : []);
+      h.dispose();
+    }
+  });
 
   test('resolves annotations using the document game and source path', async () => {
     const h = lifecycle(8); h.annotations.refresh(h.editor); await settle();
