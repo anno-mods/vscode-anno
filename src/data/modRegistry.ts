@@ -224,7 +224,10 @@ export namespace ModRegistry {
                 && (entry.isDirectory() || entry.isSymbolicLink() && (await fs.promises.stat(filename)).isDirectory())) {
                 await visit(filename, depth + 1, insideMod);
               }
-            } catch (error) { complete = false; scanWarning(filename, error); }
+            } catch (error: any) {
+              if (entry.isSymbolicLink() && ['ENOENT', 'ENOTDIR'].includes(error?.code)) { continue; }
+              complete = false; scanWarning(filename, error);
+            }
           }
         } catch (error) { complete = false; scanWarning(directory, error); }
       };
@@ -263,7 +266,8 @@ export namespace ModRegistry {
               && (entry.isDirectory() || entry.isSymbolicLink() && fs.statSync(filename).isDirectory())) {
               visit(filename, depth + 1, insideMod);
             }
-          } catch (error) {
+          } catch (error: any) {
+            if (entry.isSymbolicLink() && ['ENOENT', 'ENOTDIR'].includes(error?.code)) { continue; }
             complete = false;
             scanWarning(filename, error);
           }

@@ -380,14 +380,30 @@ suite('mod registry activation safety', () => {
     assert.strictEqual(h.reads.length, reads);
   });
 
-  test('a broken symlink does not hide later valid sibling mods', function () {
+  test('a broken symlink is skipped without warnings or disabling the discovery cache', function () {
     if (process.platform === 'win32') { this.skip(); }
     const h = harness();
     fs.symlinkSync(path.join(root, 'missing-target'), path.join(root, 'a-broken'), 'dir');
     const valid = mod('z-valid', 'valid');
     assert.doesNotThrow(() => h.registry.use(root));
     assert.strictEqual(h.registry.getPath('valid'), valid);
-    assert.strictEqual(h.warnings.length, 1);
+    assert.strictEqual(h.warnings.length, 0);
+    const reads = h.reads.length;
+    h.registry.use(root);
+    assert.strictEqual(h.reads.length, reads);
+  });
+
+  test('background discovery skips broken links without rescanning the workspace', async function () {
+    if (process.platform === 'win32') { this.skip(); }
+    const h = harness();
+    fs.symlinkSync(path.join(root, 'missing-target'), path.join(root, 'bazel-out'), 'dir');
+    const valid = mod('valid', 'valid');
+    await h.registry.useAsync(root, true);
+    assert.strictEqual(h.registry.getPath('valid'), valid);
+    assert.strictEqual(h.warnings.length, 0);
+    const reads = h.asyncReads.length;
+    await h.registry.useAsync(root, true);
+    assert.strictEqual(h.asyncReads.length, reads);
   });
 
   test('fresh local manifests update dependencies and game without a reload', () => {
