@@ -244,6 +244,11 @@
 			{
 				"command": "anno-modding-tools.openModinfoReference",
 				"title": "Anno: Modinfo Reference"
+			},
+			{
+				"command": "anno-modding-tools.previewCfg",
+				"title": "Anno: Open Preview",
+				"icon": "$(open-preview)"
 			}
 		],
 		"menus": {
@@ -420,6 +425,10 @@
 					"when": "explorerResourceIsFolder && anno-modding-tools.gameVersion",
 					"command": "anno-modding-tools.createAnnoMod",
 					"group": "anno@1"
+				},
+				{
+					"command": "anno-modding-tools.previewCfg",
+					"when": "resourceExtname == .cfg || resourceExtname == .prp || resourceFilename =~ /\\.cfg\\.yaml$/i"
 				}
 			],
 			"editor/context": [
@@ -442,6 +451,13 @@
 					"when": "resourceFilename =~ /.+\\.xml$/ && anno-modding-tools.openPatchFile",
 					"command": "anno-modding-tools.showSelectionDiff",
 					"group": "zz_anno@2"
+				}
+			],
+			"editor/title": [
+				{
+					"command": "anno-modding-tools.previewCfg",
+					"when": "resourceExtname == .cfg || resourceExtname == .prp || resourceFilename =~ /\\.cfg\\.yaml$/i",
+					"group": "navigation@1"
 				}
 			]
 		},
@@ -679,6 +695,7 @@
 		"jsonc-parser": "^3.3.1",
 		"minimatch": "^3.1.5",
 		"sax": "^1.4.1",
+		"three": "0.180.0",
 		"vsce": "^2.3.0",
 		"xml2js": "^0.4.23",
 		"xmldoc": "^1.2.0"

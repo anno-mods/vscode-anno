@@ -38,4 +38,10 @@ const config = {
     }
 };
 
-module.exports = config;
+module.exports = [config, {
+    mode: config.mode,
+    target: 'web',
+    entry: './media/cfgPreview.js',
+    output: { path: path.resolve(__dirname, 'dist'), filename: 'cfgPreview.js' },
+    devtool: 'source-map'
+}];

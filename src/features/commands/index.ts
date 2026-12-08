@@ -1,3 +1,4 @@
+import { CfgPreviewCommand } from './cfgPreview';
 import * as vscode from 'vscode';
 import { FcConverter } from './fcConverter';
 import { DdsConverter } from './ddsConverter';
@@ -19,6 +20,7 @@ import { AddTemplateCommands } from './addTemplates';
 
 export function registerCommands(context: vscode.ExtensionContext) {
 	context.subscriptions.push(vscode.Disposable.from(
+		...CfgPreviewCommand.register(context),
 		...FcConverter.register(context),
 		...DdsConverter.register(context),
 		...DeployCommand.register(context),

@@ -17,6 +17,7 @@ import * as rda from './data/rda';
 import * as editor from './editor';
 import * as workspaceMods from './data/workspaceMods';
 import * as annomod from './tools/annomod';
+import { disposeAnnomodSessions } from './tools/annomodSession';
 
 import * as logger from './utils/logger';
 import * as channel from './features/channel';
@@ -58,4 +59,4 @@ export async function activate(context: vscode.ExtensionContext) {
 }
 
 // this method is called when your extension is deactivated
-export function deactivate() {}
+export function deactivate() { disposeAnnomodSessions(); }
