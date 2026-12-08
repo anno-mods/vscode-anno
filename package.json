@@ -16,6 +16,7 @@
 		"Other"
 	],
 	"activationEvents": [
+		"onFileSystem:annorda",
 		"workspaceContains:**/{assets.xml,modinfo.json,modinfo.jsonc}",
 		"onLanguage:xml",
 		"command:anno-modding-tools.createAnnoMod"
@@ -509,6 +510,12 @@
 						"default": true,
 						"markdownDescription": "Check file paths set in `Filename`, `FileName` and `IconFilename`.",
 						"scope": "resource"
+					},
+					"anno.showGameFiles": {
+						"type": "boolean",
+						"default": true,
+						"description": "Automatically show read-only game files in Explorer when an Anno mod and its configured game data are available.",
+						"scope": "window"
 					},
 					"anno.scanExclude": {
 						"type": "string",

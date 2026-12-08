@@ -2,6 +2,23 @@
 
 ![](./images/navigation.gif)
 
+## Browse Game Files
+
+When the workspace contains an Anno mod and its game path is configured,
+Explorer automatically adds a read-only game-data folder for that game.
+It supports RDA archives and extracted data. Archive folders show the merged
+files with patch priority applied, without extracting them to disk.
+
+Expand folders and open files as needed. DDS images and Anno 1800 CFG models
+can be previewed directly from the game-data folder.
+Disable **Anno: Show Game Files** to hide these folders.
+Workspace search does not search the virtual game-data folders.
+
+Adding game data to a single-folder window creates a multi-root workspace.
+VS Code restarts extensions once during this transition. Save the workspace
+if you want to keep its layout. The game-data folder is available inside
+VS Code; terminal commands still use the local filesystem.
+
 ## Jump to Asset
 
 Right click on any GUID and select `Go to Definition` or press ++f12++ to jump to the related mod or vanilla asset.
