@@ -111,9 +111,10 @@ exec '${binary}' "$@"
   });
   test('rejects malformed response frames', async () => {
     if (process.platform === 'win32') { return; }
-    fs.writeFileSync(path.join(root, 'annomod'), "#!/bin/sh\nprintf '\\377\\377\\377\\377'\n", { mode: 0o755 });
+    // Keep stdin open until the client rejects the frame, avoiding an unrelated EPIPE race.
+    fs.writeFileSync(path.join(root, 'annomod'), "#!/bin/sh\ndd bs=1 count=4 >/dev/null 2>&1\nprintf '\\377\\377\\377\\377'\nexec cat >/dev/null\n", { mode: 0o755 });
     const client = new AnnomodSession(root, root); sessions.push(client);
-    await assert.rejects(client.read('data/a'), /Invalid.*response|session exited/); assert.ok(client.closed);
+    await assert.rejects(client.read('data/a'), /Invalid annomod session response: Invalid header length/); assert.ok(client.closed);
   });
   test('rejects all queued requests if the native process cannot be started', async () => {
     // A real executable which rejects serve exercises process exit and recovery.
