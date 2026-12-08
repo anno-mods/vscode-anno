@@ -16,7 +16,8 @@ const within = (file: string, root: string) => {
 };
 
 const canonicalPath = (file: string) => {
-  try { return fs.realpathSync(file); } catch { return path.resolve(file); }
+  // The native implementation also expands Windows 8.3 aliases used by temporary folders.
+  try { return fs.realpathSync.native(file); } catch { return path.resolve(file); }
 };
 
 export function publishCheckReport(collection: vscode.DiagnosticCollection, root: string, report: CheckReport) {

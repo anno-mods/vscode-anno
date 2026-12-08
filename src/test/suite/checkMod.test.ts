@@ -105,10 +105,10 @@ suite('Annomod mod checks', () => {
       const failure = await checkMod(external, root, { game: '1800', noGuidRanges: true });
       const issue = failure.diagnostics.find(d => d.code === 'guid-ownership');
       assert.ok(issue);
-      assert.strictEqual(fs.realpathSync(issue!.file), fs.realpathSync(asset));
+      assert.strictEqual(fs.realpathSync.native(issue!.file), fs.realpathSync.native(asset));
       assert.ok(!failure.summary.complete);
       publishCheckReport(collection, root, failure);
-      const uri = vscode.Uri.file(fs.realpathSync(asset));
+      const uri = vscode.Uri.file(fs.realpathSync.native(asset));
       assert.ok(collection.get(uri)!.some(diagnostic => diagnostic.code === 'guid-ownership'));
       fs.writeFileSync(asset, xml(1500010714));
       const fixed = await checkMod(external, root, { game: '1800', noGuidRanges: true });
@@ -119,7 +119,7 @@ suite('Annomod mod checks', () => {
   });
 
   test('command uses configured sources, publishes failed checks and preserves results on cancellation', async () => {
-    const root = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'anno-check-command-')));
+    const root = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'anno-check-command-')));
     fs.writeFileSync(path.join(root, 'modinfo.jsonc'), '{}');
     const calls: any[] = [], warnings: string[] = [];
     const collection = vscode.languages.createDiagnosticCollection('annomod-command-test');
