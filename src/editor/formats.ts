@@ -1,7 +1,7 @@
 import * as fs from 'fs';
 import * as minimatch from 'minimatch';
 import * as vscode from 'vscode';
-import { ASSETS_FILENAME_PATTERN } from '../anno/xml';
+import { ASSETS_FILENAME_PATTERN, ASSETS_FILENAME_PATTERN_STRICT } from '../anno/xml';
 
 const PATCH_FILENAME_PATTERN_STRICT = '**/{assets*,*.include,game/asset/**/*,export.bin,*.fc,*.cfg}.xml';
 const filename = (document: vscode.TextDocument) => document.fileName.replace(/\\/g, '/');
@@ -27,7 +27,7 @@ export function isAnnoXml(document: vscode.TextDocument): boolean {
 }
 
 export function isAssetsXml(document: vscode.TextDocument): boolean {
-  return isAnnoXml(document);
+  return isAnnoXml(document) && minimatch(filename(document), ASSETS_FILENAME_PATTERN_STRICT, { dot: true });
 }
 
 export function allowLiveValidation(document: vscode.TextDocument): boolean {
