@@ -5,6 +5,7 @@
 - Added progressive Anno 1800 CFG, CFG YAML and PRP previews with diffuse textures, gray props, ground decals and IFO construction outlines
 - Added an editor toolbar button to open model previews in the current editor group
 - Reused persistent Annomod CLI sessions for fast archive lookups, retaining indexes and decoded blocks between reads
+- Added a default DDS image viewer with transparency, zoom, full-size decoding and picture icons
 
 - Added `Anno: Check Mod` with metadata, XML and GUID findings in Problems
 - Updated bundled Annomod CLI to 3.2.2, including build metadata and GUID checks

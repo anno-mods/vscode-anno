@@ -1,5 +1,13 @@
 # Texture Conversion
 
+Open a `.dds` file to view it directly in **Anno DDS Viewer**. The viewer preserves
+the image size and alpha channel, with a checkerboard behind transparent pixels.
+Use **Fit** or choose a zoom percentage. External file changes refresh the image.
+Decoded images stay in the extension cache; the DDS file is unchanged.
+
+The viewer opens by default unless another editor association is configured.
+Use **Reopen Editor With… → Anno DDS Viewer** to choose it manually.
+
 Right-click a file in the Explorer and choose:
 
 - **Anno: Convert to BC7_UNORM DDS** for PNG → DDS.

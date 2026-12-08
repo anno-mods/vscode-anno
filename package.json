@@ -22,7 +22,28 @@
 	],
 	"main": "./dist/extension.js",
 	"contributes": {
+		"customEditors": [
+			{
+				"viewType": "anno.ddsViewer",
+				"displayName": "Anno DDS Viewer",
+				"selector": [
+					{
+						"filenamePattern": "*.dds"
+					}
+				],
+				"priority": "default"
+			}
+		],
 		"languages": [
+			{
+				"id": "anno-dds",
+				"extensions": [".dds"],
+				"aliases": ["DDS Image", "anno-dds"],
+				"icon": {
+					"dark": "./images/anno-dds.svg",
+					"light": "./images/anno-dds.svg"
+				}
+			},
 			{
 				"id": "anno-cfg",
 				"extensions": [

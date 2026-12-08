@@ -18,6 +18,7 @@ import * as editor from './editor';
 import * as workspaceMods from './data/workspaceMods';
 import * as annomod from './tools/annomod';
 import { disposeAnnomodSessions } from './tools/annomodSession';
+import { registerDdsViewer } from './features/ddsViewer';
 
 import * as logger from './utils/logger';
 import * as channel from './features/channel';
@@ -56,6 +57,7 @@ export async function activate(context: vscode.ExtensionContext) {
 	autoIncludes.activate(context);
 	toolAvailability.activate(context);
 	commands.registerCommands(context);
+	registerDdsViewer(context);
 }
 
 // this method is called when your extension is deactivated
