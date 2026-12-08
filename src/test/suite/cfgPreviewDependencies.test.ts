@@ -10,7 +10,7 @@ import { ModInfo } from '../../anno';
 
 suite('CFG preview manifest refresh', () => {
   let root: string, dispose: (() => void) | undefined;
-  setup(() => { root = fs.mkdtempSync(path.join(os.tmpdir(), 'anno-preview-dependencies-')); });
+  setup(() => { root = vscode.Uri.file(fs.mkdtempSync(path.join(os.tmpdir(), 'anno-preview-dependencies-'))).fsPath; });
   teardown(() => { dispose?.(); dispose = undefined; fs.rmSync(root, { recursive: true, force: true }); });
   const manifest = (dependencies: string[], name = 'modinfo.json', game = 7) => fs.writeFileSync(path.join(root, name),
     JSON.stringify({ Anno: game, ModID: 'preview-test', ModDependencies: dependencies }));

@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/naming-convention */
 import * as assert from 'assert';
 import * as fs from 'fs';
+import * as path from 'path';
 import * as vm from 'vm';
 import { createRequire } from 'module';
 
@@ -21,6 +22,6 @@ suite('translation import workspace boundaries', () => {
     exports.ImportLoca.register({}); await command!(); await new Promise(resolve => setImmediate(resolve));
     assert.deepStrictEqual(scanned, ['/translations', '/workspace']);
     assert.strictEqual(written.length, 1);
-    assert.ok(written[0].startsWith('/workspace/'));
+    assert.strictEqual(written[0], path.join('/workspace', 'texts_english.xml'));
   });
 });
