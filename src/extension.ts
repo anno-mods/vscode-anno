@@ -29,6 +29,7 @@ import { migrate1800Settings } from './editor/settings';
 
 
 export async function activate(context: vscode.ExtensionContext) {
+	channel.init(context.extension.packageJSON.version);
 	logger.set(channel);
 	await migrate1800Settings(vscode.workspace, vscode.ConfigurationTarget, logger.warn);
 

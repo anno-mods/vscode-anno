@@ -8,6 +8,7 @@ import { GamePaths } from '../../editor/gamePaths';
 import { nativeGameArgument } from '../../tools/gameTarget';
 import { checkMod, CheckReport } from '../../tools/check';
 import * as channel from '../channel';
+import { checkReportLines, checkReportSummary } from '../checkReport';
 
 const within = (file: string, root: string) => {
   const relative = path.relative(root, file);
@@ -21,8 +22,8 @@ const canonicalPath = (file: string) => {
 export function publishCheckReport(collection: vscode.DiagnosticCollection, root: string, report: CheckReport) {
   const checkedRoot = canonicalPath(root);
   const files = new Map<string, vscode.Diagnostic[]>();
+  checkReportLines(report).forEach(line => channel.log(line));
   for (const item of report.diagnostics) {
-    channel.log(`${item.file}:${item.line}: [${item.severity}] ${item.code}: ${item.message}`);
     if (item.severity === 'info') { continue; }
     const line = Math.max(0, item.line - 1);
     const diagnostic = new vscode.Diagnostic(new vscode.Range(line, 0, line, 1), item.message,
@@ -88,8 +89,8 @@ export class CheckModCommand {
           if (cancellation.isCancellationRequested) { return; }
           publishCheckReport(diagnostics, modRoot, report);
           const summary = report.summary;
-          const message = `Mod check: ${summary.errors} error(s), ${summary.warnings} warning(s).`;
-          channel.log(message + (summary.complete ? '' : ' Some checks were skipped.'));
+          const message = checkReportSummary(report);
+          channel.log(message);
           if (report.diagnostics.some(item => item.severity !== 'info')) {
             await vscode.commands.executeCommand('workbench.actions.view.problems');
           }

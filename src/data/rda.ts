@@ -7,6 +7,7 @@ import { gameDataPaths } from '../anno/gameDataPaths';
 import type { GameTarget } from '../tools/gameTarget';
 import { resolveGameTarget } from '../tools/nativeGameData';
 import * as logger from '../utils/logger';
+import { errorMessage } from '../utils/errors';
 import type { IAsset } from '../anno/xml';
 import type { AssetMetadata } from './assetMetadataModel';
 import * as editor from '../editor';
@@ -125,7 +126,7 @@ export async function getPatchTargetAsync(filePath: string, version: anno.GameVe
   const relative = patchTargetPath(filePath, version, modRoot);
   try { return await getTargetAsync(relative, version, filePath); }
   catch (error) {
-    logger.error(`Couldn't read '${relative}': ${error}`);
+    logger.error(`Couldn't read '${relative}': ${errorMessage(error)}`);
     return '';
   }
 }
@@ -144,7 +145,7 @@ export function getTarget(relativePath: string, version: anno.GameVersion, sourc
   if (editor.isGamePathExtracted(options)) { return selectFromFolder(relativePath, version, sourceFilePath); }
   if (!gamePath) { return `<anno.${editor.getGamePathSetting(options)}>/${relativePath}`; }
   try { return resolveGameTarget(_asAbsolutePath('./external'), version, gamePath, relativePath); }
-  catch (error) { logger.error(`Couldn't resolve '${relativePath}': ${error}`); return ''; }
+  catch (error) { logger.error(`Couldn't resolve '${relativePath}': ${errorMessage(error)}`); return ''; }
 }
 
 export async function getTargetAsync(relativePath: string, version: anno.GameVersion, sourceFilePath?: string): Promise<GameTarget> {

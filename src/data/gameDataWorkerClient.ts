@@ -1,6 +1,7 @@
 import { Worker } from 'worker_threads';
 import * as path from 'path';
 import type { GameDataJob } from './gameDataWorker';
+import { requireGameDataSource } from '../tools/nativeGameData';
 interface Work { job: GameDataJob; resolve(value: any): void; reject(error: Error): void; }
 interface Slot { worker: Worker; active?: Work; timer?: NodeJS.Timeout; }
 const slots = new Set<Slot>();
@@ -17,7 +18,11 @@ function dispatch() {
       const current = slot;
       worker.on('message', message => {
         const work = current.active; current.active = undefined;
-        if (message.error) { work?.reject(new Error(message.error)); } else { work?.resolve(message.result); }
+        if (message.error) {
+          const error = new Error(message.error);
+          if (typeof message.stack === 'string') { error.stack = message.stack; }
+          work?.reject(error);
+        } else { work?.resolve(message.result); }
         worker.unref();
         current.timer = setTimeout(() => { if (!current.active) { slots.delete(current); void worker.terminate(); } }, 30000);
         current.timer.unref(); dispatch();
@@ -31,6 +36,8 @@ function dispatch() {
 }
 /** Two reusable workers; concurrent identical jobs share a single operation. */
 export function runGameDataJob<T>(job: GameDataJob): Promise<T> {
+  try { requireGameDataSource(job.gamePath, job.version); }
+  catch (error) { return Promise.reject(error); }
   const key = JSON.stringify(job), previous = shared.get(key);
   if (previous) { return previous; }
   const work = new Promise<T>((resolve, reject) => { queue.push({ job, resolve, reject }); dispatch(); });

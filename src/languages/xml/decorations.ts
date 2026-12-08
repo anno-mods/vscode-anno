@@ -122,7 +122,8 @@ export function refresh(editor: vscode.TextEditor): void {
               template: target.template ?? symbol?.template ?? (target.baseAsset ? SymbolRegistry.resolve(target.baseAsset, game, document.fileName)?.template : undefined) };
           }
         }
-        text = symbol ? englishWithTemplate(symbol, ownMod) : '(unknown GUID)';
+        text = symbol ? englishWithTemplate(symbol, ownMod)
+          : SymbolRegistry.isVanillaLoaded(game, document.fileName) ? '(unknown GUID)' : '';
       }
       if (!text) { continue; }
       const decoration: vscode.DecorationOptions = {

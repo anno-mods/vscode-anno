@@ -3,6 +3,7 @@ import { GameTarget, nativeGameArgument } from './gameTarget';
 import * as path from 'path';
 import { anno1800Archives, archiveSignature } from '../data/rdaIndex';
 import { resolveTool, runToolSync, Tool } from './runtime';
+import { GameVersion, gameSettingsId } from '../anno/gameVersion';
 
 interface Capabilities { available: boolean; }
 const capabilities = new Map<string, Capabilities>();
@@ -38,10 +39,22 @@ export function requireNativeGameData(external: string, version: number): void {
   }
 }
 
+/** Reject invalid configuration before starting native tools or background workers. */
+export function requireGameDataSource(source: string, version: number): void {
+  const setting = `anno.${gameSettingsId(version as GameVersion)}.gamePath`;
+  let status: fs.Stats | undefined;
+  try { if (typeof source === 'string' && source.trim()) { status = fs.statSync(source); } }
+  catch { /* Report the setting, without echoing potentially large pasted content. */ }
+  if (!status || !status.isDirectory() && !status.isFile()) {
+    throw new Error(`Invalid ${setting}: the path does not exist or cannot be accessed. Select your game installation, RDA archive, or extracted game data.`);
+  }
+}
+
 /** Read archive bytes into memory; raw game files are never cached on disk. */
 export function readGameFileSync(external: string, version: number, source: string, relative: string): Buffer {
   relative = relative.replace(/\\/g, '/');
   validateGamePath(relative);
+  requireGameDataSource(source, version);
   requireNativeGameData(external, version);
   return runToolSync(external, gameDataTool(version), ['read', '--source', source, relative],
     { stdio: ['ignore', 'pipe', 'pipe'], timeout: 120000, maxBuffer: 1024 * 1024 * 1024 });
@@ -58,6 +71,7 @@ const references = new Map<string, GameTarget>();
 export function resolveGameTarget(external: string, version: number, source: string, relative: string): GameTarget {
   relative = relative.replace(/\\/g, '/');
   validateGamePath(relative);
+  requireGameDataSource(source, version);
   requireNativeGameData(external, version);
   const key = JSON.stringify([version, path.resolve(source), relative, anno1800Archives(source).map(archiveSignature)]);
   const previous = references.get(key);

@@ -9,6 +9,36 @@ import { runTool } from '../../tools/runtime';
 import type { IAsset } from '../../anno/xml';
 
 suite('background game data work', () => {
+  test('invalid settings fail before native tools start and recover after correcting the source', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'anno-invalid-source-'));
+    try {
+      const job = { type: 'file' as const, version: 7, gamePath: '[{"message":"pasted diagnostics"}]'.repeat(100),
+        relative: 'data/file', storage: path.join(root, 'cache'), external: path.join(root, 'no-tools'), extracted: false };
+      await assert.rejects(runGameDataJob(job), (error: Error) => {
+        assert.ok(error.message.includes('anno.1800.gamePath'));
+        assert.ok(error.message.includes('Select your game installation'));
+        assert.ok(!error.message.includes('pasted diagnostics'));
+        assert.ok(!error.message.includes('annomod is not installed'));
+        assert.ok(error.message.length < 250);
+        return true;
+      });
+      assert.strictEqual(fs.existsSync(job.storage), false);
+      const source = path.join(root, 'source');
+      await assert.rejects(runGameDataJob({ ...job, gamePath: source }), /anno\.1800\.gamePath/);
+      fs.mkdirSync(path.join(source, 'data'), { recursive: true });
+      fs.writeFileSync(path.join(source, job.relative), 'recovered');
+      const bytes = await runGameDataJob<Uint8Array>({ ...job, gamePath: source, extracted: true,
+        external: path.resolve(__dirname, '../../../external') });
+      assert.strictEqual(Buffer.from(bytes).toString(), 'recovered');
+      await assert.rejects(runGameDataJob({ ...job, gamePath: source, relative: 'data/missing', extracted: true,
+        external: path.resolve(__dirname, '../../../external') }), (error: Error) => {
+        assert.ok(!error.message.includes('\n'), 'worker stacks must not become user-facing messages');
+        assert.ok(error.stack?.includes('\n'), 'keep the original worker stack available for debugging');
+        return true;
+      });
+    } finally { fs.rmSync(root, { recursive: true, force: true }); }
+  });
+
   test('cold indexing yields to editor callbacks and identical callers share one worker job', async function () {
     this.timeout(10000);
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'anno-background-'));

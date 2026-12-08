@@ -9,6 +9,7 @@ import { getForDocument } from '../editor/modContext';
 import * as rda from './rda';
 import { anno1800Archives, archiveSignature } from './rdaIndex';
 import * as logger from '../utils/logger';
+import { errorMessage } from '../utils/errors';
 import { AssetMetadata } from './assetMetadataModel';
 import { effectiveTemplateMetadata } from './modTemplateMetadata';
 import { ModRegistry } from './modRegistry';
@@ -77,7 +78,7 @@ async function getVanillaAssetMetadata(document: vscode.TextDocument): Promise<A
       if (entries.get(key) === entry) { changed.fire(document); }
       return metadata;
     } catch (error: any) {
-      const failure = typeof error?.message === 'string' ? error.message : String(error);
+      const failure = errorMessage(error);
       if (previous?.signature !== signature || previous.failure !== failure) {
         logger.warn(`Cannot load ${anno.gameVersionName(version)} template metadata: ${failure}`);
       }

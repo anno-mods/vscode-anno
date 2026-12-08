@@ -22,6 +22,8 @@ suite('persistent document-scoped symbols', async () => {
   function harness(paths: Record<string, string>) {
     const filename = require.resolve('../../data/symbols'), localRequire = createRequire(filename);
     let parses = 0;
+    let now = Date.now();
+    const warnings: string[] = [];
     const requests: string[] = [];
     const mock = {
       './rda': { async getDatabaseAsync(version: number, filePath: string) {
@@ -47,25 +49,58 @@ suite('persistent document-scoped symbols', async () => {
       '../anno/xml': { ASSETS_FILENAME_PATTERN_STRICT: '**/assets*.xml', AssetsDocument: { from(text: string) {
         try { return { assets: Object.fromEntries(parseAssetSymbols(text).map(asset => [asset.guid, asset])) }; } catch { return undefined; }
       } } },
-      '../utils/logger': { errorMessage() {}, warn() {}, log() {} }
+      '../utils/logger': { errorMessage() {}, warn(message: string) { warnings.push(message); }, log() {} }
     };
     const exports: any = {};
-    vm.runInNewContext(fs.readFileSync(filename, 'utf8'), { exports, process, setImmediate, require(name: string) {
+    vm.runInNewContext(fs.readFileSync(filename, 'utf8'), { exports, process, setImmediate, Date: { now: () => now }, require(name: string) {
       return name in mock ? mock[name as keyof typeof mock] : localRequire(name);
     } }, { filename });
-    return { registry: exports.SymbolRegistry, requests, async ready(game = GameVersion.Anno8) { for (const filename of Object.keys(paths)) { await exports.SymbolRegistry.ensureLoaded(game, filename); } }, get parses() { return parses; } };
+    return { registry: exports.SymbolRegistry, requests, warnings, advance(ms: number) { now += ms; }, async ready(game = GameVersion.Anno8) { for (const filename of Object.keys(paths)) { await exports.SymbolRegistry.ensureLoaded(game, filename); } }, get parses() { return parses; } };
   }
   function data(folder: string, assets: Parameters<typeof xml>[0]) {
     const filename = path.join(root, folder, 'assets.xml');
     fs.mkdirSync(path.dirname(filename), { recursive: true }); fs.writeFileSync(filename, xml(assets));
     return filename;
   }
+
+  test('retries failed symbol loads without repeating the same warning and recovers', async () => {
+    const filename = path.join(root, 'game', 'assets.xml');
+    fs.mkdirSync(path.dirname(filename));
+    const h = harness({ 'a.xml': filename });
+    await h.ready();
+    assert.strictEqual(h.warnings.length, 1);
+    h.advance(6000);
+    await h.ready();
+    assert.strictEqual(h.requests.length, 2);
+    assert.strictEqual(h.warnings.length, 1);
+    fs.writeFileSync(filename, xml([{ guid: '1', name: 'Recovered' }]));
+    await h.ready();
+    assert.strictEqual(h.registry.isVanillaLoaded(GameVersion.Anno8, 'a.xml'), true);
+    fs.unlinkSync(filename);
+    await h.ready();
+    assert.strictEqual(h.warnings.length, 2, 'a new failure after recovery must be reported');
+  });
   function mod(folder: string, game: GameVersion, id = folder) {
     const directory = path.join(root, folder); fs.mkdirSync(directory, { recursive: true });
     return { game, id, path: directory };
   }
 
   for (const game of [GameVersion.Anno7, GameVersion.Anno8]) {
+    test(`game ${game} reports readiness only for successfully loaded sources`, async () => {
+      const h = harness({ 'doc.xml': data('ready-' + game, [{ guid: '1' }]), 'broken.xml': path.join(root, 'missing', 'assets.xml') });
+      assert.strictEqual(h.registry.isVanillaLoaded(game, 'doc.xml'), false);
+      const loading = h.registry.ensureLoaded(game, 'doc.xml');
+      assert.strictEqual(h.registry.isVanillaLoaded(game, 'doc.xml'), false);
+      await loading;
+      assert.strictEqual(h.registry.isVanillaLoaded(game, 'doc.xml'), true);
+      await h.registry.ensureLoaded(game, 'broken.xml');
+      assert.strictEqual(h.registry.isVanillaLoaded(game, 'broken.xml'), false);
+      await h.registry.ensureLoaded(game, 'unconfigured.xml');
+      assert.strictEqual(h.registry.isVanillaLoaded(game, 'unconfigured.xml'), false);
+      h.registry.resetVanilla();
+      assert.strictEqual(h.registry.isVanillaLoaded(game, 'doc.xml'), false);
+    });
+
     test(`game ${game} caches full current exports across fresh sessions, including text/audio and unnamed assets`, async () => {
       const filename = data('game-' + game, [{ guid: '15', template: 'Text', name: 'CurrentText' }, { guid: '200001', template: 'Audio' }]);
       const paths = { 'doc.xml': filename }, cold = harness(paths);
