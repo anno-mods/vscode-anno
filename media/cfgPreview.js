@@ -16,7 +16,6 @@ try {
   const controls = new OrbitControls(camera, renderer.domElement); controls.enableDamping = true;
   scene.add(new THREE.HemisphereLight(0xffffff, 0x9299a5, 2));
   const sun = new THREE.DirectionalLight(0xffffff, 2.5); sun.position.set(6, 12, 8); scene.add(sun);
-  scene.add(new THREE.GridHelper(20, 20, 0x737b87, 0x4a515b));
   const visibility = { props: true, foliage: false, ground: true, construction: true, ...vscode.getState() };
   let model, state, generation = 0, activeLoadId, queue = Promise.resolve();
   const own = (current, kind, value) => { if (current.disposed) value.dispose(); else current[kind].add(value); return value; };

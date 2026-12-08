@@ -18,7 +18,7 @@ suite('progressive CFG preview command', () => {
     const filename = require.resolve('../../features/commands/cfgPreview'), localRequire = createRequire(filename), exports: any = {};
     const sent: any[] = [];
     let command: any, receive: any, closed = 0, props = 0;
-    let saved: any, watchersDisposed = 0;
+    let saved: any, watchersDisposed = 0, preparedRoots: string[] = [];
     const changes: any[] = [];
     const uri = (fsPath: string) => ({ fsPath, scheme: 'file', toString: () => fsPath });
     const node = (id: string) => ({ id, name: id, position: [0, 0, 0], rotation: [0, 0, 0, 1], scale: [1, 1, 1], children: [] });
@@ -34,11 +34,12 @@ suite('progressive CFG preview command', () => {
           createFileSystemWatcher: () => ({ onDidChange: (callback: any) => changes.push(callback), onDidCreate() {}, onDidDelete() {}, dispose() { watchersDisposed++; } }) } },
       '../../anno': { findModRoot: () => root, ModInfo: { read: () => ({ game: 7 }) }, GameVersion: { Anno7: 7 } },
       '../../editor/gamePaths': { GamePaths: { getModsFolder: () => undefined, getGamePath: () => '/game' } },
-      '../../data/modRegistry': { ModRegistry: { useAsync: async () => {}, resolveDependencies: () => ({ mods: [] }) } },
+      '../../data/modRegistry': { ModRegistry: { useAsync: async () => {}, resolveDependencies: () => ({ mods: [{ path: '/dependency-A' }, { path: '/dependency-B' }] }) } },
       '../channel': { log() {} },
       '../../utils/previewCache': { prunePreviewCache: async () => {} },
       '../cfgPreview/scene': { previewUpdates: async function* (_file: string, options: any) {
         try {
+          preparedRoots = options.roots;
           options.dependency(path.join(root, 'base.cfg'));
           yield { type: 'main', propsPending: true, scene: { root: node('root'), meshCount: 1, warnings: [] } };
           props++;
@@ -51,7 +52,7 @@ suite('progressive CFG preview command', () => {
       require: (name: string) => overrides[name] ?? localRequire(name) }, { filename });
     exports.CfgPreviewCommand.register({ subscriptions: [], extensionUri: uri(root), globalStorageUri: uri(root), asAbsolutePath: () => root });
     await command(uri(path.join(root, `model.${extension}`)));
-    return { sent, receive: (message: any) => receive(message), change: (file: string) => changes.forEach(callback => callback(uri(path.join(root, file)))),
+    return { sent, get preparedRoots() { return preparedRoots; }, receive: (message: any) => receive(message), change: (file: string) => changes.forEach(callback => callback(uri(path.join(root, file)))),
       save: (file: string) => saved({ uri: uri(path.join(root, file)) }), get watchersDisposed() { return watchersDisposed; },
       get props() { return props; }, get closed() { return closed; } };
   }
@@ -65,6 +66,11 @@ suite('progressive CFG preview command', () => {
     assert.strictEqual(h.props, 1);
     assert.deepStrictEqual(h.sent.map(m => m.type), ['loading', 'scene', 'prop', 'complete']);
     assert.strictEqual(h.sent.find(m => m.type === 'prop').node.gray, true);
+  });
+  test('looks up assets in reverse dependency load order after the current mod', async () => {
+    const h = await harness(); h.receive({ type: 'ready' });
+    await until(() => h.sent.some(m => m.type === 'scene'));
+    assert.deepStrictEqual(Array.from(h.preparedRoots), [root, '/dependency-B', '/dependency-A']);
   });
   test('accepts CFG YAML files through the preview command', async () => {
     const h = await harness('cfg.yaml'); h.receive({ type: 'ready' });

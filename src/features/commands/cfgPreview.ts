@@ -103,7 +103,7 @@ export class CfgPreviewCommand {
             await ModRegistry.useAsync(GamePaths.getModsFolder(options));
             await ModRegistry.useAsync(root, true);
           }
-          const roots = mounted ? [] : [root, ...(mod ? ModRegistry.resolveDependencies(mod).mods.map(m => m.path) : [])];
+          const roots = mounted ? [] : [root, ...(mod ? ModRegistry.resolveDependencies(mod).mods.slice().reverse().map(m => m.path) : [])];
           const document = vscode.workspace.textDocuments.find(d => d.uri.toString() === uri!.toString());
           const preparedAt = Date.now();
           for await (const update of previewUpdates(filename, { roots, gamePath,
