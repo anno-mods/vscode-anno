@@ -43,9 +43,13 @@ suite('live validation from 1800 archives', () => {
 
   (available ? test : test.skip)('reports an unavailable target in a partial archive selection clearly', async () => {
     const folder = archives();
-    const diagnostics = await validateRdaPatch(folder, root, 'data/config/gui/texts_missing.xml', '<ModOps/>');
+    const diagnostics = await validateRdaPatch(folder, root, 'data/config/gui/texts_missing.xml', '<?xml version="1.0"?>\n\n<ModOps/>');
     assert.strictEqual(diagnostics.length, 1);
     assert.ok(diagnostics[0].message.startsWith('Patch target not found.'));
     assert.strictEqual(diagnostics[0].code, 'anno.1800.gamePath');
+    assert.strictEqual(diagnostics[0].range.start.line, 2);
+    assert.strictEqual(diagnostics[0].range.start.character, 0);
+    assert.strictEqual(diagnostics[0].range.end.line, 2);
+    assert.strictEqual(diagnostics[0].range.end.character, 9);
   });
 });

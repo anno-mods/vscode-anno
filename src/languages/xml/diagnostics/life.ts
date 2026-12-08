@@ -8,6 +8,7 @@ import * as rda from '../../../data/rda';
 import * as editor from '../../../editor';
 import * as annomod from '../../../tools/annomod';
 import * as editorFormats from '../../../editor/formats';
+import { globalWarningOffsets } from '../assetContext';
 
 export const GAME_PATH_117 = 'anno.117.gamePath';
 export const GAME_PATH_1800 = 'anno.1800.gamePath';
@@ -71,19 +72,15 @@ async function runLiveValidation(context: vscode.ExtensionContext, doc: vscode.T
   const editingFile = path.relative(modPath, doc.fileName);
 
   if (!editor.hasGamePath({ uri: doc.uri, version })) {
-    const diagnostic = new vscode.Diagnostic(doc.lineAt(0).range,
-      `Path \`anno.${editor.getGamePathSetting({ uri: doc.uri, version })}\` is not configured. Please check your settings.`,
-      vscode.DiagnosticSeverity.Warning);
-    diagnostic.code = version === anno.GameVersion.Anno5 ? GAME_PATH_2070 : version === anno.GameVersion.Anno8 ? GAME_PATH_117 : GAME_PATH_1800;
-    diagnostic.source = 'anno';
-    result.push(diagnostic);
+    // The immediate setup check owns this warning, even when live checks are disabled.
     return [];
   }
 
   const vanillaXml = await rda.getPatchTargetAsync(mainAssetsXml, version, modPath);
   if (cancellation.isCancellationRequested || doc.isClosed || doc.version !== documentVersion) { return []; }
   if (!vanillaXml || typeof vanillaXml === 'string' && !fs.existsSync(vanillaXml)) {
-    const diagnostic = new vscode.Diagnostic(doc.lineAt(0).range,
+    const offsets = globalWarningOffsets(doc.getText());
+    const diagnostic = new vscode.Diagnostic(new vscode.Range(doc.positionAt(offsets.start), doc.positionAt(offsets.end)),
       `Patch target not found. Please check your game path settings and content.\n${describeGameTarget(vanillaXml)}`,
       vscode.DiagnosticSeverity.Warning);
     diagnostic.code = version === anno.GameVersion.Anno5 ? GAME_PATH_2070 : version === anno.GameVersion.Anno8 ? GAME_PATH_117 : GAME_PATH_1800;

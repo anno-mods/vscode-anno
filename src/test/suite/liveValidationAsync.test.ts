@@ -19,6 +19,7 @@ function harness(version = 7, configured = true, exists = true) {
   const target = deferred<string>(), issues = deferred<any[]>();
   const uri = { fsPath: '/mod/assets.xml', toString: () => '/mod/assets.xml' };
   const doc = { fileName: uri.fsPath, uri, version: 1, isClosed: false, lineCount: 1, getText: () => '<ModOps/>',
+    positionAt: (offset: number) => ({ line: 0, character: offset }),
     lineAt: () => ({ text: '<ModOps/>', range: { start: { translate: () => ({}) }, end: { translate: () => ({}) } } }) };
   const overrides: Record<string, any> = {
     fs: { existsSync: () => exists },
@@ -35,7 +36,7 @@ function harness(version = 7, configured = true, exists = true) {
       window: { createTextEditorDecorationType: () => ({}) },
       workspace: { getConfiguration: () => ({ get: () => 80 }) },
       languages: { createDiagnosticCollection: () => ({ set: (_uri: unknown, items: any[]) => published.push(items), delete() {} }) },
-      ThemeColor: class {}, Range: class {}, DiagnosticSeverity: { Error: 0, Warning: 1 },
+      ThemeColor: class {}, Range: class { constructor(public start: unknown, public end: unknown) {} }, DiagnosticSeverity: { Error: 0, Warning: 1 },
       Diagnostic: class { constructor(public range: unknown, public message: string, public severity: number) {} }
     }
   };
@@ -74,10 +75,15 @@ suite('asynchronous live validation', () => {
 
   for (const [version, game] of [[7, '1800'], [8, '117']] as const) {
     for (const configured of [false, true]) {
-      test(`${game} missing ${configured ? 'target' : 'setting'} links to its own game settings (#61)`, async () => {
+      test(`${game} missing ${configured ? 'target links to setup' : 'setting is left to immediate validation'} (#61)`, async () => {
         const h = harness(version, configured, false);
         h.target.resolve(`/empty/${game}/assets.xml`);
         await h.live.refresh({}, h.doc);
+        if (!configured) {
+          assert.strictEqual(h.published[0].length, 0, 'the immediate setup warning must not be duplicated by live checks');
+          assert.strictEqual(h.native.length, 0);
+          return;
+        }
         const diagnostic = h.published[0][0];
         assert.strictEqual(diagnostic.code, `anno.${game}.gamePath`);
         assert.ok(diagnostic.message.includes(configured ? `/empty/${game}/assets.xml` : `anno.${game}.gamePath`));
@@ -94,8 +100,9 @@ suite('asynchronous live validation', () => {
         vm.runInNewContext(fs.readFileSync(filename, 'utf8'), { exports, require: (name: string) => overrides[name] ?? localRequire(name) }, { filename });
         const actions = new exports.AssetsCodeActionProvider().provideCodeActions(h.doc, {}, { diagnostics: [diagnostic] }, {});
         assert.strictEqual(actions.length, 1);
-        assert.strictEqual(actions[0].command.command, 'workbench.action.openSettings');
-        assert.strictEqual(actions[0].command.arguments[0], `anno.${game}.gamePath`);
+        assert.strictEqual(actions[0].command.command, 'anno-modding-tools.configureGamePath');
+        assert.strictEqual(actions[0].command.arguments[0], version);
+        assert.strictEqual(actions[0].command.arguments[1], h.doc.uri);
       });
     }
   }

@@ -5,6 +5,7 @@ import * as life from './life';
 import * as xml from '../../../anno/xml';
 import * as utils from '../../../utils';
 import { getForDocument } from '../../../editor/modContext';
+import { GameVersion, gameVersionName } from '../../../anno/gameVersion';
 
 export class AssetsActionProvider {
   public static register(context: vscode.ExtensionContext): vscode.Disposable[] {
@@ -35,13 +36,14 @@ export class AssetsCodeActionProvider implements vscode.CodeActionProvider {
   }
 
   private createCommandCodeAction(diagnostic: vscode.Diagnostic, document: vscode.TextDocument): vscode.CodeAction | undefined {
-    if (diagnostic.code === life.GAME_PATH_117 || diagnostic.code === life.GAME_PATH_1800 || diagnostic.code === life.GAME_PATH_2070) {
-      const action = new vscode.CodeAction(`Open settings for \`${diagnostic.code}\``, vscode.CodeActionKind.QuickFix);
-      action.command = {
-        title: action.title,
-        command: 'workbench.action.openSettings',
-        arguments: [ diagnostic.code ]
-      };
+    if (diagnostic.code === 'asset-metadata-unavailable'
+        || diagnostic.code === life.GAME_PATH_117 || diagnostic.code === life.GAME_PATH_1800 || diagnostic.code === life.GAME_PATH_2070) {
+      const version = diagnostic.code === life.GAME_PATH_117 ? GameVersion.Anno8
+        : diagnostic.code === life.GAME_PATH_1800 ? GameVersion.Anno7
+        : diagnostic.code === life.GAME_PATH_2070 ? GameVersion.Anno5 : getForDocument(document).version;
+      if (![GameVersion.Anno5, GameVersion.Anno7, GameVersion.Anno8].includes(version)) { return undefined; }
+      const action = new vscode.CodeAction(`Configure ${gameVersionName(version)} game path...`, vscode.CodeActionKind.QuickFix);
+      action.command = { title: action.title, command: 'anno-modding-tools.configureGamePath', arguments: [version, document.uri] };
       action.diagnostics = [diagnostic];
       action.isPreferred = true;
       return action;
