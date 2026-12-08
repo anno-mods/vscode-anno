@@ -549,10 +549,32 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#browse-game-files" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Browse Game Files
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#jump-to-asset" class="md-nav__link">
     <span class="md-ellipsis">
       
         Jump to Asset
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#infotip-type-annotations" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        InfoTip Type Annotations
       
     </span>
   </a>
@@ -765,6 +787,34 @@
     
   
     Deploy Mods
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../tools/model-preview/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Model Preview
   
 
     
@@ -1011,10 +1061,32 @@
     <ul class="md-nav__list" data-md-component="toc" data-md-scrollfix>
       
         <li class="md-nav__item">
+  <a href="#browse-game-files" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Browse Game Files
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#jump-to-asset" class="md-nav__link">
     <span class="md-ellipsis">
       
         Jump to Asset
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
+  <a href="#infotip-type-annotations" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        InfoTip Type Annotations
       
     </span>
   </a>
@@ -1054,6 +1126,20 @@
 
 <h1 id="navigation">Navigation<a class="headerlink" href="#navigation" title="Permanent link">&para;</a></h1>
 <p><img alt="" src="../images/navigation.gif" /></p>
+<h2 id="browse-game-files">Browse Game Files<a class="headerlink" href="#browse-game-files" title="Permanent link">&para;</a></h2>
+<p>When the workspace contains an Anno mod and its game path is configured,
+Explorer automatically adds a read-only game-data folder for that game.
+It supports RDA archives and extracted data. Archive folders show the merged
+files with patch priority applied, without extracting them to disk.</p>
+<p>Expand folders and open files as needed. DDS images and Anno 1800 CFG models
+can be previewed directly from the game-data folder.
+Disable <strong>Anno: Show Game Files</strong> to hide these folders.
+Workspace search does not search the virtual game-data folders.
+These folders stay hidden if the installed tools do not support game-data browsing.</p>
+<p>Adding game data to a single-folder window creates a multi-root workspace.
+VS Code restarts extensions once during this transition. Save the workspace
+if you want to keep its layout. The game-data folder is available inside
+VS Code; terminal commands still use the local filesystem.</p>
 <h2 id="jump-to-asset">Jump to Asset<a class="headerlink" href="#jump-to-asset" title="Permanent link">&para;</a></h2>
 <p>Right click on any GUID and select <code>Go to Definition</code> or press <span class="keys"><kbd class="key-f12">F12</kbd></span> to jump to the related mod or vanilla asset.</p>
 <p>Assets come from the configured game data, your current mod, and its direct and indirect dependencies.
@@ -1070,6 +1156,19 @@ Anno 117 defaults to <code>&lt;Game Path&gt;/mods/</code> when using an installa
 <div class="admonition tip">
 <p class="admonition-title">Press <span class="keys"><kbd class="key-control">Ctrl</kbd></span> + <span class="keys"><kbd class="key-t">T</kbd></span> to search and quickly jump to an asset.</p>
 </div>
+<h2 id="infotip-type-annotations">InfoTip Type Annotations<a class="headerlink" href="#infotip-type-annotations" title="Permanent link">&para;</a></h2>
+<p>Anno 1800 InfoTip XML shows descriptive labels beside known numeric
+<code>ElementType</code>, <code>OperatorType</code>, <code>CompareOperator</code> and <code>ResultType</code> values,
+including their nested wrappers.
+For example, <code>InfoElement</code> type <code>8</code> shows <code>Container</code>, and operator <code>1</code> shows <code>Or</code>.
+Empty operator elements show their default, <code>And</code>.
+Empty comparisons show <code>Equal</code>, and empty result types show <code>Bool</code>.</p>
+<p>Files beneath an <code>infotips/</code> folder are recognised at any depth, including
+<code>infotips/**/*.include.xml</code>. Files named <code>export.bin.xml</code>, read-only InfoTip
+documents, and XML with <code>InfoTipData</code> structures or InfoTip XPath targets are
+also recognised.</p>
+<p>The numeric XML stays unchanged. Labels use the documented Anno 1800 meanings;
+unknown values remain unlabelled. Anno 117 keeps its named enum format.</p>
 <h2 id="outline">Outline<a class="headerlink" href="#outline" title="Permanent link">&para;</a></h2>
 <p><img align="right" alt="" src="../images/outline.png" width="300" /></p>
 <p>The plugin has custom outlines for ModOp patches and CFG &amp; IFO files.</p>

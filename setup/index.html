@@ -445,6 +445,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#legacy-settings" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Legacy Settings
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#completion-and-validation" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -807,6 +818,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../tools/model-preview/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Model Preview
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../texture-tools/" class="md-nav__link">
         
   
@@ -1044,6 +1083,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#legacy-settings" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Legacy Settings
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#completion-and-validation" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1160,6 +1210,14 @@
 Anno 117 defaults to <code>&lt;Game Path&gt;/mods/</code> for installations and archive roots.
 Set it explicitly for Anno 1800, Anno 2070, or extracted data.</p>
 <p>For Anno 2070, set <code>"Anno": 5</code> in <code>modinfo.json</code>. GUID and template suggestions use the 2070 exports; diffs and live ModOp analysis use the native 2070 adapter with the same ModOp syntax as Anno 117. Deploy copies the mod files to the configured folder; it does not create or install 2070 RDA replacements.</p>
+<h2 id="legacy-settings">Legacy Settings<a class="headerlink" href="#legacy-settings" title="Permanent link">&para;</a></h2>
+<p>On activation, the extension migrates <code>anno.rdaFolder</code>, <code>anno.modsFolder</code> and
+<code>anno.autoGuid</code> to <code>anno.1800.gamePath</code>, <code>anno.1800.modsFolder</code> and
+<code>anno.1800.autoGuid</code> at the same user, workspace or folder scope.
+Explicit new values are preserved. Old keys are removed only after the new value
+is saved, and remain fallbacks if settings cannot be written.
+Within each scope, the new key takes precedence; normal folder/workspace/user
+precedence still applies.</p>
 <h2 id="completion-and-validation">Completion and Validation<a class="headerlink" href="#completion-and-validation" title="Permanent link">&para;</a></h2>
 <p>Opening a mod workspace configures these features automatically:</p>
 <ul>

@@ -11,7 +11,7 @@
         <link rel="canonical" href="https://anno-mods.github.io/vscode-anno/texture-tools/">
       
       
-        <link rel="prev" href="../tools/deploy/">
+        <link rel="prev" href="../tools/model-preview/">
       
       
         <link rel="next" href="../tools/blender-import/">
@@ -713,6 +713,34 @@
                 
   
   
+  
+  
+    <li class="md-nav__item">
+      <a href="../tools/model-preview/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Model Preview
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
     
   
   
@@ -964,6 +992,12 @@
 
 
 <h1 id="texture-conversion">Texture Conversion<a class="headerlink" href="#texture-conversion" title="Permanent link">&para;</a></h1>
+<p>Open a <code>.dds</code> file to view it directly in <strong>Anno DDS Viewer</strong>. The viewer preserves
+the image size and alpha channel, with a checkerboard behind transparent pixels.
+Use <strong>Fit</strong> or choose a zoom percentage. External file changes refresh the image.
+Decoded images stay in the extension cache; the DDS file is unchanged.</p>
+<p>The viewer opens by default unless another editor association is configured.
+Use <strong>Reopen Editor With… → Anno DDS Viewer</strong> to choose it manually.</p>
 <p>Right-click a file in the Explorer and choose:</p>
 <ul>
 <li><strong>Anno: Convert to BC7_UNORM DDS</strong> for PNG → DDS.</li>
@@ -1001,7 +1035,7 @@ Normal and metal textures use channel packing; exporting DDS to PNG preserves th
       <nav class="md-footer__inner md-grid" aria-label="Footer" >
         
           
-          <a href="../tools/deploy/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Deploy Mods">
+          <a href="../tools/model-preview/" class="md-footer__link md-footer__link--prev" aria-label="Previous: Model Preview">
             <div class="md-footer__button md-icon">
               
               <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M20 11v2H8l5.5 5.5-1.42 1.42L4.16 12l7.92-7.92L13.5 5.5 8 11z"/></svg>
@@ -1011,7 +1045,7 @@ Normal and metal textures use channel packing; exporting DDS to PNG preserves th
                 Previous
               </span>
               <div class="md-ellipsis">
-                Deploy Mods
+                Model Preview
               </div>
             </div>
           </a>

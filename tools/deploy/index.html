@@ -14,7 +14,7 @@
         <link rel="prev" href="../../editing/mod-fields/">
       
       
-        <link rel="next" href="../../texture-tools/">
+        <link rel="next" href="../model-preview/">
       
       
         
@@ -807,6 +807,34 @@
   
   
     <li class="md-nav__item">
+      <a href="../model-preview/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Model Preview
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
       <a href="../../texture-tools/" class="md-nav__link">
         
   
@@ -1120,16 +1148,17 @@ Keep <code>annomod</code>, <code>rdm4-bin</code>, and <code>annotex</code> toget
 converters beside the executable. No Node or npm installation is needed.</p>
 <div class="highlight"><pre><span></span><code>.tools/annomod<span class="w"> </span>build<span class="w"> </span><span class="s2">"mods/**/modinfo.json"</span><span class="w"> </span>--output<span class="w"> </span>out
 </code></pre></div>
-<p>On Windows, use <code>.tools/annomod.exe</code>. For CI, vendor the release's
-<code>tools/fetch_build_tools.py</code> helper into your mod repository and pin the version:</p>
+<p>On Windows, use <code>.tools/annomod.exe</code>. For CI, use
+<a href="https://github.com/jakobharder/anno-mod-build">anno-mod-build</a>, which selects the CLI version:</p>
 <div class="highlight"><pre><span></span><code><span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">uses</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">actions/checkout@v4</span>
-<span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">uses</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">actions/setup-python@v5</span>
+<span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">uses</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">jakobharder/anno-mod-build@v1</span>
 <span class="w">  </span><span class="nt">with</span><span class="p">:</span>
-<span class="w">    </span><span class="nt">python-version</span><span class="p">:</span><span class="w"> </span><span class="s">'3.x'</span>
-<span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">run</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">python .github/fetch_build_tools.py --version v3.0.0-alpha.1 --output .tools</span>
-<span class="p p-Indicator">-</span><span class="w"> </span><span class="nt">run</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">.tools/annomod build "mods/**/modinfo.json" --output out</span>
+<span class="w">    </span><span class="nt">mods</span><span class="p">:</span><span class="w"> </span><span class="s">"mods/**/modinfo.json"</span>
+<span class="w">    </span><span class="nt">package</span><span class="p">:</span><span class="w"> </span><span class="l l-Scalar l-Scalar-Plain">${{ github.ref_type == 'tag' }}</span>
 </code></pre></div>
-<p>Add <code>--package "{name}-{version}.zip"</code> to build release archives in the same command.
+<p>Use the action's <code>shared</code> input for shared mods packaged as <code>ModID.zip</code>.
+Packaging requires a nonempty README chapter matching each mod's <code>Version</code>.</p>
+<p>For terminal builds, add <code>--package "{name}-{version}.zip"</code> to create release archives.
 The filename template is required and supports <code>{id}</code>, <code>{name}</code>, and <code>{version}</code>.
 Each selected mod gets an archive under <code>--output</code>, including its bundled sub-mods.</p>
 <p><code>--output</code> selects the deployment folder. To build without deploying, use a separate folder such as <code>out</code>.
@@ -1247,6 +1276,9 @@ The ZIP filename becomes the dependency's ModID.</p>
 
 
 
+  
+  
+
 
 
 
@@ -1286,13 +1318,13 @@ The ZIP filename becomes the dependency's ModID.</p>
         
         
           
-          <a href="../../texture-tools/" class="md-footer__link md-footer__link--next" aria-label="Next: Texture Conversion">
+          <a href="../model-preview/" class="md-footer__link md-footer__link--next" aria-label="Next: Model Preview">
             <div class="md-footer__title">
               <span class="md-footer__direction">
                 Next
               </span>
               <div class="md-ellipsis">
-                Texture Conversion
+                Model Preview
               </div>
             </div>
             <div class="md-footer__button md-icon">

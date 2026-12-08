@@ -627,6 +627,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#check-mod" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Check Mod
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#syntax-check" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -787,6 +798,34 @@
     
   
     Deploy Mods
+  
+
+    
+  </span>
+  
+  
+
+      </a>
+    </li>
+  
+
+              
+            
+              
+                
+  
+  
+  
+  
+    <li class="md-nav__item">
+      <a href="../../tools/model-preview/" class="md-nav__link">
+        
+  
+  
+  <span class="md-ellipsis">
+    
+  
+    Model Preview
   
 
     
@@ -1055,6 +1094,17 @@
 </li>
       
         <li class="md-nav__item">
+  <a href="#check-mod" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        Check Mod
+      
+    </span>
+  </a>
+  
+</li>
+      
+        <li class="md-nav__item">
   <a href="#syntax-check" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1111,6 +1161,15 @@ Assets come from game data, your mod, and dependencies found in the workspace or
 <p>On open or save, live analysis tests your patch against game data and reports errors and ModOp timings.</p>
 <p>Disable it with <code>anno.liveModopAnalysis.validate</code>.
 Set <code>anno.liveModopAnalysis.warningThreshold</code> to change which timings are highlighted, in milliseconds.</p>
+<h2 id="check-mod">Check Mod<a class="headerlink" href="#check-mod" title="Permanent link">&para;</a></h2>
+<p>Run <code>Anno: Check Mod</code> from the command palette or right-click <code>modinfo.json</code> or
+<code>modinfo.jsonc</code>. It checks saved files, including metadata, XML, includes and
+GUID reservations. Errors and warnings appear in Problems with file and line links.
+Run the command again after fixing them to refresh the results.</p>
+<p>Configured game data and installed or workspace dependencies are used for patch
+checks. Without them, the remaining checks still run; skipped checks are listed
+in the Anno Modding Tools output. The progress notification can cancel a check.
+Disabling <code>anno.guidRanges.autoUpdate</code> uses the CLI's bundled GUID registry.</p>
 <h2 id="syntax-check">Syntax Check<a class="headerlink" href="#syntax-check" title="Permanent link">&para;</a></h2>
 <p>In <strong>Anno ModOps XML</strong> mode, checks run while you type:</p>
 <ul>
