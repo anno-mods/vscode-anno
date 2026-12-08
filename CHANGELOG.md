@@ -1,19 +1,14 @@
 # Change Log
 
-## Unreleased
+## 2.7.0
 
-- Added progressive Anno 1800 CFG, CFG YAML and PRP previews with diffuse textures, gray props, ground decals and IFO construction outlines
-- Added an editor toolbar button to open model previews in the current editor group
-- Reused persistent Annomod CLI sessions for fast archive lookups, retaining indexes and decoded blocks between reads
-- Added automatic read-only game-data folders for detected workspace mods, with on-demand RDA and extracted-file browsing and model/image previews
-- Added a default DDS image viewer with transparency, zoom, full-size decoding and picture icons
-- Added descriptive Anno 1800 InfoTip labels for ElementType, OperatorType, CompareOperator and ResultType, including nested infotips include files
-- Fixed XML highlighting after multiline self-closing ModOp, Group, Asset and Include tags
-
-- Added `Anno: Check Mod` with metadata, XML and GUID findings in Problems
-- Updated bundled Annomod CLI to 3.2.2, including build metadata and GUID checks
-- Limited background file scans to mod folders, including nested mods
-- Added `anno.scanExclude` for non-mod content
+- Added Anno 1800 model previews for CFG, CFG YAML and PRP files
+- Added read-only game-data folders and a DDS image viewer
+- Added `Anno: Check Mod` for metadata, XML and GUID diagnostics
+- Improved game-path setup and GUID annotations
+- Added Anno 1800 InfoTip labels and fixed multiline XML highlighting
+- Improved workspace scanning and added `anno.scanExclude`
+- Updated bundled Annomod CLI to 3.3.0
 
 ## 2.6.0 Anno 2070 support
 
