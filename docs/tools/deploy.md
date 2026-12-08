@@ -1,3 +1,7 @@
+---
+render_macros: false
+---
+
 # Deploy Mods
 
 ??? info "Requires mods folder configuration."
@@ -27,19 +31,21 @@ converters beside the executable. No Node or npm installation is needed.
 .tools/annomod build "mods/**/modinfo.json" --output out
 ```
 
-On Windows, use `.tools/annomod.exe`. For CI, vendor the release's
-`tools/fetch_build_tools.py` helper into your mod repository and pin the version:
+On Windows, use `.tools/annomod.exe`. For CI, use
+[anno-mod-build](https://github.com/jakobharder/anno-mod-build), which selects the CLI version:
 
 ```yaml
 - uses: actions/checkout@v4
-- uses: actions/setup-python@v5
+- uses: jakobharder/anno-mod-build@v1
   with:
-    python-version: '3.x'
-- run: python .github/fetch_build_tools.py --version v3.0.0-alpha.1 --output .tools
-- run: .tools/annomod build "mods/**/modinfo.json" --output out
+    mods: "mods/**/modinfo.json"
+    package: ${{ github.ref_type == 'tag' }}
 ```
 
-Add `--package "{name}-{version}.zip"` to build release archives in the same command.
+Use the action's `shared` input for shared mods packaged as `ModID.zip`.
+Packaging requires a nonempty README chapter matching each mod's `Version`.
+
+For terminal builds, add `--package "{name}-{version}.zip"` to create release archives.
 The filename template is required and supports `{id}`, `{name}`, and `{version}`.
 Each selected mod gets an archive under `--output`, including its bundled sub-mods.
 

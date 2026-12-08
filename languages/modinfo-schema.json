@@ -53,6 +53,7 @@
             }
           }
         },
+        "GuidRanges": { "$ref": "#/definitions/GuidRanges" },
         "CreatorName": { "$ref": "#/definitions/CreatorName" },
         "CreatorContact": { "$ref": "#/definitions/CreatorContact" },
         "Image": {
@@ -73,6 +74,10 @@
           "const": 8
         },
         "ModID": { "$ref": "#/definitions/StrictOwnModID" },
+        "ModioResourceId": {
+          "description": "Mod.io #ID\nOptional",
+          "type": "number"
+        },
         "Version": { "$ref": "#/definitions/Version" },
         "Category": { "$ref": "#/definitions/ModName" },
         "ModName": { "$ref": "#/definitions/ModName" },
@@ -237,6 +242,7 @@
         },
 
         "Description": { "$ref": "#/definitions/Description" },
+        "GuidRanges": { "$ref": "#/definitions/GuidRanges" },
         "CreatorName": { "$ref": "#/definitions/CreatorName" },
         "CreatorContact": { "$ref": "#/definitions/CreatorContact" },
         "Custom": {
@@ -285,6 +291,26 @@
       "required": [ "English" ],
       "additionalProperties": false
     },
+    "GuidRanges": {
+      "description": "GUID reservation names, or objects mapping GUIDs and GUID ranges to reservation names.",
+      "type": "array",
+      "items": {
+        "oneOf": [
+          { "type": "string", "minLength": 1 },
+          {
+            "type": "object",
+            "minProperties": 1,
+            "patternProperties": {
+              "^[0-9]+(-[0-9]+)?$": { "type": "string", "minLength": 1 }
+            },
+            "additionalProperties": false
+          }
+        ]
+      },
+      "examples": [
+        [ "Taludas", { "1440224": "NewHorizons" }, { "1440000-1440224": "Lordys" } ]
+      ]
+    },
     "CreatorName": {
       "description": "Your name\nOptional",
       "type": [ "string", "null" ]
@@ -310,7 +336,7 @@
     "DlcID": {
       "description": "Select DLC or type Mod ID",
       "type": "string",
-      "enum": [ "DLC 1", "DLC 2", "DLC 3" ]
+      "enum": [ "PropheciesOfAsh", "TheHippodrome", "DawnOfTheDelta" ]
     },
     "ModIDOrUrl": {
       "description": "Mod ID or URL to Zip file.\nZip file: `bundle` the content as sub-mod, and use Zip file name as Mod ID.",

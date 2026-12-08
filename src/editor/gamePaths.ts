@@ -1,7 +1,7 @@
 import * as fs from 'fs';
 import * as path from 'path';
 import * as os from 'os';
-import { getSetting } from './settings';
+import { getSetting, inspectSetting } from './settings';
 import { isAnno117ArchivePath, isAnno117Installation, isExtractedAnno117Path } from '../anno/paths';
 import * as vscode from 'vscode';
 
@@ -38,6 +38,7 @@ export class GamePaths {
     });
 
     return [
+      vscode.commands.registerCommand('anno-modding-tools.configureGamePath', GamePaths.configureGamePath),
       vscode.commands.registerCommand('anno-modding-tools.selectAnno117GamePath', GamePaths.selectGamePath),
       vscode.commands.registerCommand('anno-modding-tools.selectAnno117ModsFolder', GamePaths.selectModsFolder)
     ];
@@ -230,6 +231,31 @@ export class GamePaths {
 
   public static getGamePathSetting(options?: GamePathOptions): string {
     return `${anno.gameSettingsId(options?.version ?? modContext.getVersion())}.gamePath`;
+  }
+
+  static async configureGamePath(version: anno.GameVersion, uri: vscode.Uri) {
+    if (![anno.GameVersion.Anno5, anno.GameVersion.Anno7, anno.GameVersion.Anno8].includes(version)) { return; }
+    const options = { version, uri };
+    const initial = GamePaths.getGamePath(options) || (version === anno.GameVersion.Anno8 ? GamePaths.detectGamePath() : undefined);
+    const selected = await vscode.window.showOpenDialog({
+      defaultUri: initial ? vscode.Uri.file(initial) : undefined,
+      canSelectFiles: false, canSelectFolders: true, canSelectMany: false,
+      openLabel: `Select ${anno.gameVersionName(version)} Game Path`
+    });
+    if (!selected?.length) { return; }
+    const folder = version === anno.GameVersion.Anno8 ? GamePaths.correctGamePath(selected[0].fsPath) : selected[0].fsPath;
+    const assetPath = version === anno.GameVersion.Anno5 ? anno.ANNO5_ASSETS_PATH : anno.ANNO7_ASSETS_PATH;
+    const valid = version === anno.GameVersion.Anno8 ? GamePaths.isValidGamePath(folder)
+      : fs.existsSync(path.join(folder, assetPath, 'assets.xml')) || anno1800Archives(folder).length > 0;
+    if (!valid) {
+      void vscode.window.showErrorMessage(`No ${anno.gameVersionName(version)} game data found. Select the game installation, a folder containing .rda archives, or extracted game data.`);
+      return;
+    }
+    const config = configuration(options), key = `${anno.gameSettingsId(version)}.gamePath`;
+    const existing = version === anno.GameVersion.Anno7 ? inspectSetting<string>(config, '1800.gamePath') : config.inspect<string>(key);
+    const target = existing?.workspaceFolderValue !== undefined ? vscode.ConfigurationTarget.WorkspaceFolder
+      : existing?.workspaceValue !== undefined ? vscode.ConfigurationTarget.Workspace : vscode.ConfigurationTarget.Global;
+    await config.update(key, folder, target);
   }
 
   static async selectGamePath(fileUri: vscode.Uri) {

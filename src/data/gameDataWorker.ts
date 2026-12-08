@@ -8,7 +8,8 @@ import { prepareEnglishNames } from './assetNames';
 import { deserializeMetadata, parseAssetMetadata, serializeMetadata } from './assetMetadataModel';
 import { validMetadata } from './assetMetadataCache';
 import { runToolSync } from '../tools/runtime';
-import { gameDataTool, requireNativeGameData, readGameFileSync, resolveGameTarget } from '../tools/nativeGameData';
+import { gameDataTool, requireGameDataSource, requireNativeGameData, readGameFileSync, resolveGameTarget } from '../tools/nativeGameData';
+import { errorMessage } from '../utils/errors';
 import { prepareVanillaAssets } from './vanillaTemplateBaseline';
 import { read2070Assets, parse2070Texts } from './anno2070';
 import type { IAsset } from '../anno/xml';
@@ -30,6 +31,7 @@ function shareProperties(assets: IAsset[]) {
 export type GameDataJob = { type: 'database'; version: number; gamePath: string; storage: string; external: string; revision: string; extracted: boolean }
   | { type: 'file' | 'target'; relative: string; version: number; gamePath: string; storage: string; external: string; extracted: boolean };
 async function execute(job: GameDataJob): Promise<unknown> {
+  requireGameDataSource(job.gamePath, job.version);
   requireNativeGameData(job.external, job.version);
   if (job.type === 'database') {
     const started = Date.now();
@@ -106,7 +108,7 @@ async function execute(job: GameDataJob): Promise<unknown> {
         } catch (error: any) {
           // A partial extraction can still supply symbols. Do not retain transient metadata failures.
           shareProperties(assets);
-          return { assets, metadataError: error.message, cacheHit: false, durationMs: Date.now() - started };
+          return { assets, metadataError: errorMessage(error), cacheHit: false, durationMs: Date.now() - started };
         }
       }
       // Cache only what the editor consumes; warm starts need no native process or XML.
@@ -135,5 +137,5 @@ async function execute(job: GameDataJob): Promise<unknown> {
 }
 parentPort?.on('message', async (job: GameDataJob) => {
   try { parentPort!.postMessage({ result: await execute(job) }); }
-  catch (error: any) { parentPort!.postMessage({ error: error?.stack ?? String(error) }); }
+  catch (error: any) { parentPort!.postMessage({ error: errorMessage(error), stack: error?.stack }); }
 });

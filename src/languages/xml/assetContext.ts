@@ -24,6 +24,14 @@ export interface XmlTree {
   excluded: { start: number; end: number; kind: 'comment' | 'cdata' | 'declaration' }[];
 }
 
+/** Global patch warnings belong to the opening ModOps tag, after any declaration or comments. */
+export function globalWarningOffsets(source: string, tree: XmlTree = parseXml(source)): { start: number; end: number } {
+  const root = tree.roots.find(node => node.name === 'ModOps') ?? tree.roots[0];
+  if (root) { return { start: root.start, end: root.openEnd }; }
+  const lineEnd = source.search(/[\r\n]/);
+  return { start: 0, end: lineEnd < 0 ? source.length : lineEnd };
+}
+
 /** Asset references can also be named Asset; only document/patch objects own headers. */
 export function isAssetNode(node: XmlNode): boolean {
   if (node.name !== 'Asset') { return false; }

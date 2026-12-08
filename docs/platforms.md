@@ -21,5 +21,3 @@ The packaged plugin needs no separate Python, Node, .NET, or Wine installation.
 
 For builds outside VS Code, download the matching **annomod-tools** bundle from the [modloader releases](https://github.com/jakobharder/anno-mod-loader/releases).
 See [Deploy Mods](tools/deploy.md) for commands and CI setup.
-
-Building the extension or converters from source? See [Native Tool Development](https://github.com/anno-mods/vscode-anno/blob/main/tools/docs/native-tools.md).

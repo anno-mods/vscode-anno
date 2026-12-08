@@ -93,33 +93,31 @@
 				{ "include": "#groupElement" },
 				{ "include": "#modopElement" },
 				{ "include": "#assetModopElement" },
-				{ "include": "#modopElementSelfClosing" },
+				{ "include": "#includeElement" },
 				{ "include": "#xmlTag" },
 				{ "include": "#comments" }
 			]
 		},
 		"groupElement": {
 			"name": "meta.block.group",
-			"begin": "(<)(?=Group([\\s>]))(?!Group[^>]*\\/>)",
+			"begin": "(<)(?=Group[\\s/>])",
 			"beginCaptures": {
-				"1": { "name": "punctuation.definition.tag.xml" },
-				"2": { "name": "keyword.control" },
-				"3": { "name": "punctuation.definition.tag.xml" }
+				"1": { "name": "punctuation.definition.tag.xml" }
 			},
-			"end": "(</)(Group)(\\s*)(>)",
+			"end": "(/>)|(</)(Group)(\\s*)(>)",
 			"endCaptures": {
 				"1": { "name": "punctuation.definition.tag.xml" },
-				"2": { "name": "keyword.control" },
-				"4": { "name": "punctuation.definition.tag.xml" }
+				"2": { "name": "punctuation.definition.tag.xml" },
+				"3": { "name": "keyword.control" },
+				"5": { "name": "punctuation.definition.tag.xml" }
 			},
 			"patterns": [
 				{
-					"begin": "(Group)(?=([\\s>]))",
+					"begin": "(Group)(?=[\\s/>])",
 					"beginCaptures": {
-						"1": { "name": "keyword.control" },
-						"2": { "name": "punctuation.definition.tag.xml" }
+						"1": { "name": "keyword.control" }
 					},
-					"end": "(>)",
+					"end": "(?=/>)|(>)",
 					"endCaptures": {
 						"1": { "name": "punctuation.definition.tag.xml" }
 					},
@@ -127,35 +125,42 @@
 						{ "include": "#attributes" }
 					]
 				},
-				{ "include": "#groupElement" },
-				{ "include": "#modopElement" },
-				{ "include": "#assetModopElement" },
-				{ "include": "#modopElementSelfClosing" },
-				{ "include": "#xmlTag" },
-				{ "include": "#comments" }
+				{
+					"begin": "(?<=>)",
+					"end": "(?=</Group\\s*>)",
+					"patterns": [
+						{ "include": "#groupElement" },
+						{ "include": "#modopElement" },
+						{ "include": "#assetModopElement" },
+						{ "include": "#includeElement" },
+						{ "include": "#xmlTag" },
+						{ "include": "#comments" },
+						{ "include": "#cdata" }
+					]
+				}
 			]
 		},
+
 		"modopElement": {
-			"begin": "(<)(?=ModOp([\\s>]))(?!ModOp[^>]*\\/>)",
+			"name": "meta.keyword.modop",
+			"begin": "(<)(?=ModOp[\\s/>])",
 			"beginCaptures": {
-				"1": { "name": "punctuation.definition.tag.xml" },
-				"2": { "name": "punctuation.definition.tag.xml" }
+				"1": { "name": "punctuation.definition.tag.xml" }
 			},
-			"end": "(</)(ModOp)(\\s*)(>)",
+			"end": "(/>)|(</)(ModOp)(\\s*)(>)",
 			"endCaptures": {
 				"1": { "name": "punctuation.definition.tag.xml" },
-				"2": { "name": "keyword.control" },
-				"4": { "name": "punctuation.definition.tag.xml" }
+				"2": { "name": "punctuation.definition.tag.xml" },
+				"3": { "name": "keyword.control" },
+				"5": { "name": "punctuation.definition.tag.xml" }
 			},
-			"name": "meta.keyword.modop",
 			"patterns": [
 				{
-					"begin": "(ModOp)(?=([\\s>]))",
+					"begin": "(ModOp)(?=[\\s/>])",
 					"beginCaptures": {
-						"1": { "name": "keyword.control" },
-						"2": { "name": "punctuation.definition.tag.xml" }
+						"1": { "name": "keyword.control" }
 					},
-					"end": "(>)",
+					"end": "(?=/>)|(>)",
 					"endCaptures": {
 						"1": { "name": "punctuation.definition.tag.xml" }
 					},
@@ -163,50 +168,78 @@
 						{ "include": "#attributes" }
 					]
 				},
-				{ "include": "#inlineModop" },
-				{ "include": "#xmlTag" },
-				{ "include": "#comments" }
+				{
+					"begin": "(?<=>)",
+					"end": "(?=</ModOp\\s*>)",
+					"patterns": [
+						{ "include": "#inlineModop" },
+						{ "include": "#xmlTag" },
+						{ "include": "#comments" },
+						{ "include": "#cdata" }
+					]
+				}
 			]
 		},
-		"modopElementSelfClosing": {
-			"begin": "(<)(ModOp|Include|Group|Asset)(?=[\\s>][^>]*/>)",
+
+		"includeElement": {
+			"name": "meta.keyword.modop",
+			"begin": "(<)(?=Include[\\s/>])",
 			"beginCaptures": {
-				"1": { "name": "punctuation.definition.tag.xml" },
-				"2": { "name": "keyword.control" },
-				"3": { "name": "punctuation.definition.tag.xml" }
+				"1": { "name": "punctuation.definition.tag.xml" }
 			},
-			"end": "(\\s*)(/>)",
+			"end": "(/>)|(</)(Include)(\\s*)(>)",
 			"endCaptures": {
 				"1": { "name": "punctuation.definition.tag.xml" },
-				"2": { "name": "punctuation.definition.tag.xml" }
+				"2": { "name": "punctuation.definition.tag.xml" },
+				"3": { "name": "keyword.control" },
+				"5": { "name": "punctuation.definition.tag.xml" }
 			},
-			"name": "meta.keyword.modop",
 			"patterns": [
-				{ "include": "#attributes" }
+				{
+					"begin": "(Include)(?=[\\s/>])",
+					"beginCaptures": {
+						"1": { "name": "keyword.control" }
+					},
+					"end": "(?=/>)|(>)",
+					"endCaptures": {
+						"1": { "name": "punctuation.definition.tag.xml" }
+					},
+					"patterns": [
+						{ "include": "#attributes" }
+					]
+				},
+				{
+					"begin": "(?<=>)",
+					"end": "(?=</Include\\s*>)",
+					"patterns": [
+						{ "include": "#xmlTag" },
+						{ "include": "#comments" },
+						{ "include": "#cdata" }
+					]
+				}
 			]
 		},
+
 		"assetModopElement": {
-			"begin": "(<)(?=Asset([\\s>]))(?!Asset[^>]*\\/>)",
+			"name": "meta.keyword.modops",
+			"begin": "(<)(?=Asset[\\s/>])",
 			"beginCaptures": {
-				"1": { "name": "punctuation.definition.tag.xml" },
-				"2": { "name": "keyword.control" },
-				"3": { "name": "punctuation.definition.tag.xml" }
+				"1": { "name": "punctuation.definition.tag.xml" }
 			},
-			"end": "(</)(Asset)(\\s*)(>)",
+			"end": "(/>)|(</)(Asset)(\\s*)(>)",
 			"endCaptures": {
 				"1": { "name": "punctuation.definition.tag.xml" },
-				"2": { "name": "keyword.control" },
-				"4": { "name": "punctuation.definition.tag.xml" }
+				"2": { "name": "punctuation.definition.tag.xml" },
+				"3": { "name": "keyword.control" },
+				"5": { "name": "punctuation.definition.tag.xml" }
 			},
-			"name": "meta.keyword.modops",
 			"patterns": [
 				{
-					"begin": "(Asset)(?=([\\s>]))",
+					"begin": "(Asset)(?=[\\s/>])",
 					"beginCaptures": {
-						"1": { "name": "keyword.control" },
-						"2": { "name": "punctuation.definition.tag.xml" }
+						"1": { "name": "keyword.control" }
 					},
-					"end": "(>)",
+					"end": "(?=/>)|(>)",
 					"endCaptures": {
 						"1": { "name": "punctuation.definition.tag.xml" }
 					},
@@ -214,11 +247,19 @@
 						{ "include": "#attributes" }
 					]
 				},
-				{ "include": "#inlineModop" },
-				{ "include": "#xmlTag" },
-				{ "include": "#comments" }
+				{
+					"begin": "(?<=>)",
+					"end": "(?=</Asset\\s*>)",
+					"patterns": [
+						{ "include": "#inlineModop" },
+						{ "include": "#xmlTag" },
+						{ "include": "#comments" },
+						{ "include": "#cdata" }
+					]
+				}
 			]
 		},
+
 		"doublequotedString": {
 			"begin": "\"",
 			"beginCaptures": {

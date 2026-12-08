@@ -21,7 +21,7 @@ class WindowsToolBuild(unittest.TestCase):
             built.parent.mkdir(parents=True)
             built.write_bytes(b'fixture executable')
             destination = Path(temporary) / 'external/annomod.exe'
-            with patch.object(build, 'run') as run, patch.object(build.subprocess, 'check_output', return_value=json.dumps({'tool': 'annomod', 'gameDataVersion': 2, 'targetVersion': 1, 'fcVersion': 1, 'rdpVersion': 1, 'buildVersion': 1, 'games': {'1800': {}, '117': {}, '2070': {'commands': ['patch', 'diff', 'show']}}})) as probe:
+            with patch.object(build, 'run') as run, patch.object(build.subprocess, 'check_output', return_value=json.dumps({'tool': 'annomod', 'checkVersion': 1, 'commands': ['check'], 'gameDataVersion': 2, 'targetVersion': 1, 'fcVersion': 1, 'rdpVersion': 1, 'buildVersion': 1, 'games': {'1800': {}, '117': {}, '2070': {'commands': ['patch', 'diff', 'show']}}})) as probe:
                 build.windows_native('annomod', source, destination)
             self.assertEqual(destination.read_bytes(), built.read_bytes())
             self.assertEqual(run.call_args_list[1].args[0], ['bazelisk', 'build', '//cmd/annomod:annomod', '-c', 'opt'])
@@ -39,13 +39,13 @@ class WindowsToolBuild(unittest.TestCase):
 
     def test_rejects_archive_release_without_fc(self):
         with patch.object(build.subprocess, 'check_output', return_value=json.dumps({
-                'tool': 'annomod', 'gameDataVersion': 2, 'targetVersion': 1, 'games': {'1800': {}, '117': {}, '2070': {'commands': ['patch', 'diff', 'show']}}})):
+                'tool': 'annomod', 'checkVersion': 1, 'commands': ['check'], 'gameDataVersion': 2, 'targetVersion': 1, 'games': {'1800': {}, '117': {}, '2070': {'commands': ['patch', 'diff', 'show']}}})):
             with self.assertRaisesRegex(RuntimeError, 'FC/RDP protocols'):
                 build.validate_annomod(Path('annomod'))
 
     def test_rejects_executables_without_2070_live_analysis(self):
         for commands in [[], ['diff', 'show']]:
-            capabilities = {'tool': 'annomod', 'gameDataVersion': 2, 'targetVersion': 1,
+            capabilities = {'tool': 'annomod', 'checkVersion': 1, 'commands': ['check'], 'gameDataVersion': 2, 'targetVersion': 1,
                             'fcVersion': 1, 'rdpVersion': 1, 'buildVersion': 1,
                             'games': {'1800': {}, '117': {}, '2070': {'commands': commands}}}
             with self.subTest(commands=commands), patch.object(build.subprocess, 'check_output', return_value=json.dumps(capabilities)):
@@ -53,10 +53,19 @@ class WindowsToolBuild(unittest.TestCase):
                     build.validate_annomod(Path('annomod'))
 
     def test_rejects_executables_without_archive_target_support(self):
-        capabilities = {'tool': 'annomod', 'gameDataVersion': 2, 'fcVersion': 1,
+        capabilities = {'tool': 'annomod', 'checkVersion': 1, 'commands': ['check'], 'gameDataVersion': 2, 'fcVersion': 1,
                         'rdpVersion': 1, 'buildVersion': 1, 'games': {'1800': {}, '117': {}, '2070': {'commands': ['patch', 'diff', 'show']}}}
         with patch.object(build.subprocess, 'check_output', return_value=json.dumps(capabilities)):
             with self.assertRaisesRegex(RuntimeError, 'required native build'):
+                build.validate_annomod(Path('annomod'))
+
+
+    def test_rejects_build_tools_without_mod_checks(self):
+        capabilities = {'tool': 'annomod', 'gameDataVersion': 2, 'targetVersion': 1,
+                        'fcVersion': 1, 'rdpVersion': 1, 'buildVersion': 1,
+                        'games': {'1800': {}, '117': {}, '2070': {'commands': ['patch', 'diff', 'show']}}}
+        with patch.object(build.subprocess, 'check_output', return_value=json.dumps(capabilities)):
+            with self.assertRaisesRegex(RuntimeError, 'mod checks'):
                 build.validate_annomod(Path('annomod'))
 
 
@@ -148,7 +157,7 @@ class BundleInstallation(unittest.TestCase):
             checkout.assert_not_called()
 
     def test_native_build_protocol_is_required(self):
-        with patch.object(build.subprocess, 'check_output', return_value=json.dumps({'tool': 'annomod', 'gameDataVersion': 2, 'targetVersion': 1, 'fcVersion': 1, 'rdpVersion': 1, 'games': {'1800': {}, '117': {}, '2070': {'commands': ['patch', 'diff', 'show']}}})):
+        with patch.object(build.subprocess, 'check_output', return_value=json.dumps({'tool': 'annomod', 'checkVersion': 1, 'commands': ['check'], 'gameDataVersion': 2, 'targetVersion': 1, 'fcVersion': 1, 'rdpVersion': 1, 'games': {'1800': {}, '117': {}, '2070': {'commands': ['patch', 'diff', 'show']}}})):
             with self.assertRaisesRegex(RuntimeError, 'native build'):
                 build.validate_annomod(Path('annomod'))
 

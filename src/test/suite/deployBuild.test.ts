@@ -12,10 +12,13 @@ suite('native deploy command', () => {
     const filename = path.resolve(__dirname, '../../features/commands/deploy.js');
     const nativeRequire = createRequire(filename), exports: any = {};
     vm.runInNewContext(fs.readFileSync(filename, 'utf8'), { exports, console, require(name: string) {
-      if (name === 'vscode') { return { ProgressLocation: { Notification: 1 }, workspace: { workspaceFolders: [{ uri: { fsPath: '/workspace' } }] },
+      if (name === 'vscode') { return { ProgressLocation: { Notification: 1 }, workspace: { workspaceFolders: [{ uri: { scheme: 'file', fsPath: '/workspace' } }, { uri: { scheme: 'annorda', fsPath: '/' } }] },
         window: { showQuickPick: async () => ({ label: 'All' }), showWarningMessage() {}, showErrorMessage(message: string) { errors.push(message); },
           withProgress(options: any, callback: any) { calls.push({ progress: options }); return callback({}, token); } } }; }
-      if (name === 'glob') { return { sync: () => ['mods/1800/modinfo.json', 'mods/117/modinfo.json'] }; }
+      if (name === 'glob') { return { sync: (_pattern: string, options: any) => {
+        assert.strictEqual(options.cwd, '/workspace', 'Deploy must not scan virtual roots');
+        return ['mods/1800/modinfo.json', 'mods/117/modinfo.json'];
+      } }; }
       if (name === '../../anno') { return { ModInfo: { readVersion: (file: string) => file.includes('117') ? 8 : 7 } }; }
       if (name === '../../editor') { return { ensureModsFolder: () => true, getModsFolder: (options: any) => '/mods-' + options.version,
         isGamePathExtracted: (options: any) => options.version === 7, getGamePath: () => '/extracted' }; }

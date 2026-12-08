@@ -1,9 +1,14 @@
 # Change Log
 
-## Unreleased
+## 2.7.0
 
-- Limited background file scans to mod folders, including nested mods
-- Added `anno.scanExclude` for non-mod content
+- Added Anno 1800 model previews for CFG, CFG YAML and PRP files
+- Added read-only game-data folders and a DDS image viewer
+- Added `Anno: Check Mod` for metadata, XML and GUID diagnostics
+- Improved game-path setup and GUID annotations
+- Added Anno 1800 InfoTip labels and fixed multiline XML highlighting
+- Improved workspace scanning and added `anno.scanExclude`
+- Updated bundled Annomod CLI to 3.3.0
 
 ## 2.6.0 Anno 2070 support
 

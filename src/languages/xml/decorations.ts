@@ -9,6 +9,7 @@ import * as editor from '../../editor';
 import * as logger from '../../utils/logger';
 import { contextForNode, parseXml, XmlNode, XmlTree } from './assetContext';
 import { referenceFieldForContext } from './referenceFields';
+import { collectInfoTipEnumAnnotations } from './infotipEnums';
 
 export interface GuidAnnotationTarget {
   start: number;
@@ -100,6 +101,12 @@ export function refresh(editor: vscode.TextEditor): void {
     }
     const ownMod = context.modinfo?.id;
     const references: vscode.DecorationOptions[] = [], assets: vscode.DecorationOptions[] = [];
+    if (game === anno.GameVersion.Anno7) {
+      for (const target of collectInfoTipEnumAnnotations(document, cached.tree)) {
+        references.push({ range: new vscode.Range(document.positionAt(target.start), document.positionAt(target.end)),
+          renderOptions: { after: { contentText: target.name, color: new vscode.ThemeColor('editorCodeLens.foreground'), margin: '15px' } } });
+      }
+    }
     for (const target of targets) {
       let text: string;
       if (target.kind !== 'asset' && target.guid === '0') { text = '(no target)'; }
@@ -115,7 +122,8 @@ export function refresh(editor: vscode.TextEditor): void {
               template: target.template ?? symbol?.template ?? (target.baseAsset ? SymbolRegistry.resolve(target.baseAsset, game, document.fileName)?.template : undefined) };
           }
         }
-        text = symbol ? englishWithTemplate(symbol, ownMod) : '(unknown GUID)';
+        text = symbol ? englishWithTemplate(symbol, ownMod)
+          : SymbolRegistry.isVanillaLoaded(game, document.fileName) ? '(unknown GUID)' : '';
       }
       if (!text) { continue; }
       const decoration: vscode.DecorationOptions = {

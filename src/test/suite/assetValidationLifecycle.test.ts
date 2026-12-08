@@ -76,6 +76,25 @@ function harness() {
 }
 
 suite('asset validation lifecycle', () => {
+  test('publishes the original game-path warning immediately on ModOps without loading metadata or duplicating template warnings', async () => {
+    const h = harness();
+    for (const [index, game] of [5, 7, 8].entries()) {
+      const doc = h.docs[index];
+      doc.gamePath = ''; doc.game = game;
+      doc.source = '<?xml version="1.0"?>\n\n<!-- header -->\n<ModOps>\n</ModOps>';
+      h.emit('change', { document: doc });
+      const warnings = h.publications.get(doc.fileName)!;
+      const setting = `anno.${game === 5 ? '2070' : game === 7 ? '1800' : '117'}.gamePath`;
+      assert.strictEqual(warnings.length, 1);
+      assert.strictEqual(warnings[0].code, setting);
+      assert.strictEqual(warnings[0].message, `Path \`${setting}\` is not configured. Please check your settings.`);
+      assert.deepStrictEqual(warnings[0].range.start, { line: 0, character: doc.source.indexOf('<ModOps>') });
+      assert.deepStrictEqual(warnings[0].range.end, { line: 0, character: doc.source.indexOf('<ModOps>') + 8 });
+    }
+    assert.strictEqual(h.requests.length, 0);
+    h.dispose();
+  });
+
   test('refreshes metadata for same-source documents without reloading another installation', async () => {
     const h = harness();
     await h.flush();

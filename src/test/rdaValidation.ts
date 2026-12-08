@@ -35,6 +35,10 @@ export async function validateRdaPatch(folder: string, work: string, relativePat
   });
   const doc = {
     fileName, version: 1, lineCount: source.split('\n').length, uri: { fsPath: fileName, scheme: 'file' }, languageId: 'anno-xml', getText: () => source,
+    positionAt(offset: number) {
+      const before = source.slice(0, offset).split('\n');
+      return position(before.length - 1, before[before.length - 1].length);
+    },
     lineAt(line: number) {
       const text = source.split('\n')[line];
       return { text, range: { start: position(line, 0), end: position(line, text.length) } };

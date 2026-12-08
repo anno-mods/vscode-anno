@@ -3,6 +3,7 @@ import * as vscode from 'vscode';
 import * as AssetsSymbolProvider from './assetsSymbolProvider';
 import { OutlineSymbolProvider } from './outline';
 import * as decorations from './decorations';
+import * as gamePathHint from './gamePathHint';
 import { AssetsActionProvider } from './diagnostics';
 import { registerFolding } from './folding';
 import { registerFormatter } from './formatter';
@@ -14,6 +15,7 @@ import * as assetValidation from './assetValidation';
 
 export function activate(context: vscode.ExtensionContext) {
   decorations.activate(context);
+  gamePathHint.activate(context);
   context.subscriptions.push(
     vscode.Disposable.from(
       ...OutlineSymbolProvider.register(context),

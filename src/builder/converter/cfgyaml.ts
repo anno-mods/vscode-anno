@@ -7,6 +7,7 @@ import { Converter } from '../Converter';
 import { ModCache } from '../ModCache';
 import AnnoXml from '../../utils/annoXml';
 import * as fsutils from '../../utils/fsutils';
+import { applyCfgModifications } from '../../utils/cfgVariant';
 
 export class CfgYamlConverter extends Converter {
   _variables: { [index: string]: string } = {};
@@ -106,33 +107,7 @@ export class CfgYamlConverter extends Converter {
   }
 
   private _runModifications(xml: AnnoXml, modifications: any[]) {
-    if (!modifications) {
-      return;
-    }
-
-    for (let modification of modifications) {
-      if (modification.xpath) {
-        // overwrite all values except xpath
-        const { xpath, ...values } = modification;
-        if (!xml.set(modification.xpath, values, { all: true, keepUnderscore: true })) {
-          this._logger.warn(`cannot find ${modification.xpath}`);
-        }
-      }
-      else if (modification['xpath-add']) {
-        const parent = xml.findElement(modification['xpath-add']);
-        if (!parent) {
-          this._logger.warn(`cannot find ${modification['xpath-add']}`);
-          continue;
-        }
-        for (let child of Object.keys(modification)) {
-          if (child === 'xpath-add') { continue; }
-          parent.createChild(child).set(modification[child], { keepUnderscore: true });
-        }
-      }
-      else if (modification['xpath-remove']) {
-        xml.remove(modification['xpath-remove']);
-      }
-    }
+    applyCfgModifications(xml, modifications, message => this._logger.warn(message));
   }
 
   private _copyIfExists(source: string, target: string) {

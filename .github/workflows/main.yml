@@ -33,7 +33,7 @@ jobs:
     runs-on: ubuntu-22.04
     outputs:
       version: ${{ steps.version.outputs.version }}
-      channel: ${{ github.event_name == 'release' && 'release' || inputs.channel || 'prerelease' }}
+      channel: ${{ (github.event_name == 'release' || github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')) && 'release' || inputs.channel || 'prerelease' }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -197,12 +197,12 @@ jobs:
               if (error.status !== 404) throw error;
               core.setOutput('draft', true);
             }
-      - name: Create draft prerelease with all platforms
+      - name: Create draft release with all platforms
         if: steps.existing-release.outputs.draft == 'true'
         uses: softprops/action-gh-release@v2
         with:
           draft: true
-          prerelease: true
+          prerelease: ${{ needs.metadata.outputs.channel == 'prerelease' }}
           body: |
             [Full Changelog](https://github.com/anno-mods/vscode-anno/blob/${{ github.sha }}/CHANGELOG.md)
 

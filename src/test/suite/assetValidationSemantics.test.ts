@@ -52,13 +52,15 @@ suite('template validation negative cases', () => {
     }
   });
 
-  test('spans the first line for template and metadata warnings', () => {
-    for (const source of ['<ModOps/>', '<ModOps>\n</ModOps>', '<ModOps>\r\n</ModOps>']) {
+  test('anchors template and metadata warnings on ModOps after declarations, comments and blank lines', () => {
+    for (const source of ['<ModOps/>', '<ModOps>\n</ModOps>', '<ModOps>\r\n</ModOps>',
+      '\n\n<ModOps>\n</ModOps>', '<?xml version="1.0"?>\n<!-- <ModOps/> -->\n<ModOps\n>\n</ModOps>']) {
       const document = { getText: () => source, fileName: '/mod/assets.xml' };
       for (const registry of [undefined, { ...metadata, templatesUncertain: true }]) {
         const [problem] = validation.collectAssetProblems(document, registry);
-        assert.strictEqual(problem.start, 0);
-        assert.strictEqual(problem.end, source.startsWith('<ModOps/>') ? 9 : 8);
+        const start = source.lastIndexOf('<ModOps');
+        assert.strictEqual(problem.start, start);
+        assert.strictEqual(problem.end, source.indexOf('>', start) + 1);
         if (registry) { assert.strictEqual(problem.message, 'Could not evaluate mod templates. Check saved files, includes and tools.'); }
       }
     }

@@ -140,7 +140,11 @@ suite('effective mod template snapshots', async () => {
     fs.writeFileSync(include, '<ModOps><!-- changed --></ModOps>'); (await session.load(metadata, cached)); assert.strictEqual(session.counters.native, 3);
     const main = path.join(dependency, config.relativePath); fs.mkdirSync(path.dirname(main), { recursive: true });
     fs.writeFileSync(main, '<ModOps/>'); (await session.load(metadata, cached)); assert.strictEqual(session.counters.native, 4);
-    fs.writeFileSync(path.join(config.modRoot, 'modinfo.json'), '{"ModID":"templates-test","Options":{"Enabled":true}}');
+    const modinfo = path.join(config.modRoot, 'modinfo.json');
+    const modified = fs.statSync(modinfo).mtimeMs;
+    fs.writeFileSync(modinfo, '{"ModID":"templates-test","Options":{"Enabled":true}}');
+    // Equal-size writes can share a timestamp on Windows; model a later save explicitly.
+    fs.utimesSync(modinfo, new Date(modified + 2000), new Date(modified + 2000));
     (await session.load(metadata, cached)); assert.strictEqual(session.counters.native, 5);
     (await session.load(metadata, { ...cached, sourceSignature: 'game-2' })); assert.strictEqual(session.counters.native, 6);
     fs.unlinkSync(main); fs.unlinkSync(config.filename);

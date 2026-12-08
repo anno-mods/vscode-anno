@@ -8,6 +8,7 @@ import * as modContext from '../editor/modContext';
 import { AssetsDocument, ASSETS_FILENAME_PATTERN_STRICT, IAsset } from '../anno/xml';
 import { parseAssetPatchTargets, parseAssetSymbols } from './symbolIndex';
 import * as logger from '../utils/logger';
+import { errorMessage } from '../utils/errors';
 import { isScanExcluded, WORKSPACE_SCAN_GLOB } from './workspaceScan';
 
 type GuidCache = Map<string, IAsset>;
@@ -29,6 +30,7 @@ interface Registry {
   sourceRevision?: string;
   loading?: Promise<void>;
   retryAfter?: number;
+  failure?: string;
   files: Map<string, Contribution>;
   folders: Map<string, anno.ModInfo>;
   scanned: Set<string>;
@@ -75,7 +77,12 @@ export namespace SymbolRegistry {
   function invalidate(result: Registry) { result.views.clear(); result.priorityFiles = undefined; for (const listener of changedListeners) { listener(); } }
 
   export function resetVanilla() {
-    for (const result of registries.values()) { result.loaded = false; result.generation = (result.generation ?? 0) + 1; result.loading = undefined; result.retryAfter = undefined; result.vanilla.clear(); invalidate(result); }
+    for (const result of registries.values()) { result.loaded = false; result.generation = (result.generation ?? 0) + 1; result.loading = undefined; result.retryAfter = undefined; result.failure = undefined; result.vanilla.clear(); invalidate(result); }
+  }
+
+  /** A missing symbol is authoritative only after this game source loaded successfully. */
+  export function isVanillaLoaded(version?: anno.GameVersion, sourceFilePath?: string): boolean {
+    return registry(version, sourceFilePath).loaded;
   }
 
   /** Shared background indexing; cancelling one request does not cancel other consumers. */
@@ -88,6 +95,7 @@ export namespace SymbolRegistry {
     try { revision = rda.sourceRevision(result.version, result.sourceFilePath); } catch { return; }
     if (result.sourceRevision !== undefined && result.sourceRevision !== revision) {
       result.loaded = false; result.generation = (result.generation ?? 0) + 1; result.loading = undefined; result.retryAfter = undefined;
+      result.failure = undefined;
       invalidate(result);
     }
     result.sourceRevision = revision;
@@ -107,10 +115,14 @@ export namespace SymbolRegistry {
             if (start + 2000 < assets.length) { await new Promise<void>(resolve => setImmediate(resolve)); }
           }
           if ((result.generation ?? 0) !== generation) { return; }
-          result.vanilla = vanilla; result.loaded = true; result.retryAfter = undefined; invalidate(result);
+          result.vanilla = vanilla; result.loaded = true; result.retryAfter = undefined; result.failure = undefined; invalidate(result);
         } catch (error) {
-          if ((result.generation ?? 0) === generation) { result.retryAfter = Date.now() + 5000; }
-          logger.warn(`Cannot read ${anno.gameVersionName(result.version)} asset symbols: ${error}`);
+          if ((result.generation ?? 0) === generation) {
+            result.retryAfter = Date.now() + 5000;
+            const failure = errorMessage(error);
+            if (result.failure !== failure) { logger.warn(`Cannot read ${anno.gameVersionName(result.version)} asset symbols: ${failure}`); }
+            result.failure = failure;
+          }
         }
       })();
       result.loading = pending;

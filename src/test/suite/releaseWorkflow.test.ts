@@ -8,6 +8,34 @@ import * as yaml from 'js-yaml';
 const workflow: any = yaml.load(fs.readFileSync(path.resolve(__dirname, '../../../.github/workflows/main.yml'), 'utf8'));
 
 suite('Marketplace release policy', () => {
+  const channelFor = (event: string, ref: string, channel?: string) => vm.runInNewContext(
+    workflow.jobs.metadata.outputs.channel.slice(3, -2), {
+      github: { event_name: event, ref }, inputs: { channel },
+      startsWith: (value: string, prefix: string) => value.startsWith(prefix)
+    });
+
+  test('tag packages remain stable when their draft GitHub release is published', () => {
+    const tag = 'refs/tags/v2.7.0';
+    const channel = channelFor('push', tag);
+    assert.strictEqual(channel, 'release');
+    assert.strictEqual(channelFor('release', tag), channel);
+    const draft = workflow.jobs['draft-release'].steps.find((step: any) => step.uses === 'softprops/action-gh-release@v2');
+    assert.strictEqual(draft.with.draft, true);
+    const prerelease = (channel: string) => vm.runInNewContext(draft.with.prerelease.slice(3, -2), {
+      needs: { metadata: { outputs: { channel } } }
+    });
+    assert.strictEqual(prerelease(channel), false);
+    assert.strictEqual(prerelease('prerelease'), true);
+  });
+
+  test('manual builds retain their explicit channel and branch builds default to prerelease', () => {
+    for (const channel of ['release', 'prerelease']) {
+      assert.strictEqual(channelFor('workflow_dispatch', 'refs/tags/v2.7.0', channel), channel);
+    }
+    assert.strictEqual(channelFor('push', 'refs/heads/main'), 'prerelease');
+    assert.strictEqual(channelFor('pull_request', 'refs/pull/1/merge'), 'prerelease');
+  });
+
   const cases = [
     { name: 'publishing or promoting a full release', event: 'release', action: 'released', publish: true },
     { name: 'a release event still marked as draft', event: 'release', action: 'released', draft: true },

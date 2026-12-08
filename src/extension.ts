@@ -15,8 +15,11 @@ import * as xml from './languages/xml';
 import * as statusBar from './features/statusBar';
 import * as rda from './data/rda';
 import * as editor from './editor';
+import * as archiveFileSystem from './data/archiveFileSystem';
 import * as workspaceMods from './data/workspaceMods';
 import * as annomod from './tools/annomod';
+import { disposeAnnomodSessions } from './tools/annomodSession';
+import { registerDdsViewer } from './features/ddsViewer';
 
 import * as logger from './utils/logger';
 import * as channel from './features/channel';
@@ -26,6 +29,7 @@ import { migrate1800Settings } from './editor/settings';
 
 
 export async function activate(context: vscode.ExtensionContext) {
+	channel.init(context.extension.packageJSON.version);
 	logger.set(channel);
 	await migrate1800Settings(vscode.workspace, vscode.ConfigurationTarget, logger.warn);
 
@@ -35,6 +39,7 @@ export async function activate(context: vscode.ExtensionContext) {
 
 	annoContext.activate(context);
 	workspaceMods.activate(context);
+	archiveFileSystem.activate(context);
 
 	rdp.init(context.asAbsolutePath('./external/'));
 	dds.init(context.asAbsolutePath('./external/'));
@@ -55,7 +60,8 @@ export async function activate(context: vscode.ExtensionContext) {
 	autoIncludes.activate(context);
 	toolAvailability.activate(context);
 	commands.registerCommands(context);
+	registerDdsViewer(context);
 }
 
 // this method is called when your extension is deactivated
-export function deactivate() {}
+export function deactivate() { disposeAnnomodSessions(); }

@@ -31,5 +31,4 @@ For example, Shared Pools and Definitions adds population thresholds to construc
 Misspelled fields and invalid values still produce diagnostics.
 The obsolete `AllowChangeDirection` flag is not supported.
 
-Adding definitions for another mod currently requires updating the plugin's built-in catalogs.
-See [Catalog Development](https://github.com/anno-mods/vscode-anno/blob/main/tools/docs/mod-field-catalogs.md) for the format.
+Custom field definitions cannot currently be added by mods.

@@ -13,6 +13,7 @@ export class DeployCommand {
 	public static register(context: vscode.ExtensionContext): vscode.Disposable[] {
     const disposable = [
       vscode.commands.registerCommand('anno-modding-tools.buildMod', async (fileUri) => {
+        if (fileUri && fileUri.scheme !== 'file') { return; }
         await DeployCommand._commandCompileMod(fileUri?.fsPath, context);
       }),
     ];
@@ -82,7 +83,7 @@ export class DeployCommand {
 
   private static _findMods() {
     let mods: vscode.QuickPickItem[] = [];
-    const workspaces = vscode.workspace.workspaceFolders?.map(folder => folder.uri.fsPath) || [];
+    const workspaces = vscode.workspace.workspaceFolders?.filter(folder => folder.uri.scheme === 'file').map(folder => folder.uri.fsPath) || [];
     for (const folder of workspaces) {
       mods.push(...(glob.sync('**/modinfo.{json,jsonc}', { cwd: folder, nodir: true }).map((e) => ({
         detail: path.join(folder, e),

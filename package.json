@@ -2,7 +2,7 @@
 	"name": "anno-modding-tools",
 	"displayName": "Anno Modding Tools",
 	"description": "Tools to create mods for Anno 2070, Anno 1800 and Anno 117: Pax Romana.",
-	"version": "2.6.0",
+	"version": "2.7.0",
 	"publisher": "JakobHarder",
 	"repository": {
 		"type": "git",
@@ -16,13 +16,35 @@
 		"Other"
 	],
 	"activationEvents": [
+		"onFileSystem:annorda",
 		"workspaceContains:**/{assets.xml,modinfo.json,modinfo.jsonc}",
 		"onLanguage:xml",
 		"command:anno-modding-tools.createAnnoMod"
 	],
 	"main": "./dist/extension.js",
 	"contributes": {
+		"customEditors": [
+			{
+				"viewType": "anno.ddsViewer",
+				"displayName": "Anno DDS Viewer",
+				"selector": [
+					{
+						"filenamePattern": "*.dds"
+					}
+				],
+				"priority": "default"
+			}
+		],
 		"languages": [
+			{
+				"id": "anno-dds",
+				"extensions": [".dds"],
+				"aliases": ["DDS Image", "anno-dds"],
+				"icon": {
+					"dark": "./images/anno-dds.svg",
+					"light": "./images/anno-dds.svg"
+				}
+			},
 			{
 				"id": "anno-cfg",
 				"extensions": [
@@ -154,6 +176,10 @@
 				"title": "Anno: Deploy Mod"
 			},
 			{
+				"command": "anno-modding-tools.checkMod",
+				"title": "Anno: Check Mod"
+			},
+			{
 				"command": "anno-modding-tools.importProps",
 				"title": "Anno: Import PROPs from glTF"
 			},
@@ -240,6 +266,11 @@
 			{
 				"command": "anno-modding-tools.openModinfoReference",
 				"title": "Anno: Modinfo Reference"
+			},
+			{
+				"command": "anno-modding-tools.previewCfg",
+				"title": "Anno: Open Preview",
+				"icon": "$(open-preview)"
 			}
 		],
 		"menus": {
@@ -398,6 +429,11 @@
 					"group": "anno@3"
 				},
 				{
+					"when": "resourceFilename =~ /^modinfo.jsonc?$/",
+					"command": "anno-modding-tools.checkMod",
+					"group": "anno@4"
+				},
+				{
 					"when": "resourceFilename =~ /texts_.+xml$/",
 					"command": "anno-modding-tools.checkLoca",
 					"group": "anno@1"
@@ -411,9 +447,18 @@
 					"when": "explorerResourceIsFolder && anno-modding-tools.gameVersion",
 					"command": "anno-modding-tools.createAnnoMod",
 					"group": "anno@1"
+				},
+				{
+					"command": "anno-modding-tools.previewCfg",
+					"when": "resourceExtname == .cfg || resourceExtname == .prp || resourceFilename =~ /\\.cfg\\.yaml$/i"
 				}
 			],
 			"editor/context": [
+				{
+					"when": "resourceFilename =~ /^modinfo.jsonc?$/",
+					"command": "anno-modding-tools.checkMod",
+					"group": "anno@4"
+				},
 				{
 					"when": "resourceFilename =~ /.+\\.xml$/ && anno-modding-tools.openPatchFile",
 					"command": "anno-modding-tools.openModloaderReference",
@@ -428,6 +473,13 @@
 					"when": "resourceFilename =~ /.+\\.xml$/ && anno-modding-tools.openPatchFile",
 					"command": "anno-modding-tools.showSelectionDiff",
 					"group": "zz_anno@2"
+				}
+			],
+			"editor/title": [
+				{
+					"command": "anno-modding-tools.previewCfg",
+					"when": "resourceExtname == .cfg || resourceExtname == .prp || resourceFilename =~ /\\.cfg\\.yaml$/i",
+					"group": "navigation@1"
 				}
 			]
 		},
@@ -458,6 +510,12 @@
 						"default": true,
 						"markdownDescription": "Check file paths set in `Filename`, `FileName` and `IconFilename`.",
 						"scope": "resource"
+					},
+					"anno.showGameFiles": {
+						"type": "boolean",
+						"default": true,
+						"description": "Automatically show read-only game files in Explorer when an Anno mod and its configured game data are available.",
+						"scope": "window"
 					},
 					"anno.scanExclude": {
 						"type": "string",
@@ -652,6 +710,8 @@
 		"mocha": "^9.1.1",
 		"ts-loader": "^9.2.6",
 		"typescript": "^5.5.2",
+		"vscode-oniguruma": "^2.0.1",
+		"vscode-textmate": "^9.4.1",
 		"webpack": "^5.58.1",
 		"webpack-cli": "^5.1.4"
 	},
@@ -665,6 +725,7 @@
 		"jsonc-parser": "^3.3.1",
 		"minimatch": "^3.1.5",
 		"sax": "^1.4.1",
+		"three": "0.180.0",
 		"vsce": "^2.3.0",
 		"xml2js": "^0.4.23",
 		"xmldoc": "^1.2.0"

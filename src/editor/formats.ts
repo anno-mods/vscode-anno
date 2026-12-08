@@ -1,14 +1,15 @@
 import * as fs from 'fs';
 import * as minimatch from 'minimatch';
 import * as vscode from 'vscode';
-import { ASSETS_FILENAME_PATTERN } from '../anno/xml';
+import { ASSETS_FILENAME_PATTERN, ASSETS_FILENAME_PATTERN_STRICT } from '../anno/xml';
 
 const PATCH_FILENAME_PATTERN_STRICT = '**/{assets*,*.include,game/asset/**/*,export.bin,*.fc,*.cfg}.xml';
+const filename = (document: vscode.TextDocument) => document.fileName.replace(/\\/g, '/');
 
 export function isAnnoXml(document: vscode.TextDocument): boolean {
   if (document.languageId !== 'anno-xml'
-      && !(document.uri.scheme.startsWith('annodiff') || document.uri.scheme.startsWith('annoasset'))
-      && !minimatch(document.fileName, ASSETS_FILENAME_PATTERN, { dot: true })) {
+      && !(document.uri.scheme.startsWith('annodiff') || document.uri.scheme.startsWith('annoasset') || document.uri.scheme.startsWith('annoinfotip'))
+      && !minimatch(filename(document), ASSETS_FILENAME_PATTERN, { dot: true })) {
     return false;
   }
 
@@ -26,7 +27,7 @@ export function isAnnoXml(document: vscode.TextDocument): boolean {
 }
 
 export function isAssetsXml(document: vscode.TextDocument): boolean {
-  return isAnnoXml(document);
+  return isAnnoXml(document) && minimatch(filename(document), ASSETS_FILENAME_PATTERN_STRICT, { dot: true });
 }
 
 export function allowLiveValidation(document: vscode.TextDocument): boolean {
@@ -36,12 +37,12 @@ export function allowLiveValidation(document: vscode.TextDocument): boolean {
 
   const config = vscode.workspace.getConfiguration('anno', document.uri);
 
-  return (document.languageId ==='anno-xml' || minimatch(document.fileName, PATCH_FILENAME_PATTERN_STRICT, { dot: true }))
+  return (document.languageId ==='anno-xml' || minimatch(filename(document), PATCH_FILENAME_PATTERN_STRICT, { dot: true }))
     && (config.get('liveModopAnalysis.validate') ?? true);
 }
 
 export function isPatchXml(document: vscode.TextDocument): boolean {
-  if (document.languageId !== 'anno-xml' && !minimatch(document.fileName, ASSETS_FILENAME_PATTERN, { dot: true })) {
+  if (document.languageId !== 'anno-xml' && !minimatch(filename(document), ASSETS_FILENAME_PATTERN, { dot: true })) {
     return false;
   }
 

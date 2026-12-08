@@ -5,10 +5,12 @@ import * as logger from '../../utils/logger';
 import { AssetMetadata, getAssetMetadata, getAssetMetadataUnavailableReason, onDidChangeMetadata } from '../../data/assetMetadata';
 import { getForDocument } from '../../editor/modContext';
 import { GameVersion } from '../../anno';
+import { gameSettingsId } from '../../anno/gameVersion';
+import { isAnnoXml } from '../../editor/formats';
 import { SymbolRegistry } from '../../data/symbols';
 import { resolveSelectorContexts } from './selectorPaths';
 import type { AssetContext } from './assetContext';
-import { parseXml, contextForNode, isAssetNode, XmlNode, XmlTree } from './assetContext';
+import { parseXml, contextForNode, isAssetNode, globalWarningOffsets, XmlNode, XmlTree } from './assetContext';
 import { childFields, childrenAreComplete, fieldAtPath, fieldsAtPath, isKnownScalar, isRepeatable, resolvedFieldForContext, valueProblem } from './assetRules';
 
 export interface AssetProblem {
@@ -24,8 +26,7 @@ export function collectAssetProblems(document: vscode.TextDocument, metadata: As
   tree: XmlTree = parseXml(document.getText()), unavailableReason?: string): AssetProblem[] {
   const problems: AssetProblem[] = tree.problems.map(problem => ({ ...problem, code: 'xml-syntax' }));
   const source = document.getText();
-  const lineEnd = source.search(/[\r\n]/);
-  const documentRange = { start: 0, end: lineEnd < 0 ? source.length : lineEnd };
+  const documentRange = globalWarningOffsets(source, tree);
   if (!metadata) {
     problems.push({ ...documentRange, code: 'asset-metadata-unavailable', warning: true,
       message: `Template validation unavailable. ${unavailableReason ?? 'Game template metadata could not be loaded. Check the Anno game path and installed tools.'} XML syntax is still checked.` });
@@ -161,11 +162,11 @@ export function activate(context: vscode.ExtensionContext) {
   const revisions = new Map<string, number>();
   const inflight = new Map<string, { revision: number; source: string | undefined }>();
   let disposed = false;
-  const eligible = (document: vscode.TextDocument) => document.languageId === 'anno-xml' && document.uri.scheme === 'file'
+  const eligible = (document: vscode.TextDocument) => document.uri.scheme === 'file' && isAnnoXml(document)
     && getForDocument(document).version !== GameVersion.Auto;
   const sourceKey = (document: vscode.TextDocument) => {
     const version = getForDocument(document).version;
-    const gamePath = editor.getGamePath({ version, filePath: document.uri.fsPath, uri: document.uri });
+    const gamePath = editor.getGamePath({ version, filePath: document.uri.fsPath, uri: document.uri })?.trim();
     return gamePath ? JSON.stringify([version, path.resolve(gamePath)]) : undefined;
   };
   const clear = (uri: vscode.Uri) => {
@@ -184,6 +185,25 @@ export function activate(context: vscode.ExtensionContext) {
     const source = sourceKey(document);
     inflight.set(key, { revision, source });
     try {
+      const publish = (problems: AssetProblem[]) => {
+        collection.set(document.uri, problems.map(problem => {
+          const diagnostic = new vscode.Diagnostic(new vscode.Range(document.positionAt(problem.start), document.positionAt(problem.end)),
+            problem.message, problem.warning ? vscode.DiagnosticSeverity.Warning : vscode.DiagnosticSeverity.Error);
+          diagnostic.source = 'anno'; diagnostic.code = problem.code;
+          return diagnostic;
+        }));
+      };
+      if (!editor.getGamePath({ version: getForDocument(document).version, uri: document.uri, filePath: document.fileName })?.trim()) {
+        const code = `anno.${gameSettingsId(getForDocument(document).version)}.gamePath`;
+        const text = document.getText(), tree = parseXml(text);
+        const problems = document.languageId === 'anno-xml'
+          ? collectAssetProblems(document, undefined, tree).filter(problem => problem.code !== 'asset-metadata-unavailable') : [];
+        publish([...problems, { ...globalWarningOffsets(text, tree), code, warning: true,
+          message: `Path \`${code}\` is not configured. Please check your settings.` }]);
+        return;
+      }
+      // Plain XML receives setup guidance; semantic template checks belong to Anno ModOps XML.
+      if (document.languageId !== 'anno-xml') { collection.set(document.uri, []); return; }
       let metadata: AssetMetadata | undefined;
       try {
         [metadata] = await Promise.all([getAssetMetadata(document), SymbolRegistry.ensureLoaded(getForDocument(document).version, document.fileName)]);
@@ -196,14 +216,7 @@ export function activate(context: vscode.ExtensionContext) {
         logger.warn(`Cannot validate asset metadata for ${document.fileName}: ${error}`);
         problems = collectAssetProblems(document, undefined);
       }
-      const diagnostics = problems.map(problem => {
-        const range = new vscode.Range(document.positionAt(problem.start), document.positionAt(problem.end));
-        const diagnostic = new vscode.Diagnostic(range, problem.message, problem.warning ? vscode.DiagnosticSeverity.Warning : vscode.DiagnosticSeverity.Error);
-        diagnostic.source = 'anno';
-        diagnostic.code = problem.code;
-        return diagnostic;
-      });
-      collection.set(document.uri, diagnostics);
+      publish(problems);
     } finally {
       if (inflight.get(key)?.revision === revision) { inflight.delete(key); }
     }
@@ -211,8 +224,13 @@ export function activate(context: vscode.ExtensionContext) {
   const schedule = (document: vscode.TextDocument) => {
     const key = document.uri.toString();
     clearTimeout(timers.get(key)!);
+    timers.delete(key);
     revisions.set(key, (revisions.get(key) ?? 0) + 1);
     if (disposed || document.isClosed || !eligible(document)) { clear(document.uri); return; }
+    if (!sourceKey(document)?.trim()) {
+      void refresh(document).catch(error => logger.warn(`Cannot analyze ${document.fileName}: ${error}`));
+      return;
+    }
     timers.set(key, setTimeout(() => {
       timers.delete(key);
       void refresh(document).catch(error => logger.warn(`Cannot analyze ${document.fileName}: ${error}`));

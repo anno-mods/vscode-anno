@@ -17,6 +17,18 @@ On open or save, live analysis tests your patch against game data and reports er
 Disable it with `anno.liveModopAnalysis.validate`.
 Set `anno.liveModopAnalysis.warningThreshold` to change which timings are highlighted, in milliseconds.
 
+## Check Mod
+
+Run `Anno: Check Mod` from the command palette or right-click `modinfo.json` or
+`modinfo.jsonc`. It checks saved files, including metadata, XML, includes and
+GUID reservations. Errors and warnings appear in Problems with file and line links.
+Run the command again after fixing them to refresh the results.
+
+Configured game data and installed or workspace dependencies are used for patch
+checks. Without them, the remaining checks still run; skipped checks are listed
+in the Anno Modding Tools output. The progress notification can cancel a check.
+Disabling `anno.guidRanges.autoUpdate` uses the CLI's bundled GUID registry.
+
 ## Syntax Check
 
 In **Anno ModOps XML** mode, checks run while you type:

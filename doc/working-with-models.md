@@ -41,24 +41,7 @@ If you want to use the LOD extraction, the model needs to follow a few conventio
 - 1 `skin`
   - Even if you have multiple animations, only one should be actively linked to the model. The others just have to follow the same bone names.
 
-## How it works
-
-The following are the steps the `gltf` converter does internally.
-They might be useful if you want to manually convert models or debug problems.
-
-1. The converter replaces all image URIs with a fake.png to avoid missing texture errors. They are not exported anyway.
-
-2. It creates for every animation one temporary glTF file where other animations are removed.
-  It also renames unused bones so that `rdm4` can match the right bones with the animation by name.
-  `rdm4` options are `--gltf-mesh-index`, `--animation` and `--skeleton`.
-
-3. For LOD 0, it uses the model output from the first animation creation.
-
-4. It creates further LODs with options `--gltf-mesh-index` and `--skeleton`.
-
-- All models with animations are created with `P4h_N4b_G4b_B4b_T2h_I4b`. Models without with `P4h_N4b_G4b_B4b_T2h`.
-
-Pitfalls:
+## Model Requirements
 
 - LOD 0 and other LODs must have same vertex format e.g. `P4h_N4b_G4b_B4b_T2h_I4b`
 - `NumBonesPerVertex` in the .cfg file must be 1 in case of animations and `P4h_N4b_G4b_B4b_T2h_I4b`.

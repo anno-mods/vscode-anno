@@ -24,6 +24,7 @@ nav:
     - Mod Alignment Fields: editing/mod-fields.md
   - Tools:
     - Deploy Mods: tools/deploy.md
+    - Model Preview: tools/model-preview.md
     - Texture Conversion: texture-tools.md
     - Blender Import: tools/blender-import.md
     - Reskin Models: tools/reskin.md
